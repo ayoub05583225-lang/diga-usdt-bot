@@ -3,7 +3,8 @@ import logging
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
 
-BOT_TOKEN = "9198986919:AAGlcRaWhxXhMd91HYVwnZVR4JJk30LrKbY"
+import os
+BOT_TOKEN = os.environ.get("9198986919:AAGlcRaWhxXhMd91HYVwnZVR4JJk30LrKbY")
 MONETAG_LINK = "https://your-monetag-link.com"
 ADSTERRA_LINK = "https://your-adsterra-link.com"
 
