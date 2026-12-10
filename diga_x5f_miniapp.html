@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<title>DiGa USDT</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{background:#0a0a0f;color:#fff;font-family:system-ui;overflow:hidden;height:100vh}
+.top{display:flex;justify-content:space-between;padding:14px 16px}
+.logo{font-weight:900;font-size:20px}
+.logo span{color:#f5c518}
+.balance-card{background:linear-gradient(135deg,#1a1a25,#23233a);border:1px solid #333;margin:0 16px;border-radius:20px;padding:16px;text-align:center}
+.balance-card small{color:#aaa}
+.balance{font-size:36px;font-weight:900;color:#f5c518}
+.usdt{color:#4ade80;font-weight:700}
+.coin-wrap{flex:1;display:flex;align-items:center;justify-content:center;position:relative}
+.coin{width:230px;height:230px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#ffe97a,#f5c518 45%,#b8860b);display:flex;align-items:center;justify-content:center;font-size:90px;cursor:pointer;box-shadow:0 0 0 12px #1a1a25,0 0 60px rgba(245,197,24,.45);user-select:none;transition:transform .08s}
+.coin:active{transform:scale(.92)}
+.float{position:absolute;font-weight:900;color:#f5c518;font-size:26px;pointer-events:none;animation:up 0.8s forwards}
+@keyframes up{to{transform:translateY(-90px);opacity:0}}
+.energy{margin:0 16px}
+.energy-bar{height:12px;background:#222;border-radius:99px;overflow:hidden}
+.energy-fill{height:100%;background:linear-gradient(90deg,#f5c518,#ff8a00);width:100%;transition:width .3s}
+.actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;padding:14px 16px}
+.btn{border:none;border-radius:16px;padding:14px 6px;font-weight:800;cursor:pointer;font-size:14px}
+.btn-gold{background:#f5c518;color:#000}
+.btn-dark{background:#1e1e2e;color:#fff;border:1px solid #333}
+.btn-green{background:#16a34a;color:#fff}
+.bottom{padding:0 16px 18px;text-align:center;color:#888;font-size:12px}
+</style>
+</head>
+<body>
+<div class="top"><div class="logo">DiGa <span>USDT</span></div><div>👤 <span id="user">ضيف</span></div></div>
+<div class="balance-card"><small>رصيدك</small><div class="balance"><span id="points">0</span> 🪙</div><div class="usdt"><span id="usdt">0.0000</span> USDT</div><small>10,000 نقطة = 1 USDT</small></div>
+<div class="coin-wrap" id="wrap"><div class="coin" id="coin">🪙</div></div>
+<div class="energy"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>⚡ الطاقة</span><span id="energyText">1000 / 1000</span></div><div class="energy-bar"><div class="energy-fill" id="energyFill"></div></div></div>
+<div class="actions">
+<button class="btn btn-gold" onclick="watchAd()">🎬 إعلان<br>+10</button>
+<button class="btn btn-dark" onclick="invite()">👥 دعوة<br>+200</button>
+<button class="btn btn-green" onclick="withdraw()">💸 سحب</button>
+</div>
+<div class="bottom">اضغط على العملة لتربح • شاهد إعلانات لتزيد أرباحك</div>
+<script>
+let tg = window.Telegram.WebApp; tg.expand(); tg.ready();
+let points = parseInt(localStorage.getItem('diga_points')||'50');
+let energy = parseInt(localStorage.getItem('diga_energy')||'1000');
+let last = parseInt(localStorage.getItem('diga_last')||Date.now().toString());
+let now = Date.now(); let regen = Math.floor((now-last)/3000); if(regen>0){energy=Math.min(1000,energy+regen);}
+function save(){localStorage.setItem('diga_points',points);localStorage.setItem('diga_energy',energy);localStorage.setItem('diga_last',Date.now().toString());}
+function render(){document.getElementById('points').textContent=points.toLocaleString();document.getElementById('usdt').textContent=(points/10000).toFixed(4);document.getElementById('energyText').textContent=energy+' / 1000';document.getElementById('energyFill').style.width=(energy/10)+'%';}
+if(tg.initDataUnsafe && tg.initDataUnsafe.user){document.getElementById('user').textContent='@'+(tg.initDataUnsafe.user.username||tg.initDataUnsafe.user.first_name);}
+document.getElementById('coin').addEventListener('click',function(e){
+ if(energy<=0){tg.showAlert('الطاقة خلاصت! استنى شوية');return;}
+ points+=1; energy-=1; save(); render();
+ let f=document.createElement('div'); f.className='float'; f.textContent='+1'; f.style.left=(e.clientX-20)+'px'; f.style.top=(e.clientY-20)+'px'; document.getElementById('wrap').appendChild(f); setTimeout(()=>f.remove(),800);
+ if(navigator.vibrate) navigator.vibrate(10);
+});
+setInterval(()=>{if(energy<1000){energy++;save();render();}},3000);
+function watchAd(){
+ let link = "https://your-monetag-link.com";
+ tg.openLink(link);
+ setTimeout(()=>{points+=10; save(); render(); tg.showAlert('مبروك! ربحت 10 نقاط');},20000);
+}
+function invite(){
+ let link = "https://t.me/diga_usdt_bot?start=ref_"+(tg.initDataUnsafe.user?.id||'');
+ tg.showAlert('رابط دعوتك:\n'+link);
+ if(tg.shareToChat) tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+'&text=اربح USDT مع DiGa');
+}
+function withdraw(){
+ if(points<10000){tg.showAlert('مازال ما وصلتش 1 USDT\nباقيلك '+(10000-points)+' نقطة');return;}
+ tg.showAlert('ابعث عنوان USDT TRC20 تاعك في البوت باش نخلصوك');
+ tg.close();
+}
+render();
+</script>
+</body>
+</html>
