@@ -1,5 +1,6 @@
 # DiGa USDT Bot
 import logging
+from telegram import WebAppInfo
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
 
@@ -27,6 +28,7 @@ def get_user(user_id, username=""):
 
 def main_menu():
     keyboard = [
+        [InlineKeyboardButton("🎮 العب DiGa", web_app=WebAppInfo(url="https://diga-miniapp.onrender.com"))],
         [InlineKeyboardButton("🎬 شاهد إعلان +10 نقاط", callback_data="watch")],
         [InlineKeyboardButton("💰 رصيدي", callback_data="balance"), InlineKeyboardButton("👥 دعوة +200", callback_data="invite")],
         [InlineKeyboardButton("💸 سحب USDT", callback_data="withdraw")],
