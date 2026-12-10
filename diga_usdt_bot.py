@@ -1,0 +1,117 @@
+# DiGa USDT Bot
+import logging
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
+
+BOT_TOKEN = "9198986919:AAGlcRaWhxXhMd91HYVwnZVR4JJk30LrKbY"
+MONETAG_LINK = "https://your-monetag-link.com"
+ADSTERRA_LINK = "https://your-adsterra-link.com"
+
+POINTS_PER_AD = 10
+DAILY_LIMIT = 25
+POINTS_PER_USDT = 10000
+MIN_WITHDRAW = 10000
+START_BONUS = 50
+REF_BONUS = 200
+
+users_db = {}
+daily_watched = {}
+pending_withdraw = []
+logging.basicConfig(level=logging.INFO)
+
+def get_user(user_id, username=""):
+    if user_id not in users_db:
+        users_db[user_id] = {"points": START_BONUS, "username": username, "referrals": 0, "total_earned": START_BONUS, "wallet": ""}
+    return users_db[user_id]
+
+def main_menu():
+    keyboard = [
+        [InlineKeyboardButton("🎬 شاهد إعلان +10 نقاط", callback_data="watch")],
+        [InlineKeyboardButton("💰 رصيدي", callback_data="balance"), InlineKeyboardButton("👥 دعوة +200", callback_data="invite")],
+        [InlineKeyboardButton("💸 سحب USDT", callback_data="withdraw")],
+    ]
+    return InlineKeyboardMarkup(keyboard)
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    args = context.args
+    u = get_user(user.id, user.username or "")
+    if args and args[0].startswith("ref_"):
+        try:
+            ref_id = int(args[0].replace("ref_", ""))
+            if ref_id != user.id and ref_id in users_db:
+                users_db[ref_id]["points"] += REF_BONUS
+                users_db[ref_id]["referrals"] += 1
+                users_db[ref_id]["total_earned"] += REF_BONUS
+        except:
+            pass
+    await update.message.reply_text(
+        f"👋 مرحبا بيك في *DiGa USDT*\n\n🎁 ربحت {START_BONUS} نقطة هدية!\n\n🎬 شاهد إعلانات واجمع نقاط\n💱 كل {POINTS_PER_USDT} نقطة = 1 USDT\n👥 ادعي صحابك واربح {REF_BONUS} نقطة\n💸 اسحب كي توصل 1 USDT",
+        reply_markup=main_menu(), parse_mode="Markdown"
+    )
+
+async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    user = query.from_user
+    u = get_user(user.id, user.username or "")
+    data = query.data
+    if data == "watch":
+        today = daily_watched.get(user.id, 0)
+        if today >= DAILY_LIMIT:
+            await query.edit_message_text(f"⚠️ وصلت للحد اليومي ({DAILY_LIMIT} إعلان). ارجع غدوة!", reply_markup=main_menu())
+            return
+        link = MONETAG_LINK if today % 2 == 0 else ADSTERRA_LINK
+        kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton("👀 افتح الإعلان", url=link)],
+            [InlineKeyboardButton("✅ شفت الإعلان، اعطيني نقاطي", callback_data="claim")],
+            [InlineKeyboardButton("🔙 رجوع", callback_data="back")],
+        ])
+        await query.edit_message_text(f"🎬 *إعلان رقم {today+1}/{DAILY_LIMIT}*\n\n1. اضغط افتح الإعلان\n2. استنى 20 ثانية\n3. ارجع واضغط شفت الإعلان\n\nراح تربح {POINTS_PER_AD} نقاط", reply_markup=kb, parse_mode="Markdown")
+    elif data == "claim":
+        today = daily_watched.get(user.id, 0)
+        if today >= DAILY_LIMIT:
+            await query.edit_message_text("⚠️ وصلت للحد اليومي!", reply_markup=main_menu())
+            return
+        daily_watched[user.id] = today + 1
+        u["points"] += POINTS_PER_AD
+        u["total_earned"] += POINTS_PER_AD
+        usdt = u["points"] / POINTS_PER_USDT
+        await query.edit_message_text(f"✅ مبروك! ربحت {POINTS_PER_AD} نقاط\n\n💰 رصيدك: {u['points']} نقطة = {usdt:.4f} USDT\n🎬 شاهدت اليوم: {today+1}/{DAILY_LIMIT}", reply_markup=main_menu())
+    elif data == "balance":
+        usdt = u["points"] / POINTS_PER_USDT
+        await query.edit_message_text(f"💰 *رصيدك*\n\n🔹 النقاط: {u['points']}\n🔹 بالـ USDT: {usdt:.4f} USDT\n🔹 دعوت: {u['referrals']} شخص\n🔹 مجموع أرباحك: {u['total_earned']} نقطة", reply_markup=main_menu(), parse_mode="Markdown")
+    elif data == "invite":
+        bot_username = context.bot.username
+        link = f"https://t.me/{bot_username}?start=ref_{user.id}"
+        await query.edit_message_text(f"👥 *دعوة الأصدقاء*\n\nابعث هاذ الرابط:\n`{link}`\n\nتربح {REF_BONUS} نقطة على كل واحد.", reply_markup=main_menu(), parse_mode="Markdown")
+    elif data == "withdraw":
+        if u["points"] < MIN_WITHDRAW:
+            await query.edit_message_text(f"⚠️ مازال ما وصلتش.\nرصيدك: {u['points']} / {MIN_WITHDRAW} نقطة (1 USDT)", reply_markup=main_menu())
+            return
+        await query.edit_message_text(f"💸 *طلب سحب*\n\nرصيدك: {u['points']} نقطة = {u['points']/POINTS_PER_USDT:.2f} USDT\n\nابعث عنوان محفظتك USDT TRC20 (يبدا بـ T...):", parse_mode="Markdown")
+        context.user_data["waiting_wallet"] = True
+    elif data == "back":
+        await query.edit_message_text("اختر من الأسفل:", reply_markup=main_menu())
+
+async def handle_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.user_data.get("waiting_wallet"):
+        return
+    wallet = update.message.text.strip()
+    user = update.effective_user
+    u = get_user(user.id)
+    if not wallet.startswith("T") or len(wallet) < 30:
+        await update.message.reply_text("❌ العنوان غالط، لازم يبدا بـ T. عاود ابعثو:")
+        return
+    pending_withdraw.append({"user_id": user.id, "username": user.username, "points": u["points"], "wallet": wallet})
+    u["points"] = 0
+    context.user_data["waiting_wallet"] = False
+    await update.message.reply_text(f"✅ طلبك تسجل!\n💸 {pending_withdraw[-1]['points']/POINTS_PER_USDT:.2f} USDT راح يوصلوك لـ:\n`{wallet}`", reply_markup=main_menu(), parse_mode="Markdown")
+
+if __name__ == "__main__":
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CallbackQueryHandler(button_handler))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_wallet))
+    print("DiGa USDT Bot is running...")
+    app.run_polling()
