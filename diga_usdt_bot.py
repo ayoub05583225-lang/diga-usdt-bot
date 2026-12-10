@@ -4,7 +4,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
 
 import os
-BOT_TOKEN = os.environ.get("9198986919:AAGlcRaWhxXhMd91HYVwnZVR4JJk30LrKbY")
+BOT_TOKEN = os.environ.get("BOT_TOKEN")
 MONETAG_LINK = "https://your-monetag-link.com"
 ADSTERRA_LINK = "https://your-adsterra-link.com"
 
