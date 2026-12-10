@@ -5,8 +5,8 @@ from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandle
 
 import os
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
-MONETAG_LINK = "https://your-monetag-link.com"
-ADSTERRA_LINK = "https://your-adsterra-link.com"
+MONETAG_LINK = "https://uplcm.com/4/10754408"
+MONETAG_LINK = "https://uplcm.com/4/10754408"
 
 POINTS_PER_AD = 10
 DAILY_LIMIT = 25
