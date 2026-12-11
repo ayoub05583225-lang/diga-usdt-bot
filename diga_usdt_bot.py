@@ -153,6 +153,92 @@ def api_claim():
     save_db()
     return jsonify({"ok": True, "points": u["points"], "reward": reward})
 
+
+@flask_app.route('/api/profile')
+def api_profile():
+    try:
+        uid = int(request.args.get('user_id', 0))
+        if not uid: return jsonify({"points":0,"level":"برونزي","streak":0})
+        u = get_user(uid)
+        total = u.get("total_earned", 0)
+        if total >= 10000: level = "الماسي 💎"
+        elif total >= 5000: level = "ذهبي 🥇"
+        elif total >= 1000: level = "فضي 🥈"
+        else: level = "برونزي 🥉"
+        # streak
+        today = datetime.date.today().isoformat()
+        last = u.get("last_login", "")
+        streak = u.get("streak", 0)
+        if last != today:
+            # check if yesterday
+            y = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+            if last == y: streak += 1
+            else: streak = 1
+            u["last_login"] = today
+            u["streak"] = streak
+            if streak % 7 == 0:
+                u["points"] += 500
+                u["total_earned"] += 500
+            save_db()
+        return jsonify({"points": u["points"], "usdt": u["points"]/10000, "level": level, "total": total, "streak": streak, "username": u.get("username","")})
+    except Exception as e:
+        return jsonify({"points":0,"level":"برونزي","streak":0})
+
+@flask_app.route('/api/wheel', methods=['POST'])
+def api_wheel():
+    try:
+        data = request.get_json(force=True) or {}
+        uid = int(data.get('user_id',0))
+    except: return jsonify({"ok":False})
+    if not uid: return jsonify({"ok":False})
+    u = get_user(uid)
+    today = datetime.date.today().isoformat()
+    if u.get("last_spin") == today and u.get("free_spins",0) <= 0:
+        return jsonify({"ok":False,"msg":"already"})
+    rewards = [10,20,50,10,100,20,500,10,30,5]
+    r = random.choice(rewards)
+    u["points"] += r
+    u["total_earned"] += r
+    u["last_spin"] = today
+    if u.get("free_spins",0) > 0:
+        u["free_spins"] -= 1
+    else:
+        u["last_spin"] = today
+    save_db()
+    return jsonify({"ok":True,"reward":r,"points":u["points"]})
+
+@flask_app.route('/api/shop', methods=['POST'])
+def api_shop():
+    try:
+        data = request.get_json(force=True) or {}
+        uid = int(data.get('user_id',0))
+        item = data.get('item','')
+    except: return jsonify({"ok":False})
+    if not uid: return jsonify({"ok":False})
+    u = get_user(uid)
+    if item == "energy":
+        if u["points"] < 100: return jsonify({"ok":False,"msg":"not enough"})
+        u["points"] -= 100
+        u["energy_bonus"] = u.get("energy_bonus",0) + 500
+        save_db()
+        return jsonify({"ok":True,"points":u["points"]})
+    if item == "spin":
+        if u["points"] < 200: return jsonify({"ok":False,"msg":"not enough"})
+        u["points"] -= 200
+        u["free_spins"] = u.get("free_spins",0) + 1
+        save_db()
+        return jsonify({"ok":True,"points":u["points"]})
+    if item == "channel":
+        # check channel join reward - simplified: claim once
+        if u.get("channel_claimed"):
+            return jsonify({"ok":False,"msg":"already"})
+        u["channel_claimed"] = True
+        u["points"] += 100
+        u["total_earned"] += 100
+        save_db()
+        return jsonify({"ok":True,"points":u["points"],"reward":100})
+    return jsonify({"ok":False})
+
 @flask_app.route('/api/leaderboard')
 def api_leaderboard():
     try:
@@ -232,6 +318,93 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.edit_message_text(f"⚠️ مازال ما وصلتش.\nرصيدك: {u['points']} / {MIN_WITHDRAW} نقطة (1 USDT)", reply_markup=main_menu())
             return
         await query.edit_message_text(f"💸 *طلب سحب*\n\nرصيدك: {u['points']} نقطة = {u['points']/POINTS_PER_USDT:.2f} USDT\n\nابعث عنوان محفظتك USDT TRC20 (يبدا بـ T...):", parse_mode="Markdown")
+        context.user_data["waiting_wallet"] = True
+    elif data.startswith("approve_") or data.startswith("reject_"):
+        if user.id != ADMIN_ID:
+            await query.edit_message_text("❌ انت ماشي آدمن")
+            return
+        wid = int(data.split("_")[1])
+        if wid >= len(pending_withdraw):
+            await query.edit_message_text("طلب غير موجود")
+            return
+        wd = pending_withdraw[wid]
+        if wd["status"] != "pending":
+            await query.edit_message_text(f"هاذ الطلب تم معالجتو: {wd['status']}")
+            return
+        if data.startswith("approve_"):
+            wd["status"] = "approved"
+            save_db()
+            await query.edit_message_text(f"✅ وافقت على سحب #{wid} - {wd['points']} نقطة لـ @{wd['username']}")
+            try:
+                await context.bot.send_message(chat_id=wd["user_id"], text=f"🎉 مبروك! تم قبول سحبك!\n💸 {wd['points']/POINTS_PER_USDT:.2f} USDT راح يوصلوك لـ {wd['wallet']} قريبا")
+            except Exception:
+                pass
+        else:
+            wd["status"] = "rejected"
+            # return points
+            ru = get_user(wd["user_id"])
+            ru["points"] += wd["points"]
+            save_db()
+            await query.edit_message_text(f"❌ رفضت سحب #{wid} - رجعت {wd['points']} نقطة لـ @{wd['username']}")
+            try:
+                await context.bot.send_message(chat_id=wd["user_id"], text=f"❌ تم رفض طلب السحب تاعك. النقاط رجعولك: {wd['points']}")
+            except Exception:
+                pass
+        return
+    elif data == "back":
+        await query.edit_message_text("اختر من الأسفل:", reply_markup=main_menu())
+
+async def handle_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.user_data.get("waiting_wallet"):
+        return
+    wallet = update.message.text.strip()
+    user = update.effective_user
+    u = get_user(user.id)
+    if not wallet.startswith("T") or len(wallet) < 30:
+        await update.message.reply_text("❌ العنوان غالط، لازم يبدا بـ T. عاود ابعثو:")
+        return
+    wid = len(pending_withdraw)
+    pending_withdraw.append({"id": wid, "user_id": user.id, "username": user.username, "points": u["points"], "wallet": wallet, "status": "pending"})
+    pts = u["points"]
+    u["points"] = 0
+    save_db()
+    context.user_data["waiting_wallet"] = False
+    await update.message.reply_text(f"✅ طلبك تسجل!\n💸 {pts/POINTS_PER_USDT:.2f} USDT راح يوصلوك لـ:\n`{wallet}`\n\n⏳ استنى الآدمن يوافق", reply_markup=main_menu(), parse_mode="Markdown")
+    # Notify admin
+    if ADMIN_ID:
+        try:
+            kb = InlineKeyboardMarkup([[InlineKeyboardButton("✅ وافق - تم الدفع", callback_data=f"approve_{wid}"), InlineKeyboardButton("❌ ارفض - رجع النقاط", callback_data=f"reject_{wid}")]])
+            await context.bot.send_message(chat_id=ADMIN_ID, text=f"🔔 طلب سحب جديد #{wid}\n\n👤 @{user.username or user.id} (ID: {user.id})\n💸 {pts} نقطة = {pts/POINTS_PER_USDT:.2f} USDT\n👛 محفظة: `{wallet}`", reply_markup=kb, parse_mode="Markdown")
+        except Exception as e:
+            print(f"admin notify: {e}")
+
+
+async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if user.id != ADMIN_ID:
+        await update.message.reply_text("❌ انت ماشي آدمن")
+        return
+    pending = [w for w in pending_withdraw if w["status"]=="pending"]
+    if not pending:
+        await update.message.reply_text("✅ ماكاش طلبات سحب معلقة")
+        return
+    txt = f"📋 طلبات معلقة: {len(pending)}\n\n"
+    for w in pending:
+        txt += f"#{w['id']} - @{w['username']} - {w['points']} نقطة = {w['points']/POINTS_PER_USDT:.2f} USDT - `{w['wallet']}`\n"
+    await update.message.reply_text(txt, parse_mode="Markdown")
+
+if __name__ == "__main__":
+    if not BOT_TOKEN:
+        print("ERROR: BOT_TOKEN missing")
+    else:
+        tg_app = ApplicationBuilder().token(BOT_TOKEN).build()
+        tg_app.add_handler(CommandHandler("start", start))
+        tg_app.add_handler(CommandHandler("admin", admin_cmd))
+        tg_app.add_handler(CallbackQueryHandler(button_handler))
+        tg_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_wallet))
+        print("DiGa USDT Bot is running...")
+        tg_app.run_polling()
+عث عنوان محفظتك USDT TRC20 (يبدا بـ T...):", parse_mode="Markdown")
         context.user_data["waiting_wallet"] = True
     elif data.startswith("approve_") or data.startswith("reject_"):
         if user.id != ADMIN_ID:
