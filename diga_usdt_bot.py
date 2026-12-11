@@ -26,11 +26,32 @@ REF_BONUS = 200
 users_db = {}
 daily_watched = {}
 pending_withdraw = []
+import json
+DB_FILE = "users.json"
+
+def load_db():
+    try:
+        with open(DB_FILE, "r") as f:
+            data = json.load(f)
+            for k, v in data.items():
+                users_db[int(k)] = v
+    except:
+        pass
+
+def save_db():
+    try:
+        with open(DB_FILE, "w") as f:
+            json.dump({str(k): v for k, v in users_db.items()}, f)
+    except:
+        pass
+
+load_db()
 logging.basicConfig(level=logging.INFO)
 
 def get_user(user_id, username=""):
     if user_id not in users_db:
         users_db[user_id] = {"points": START_BONUS, "username": username, "referrals": 0, "total_earned": START_BONUS, "wallet": ""}
+   save_db()
     return users_db[user_id]
 
 @flask_app.route('/api/balance')
@@ -56,6 +77,7 @@ def api_add():
         u = get_user(user_id)
         u["points"] += pts
         u["total_earned"] += pts
+        save_db()
         return jsonify({"ok": True, "points": u["points"]})
     return jsonify({"ok": False})
 
