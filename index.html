@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <script>(function(s){s.dataset.zone='12471272',s.src='https://nap5k.com/tag.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -9,9 +8,8 @@
   <style>
     :root {
       --bg: #07080d;
-      --card: rgba(24, 26, 40, 0.78);
-      --card-solid: #161826;
-      --border: rgba(255, 255, 255, 0.08);
+      --card: #151826;
+      --border: rgba(255, 255, 255, 0.1);
       --gold: #f5c518;
       --gold-light: #ffe97a;
       --gold-dark: #b8860b;
@@ -25,116 +23,78 @@
       padding: 0;
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
-      -webkit-user-select: none;
       user-select: none;
+      touch-action: manipulation;
     }
 
     body {
-      background:
-        radial-gradient(circle at 50% -10%, rgba(245, 197, 24, 0.16), transparent 45%),
-        radial-gradient(circle at 85% 90%, rgba(34, 197, 94, 0.08), transparent 40%),
-        var(--bg);
+      background: var(--bg);
       color: var(--text);
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: system-ui, -apple-system, sans-serif;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
-      overflow-x: hidden;
-      padding-bottom: env(safe-area-inset-bottom, 16px);
     }
 
-    /* Header */
     .top {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 14px 16px 10px;
+      padding: 14px 16px;
     }
 
     .logo {
       font-weight: 900;
-      font-size: 21px;
-      letter-spacing: 0.3px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
+      font-size: 20px;
     }
 
     .logo span {
       color: var(--gold);
-      text-shadow: 0 0 18px rgba(245, 197, 24, 0.35);
     }
 
     .user-pill {
       background: var(--card);
       border: 1px solid var(--border);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
       padding: 6px 12px;
       border-radius: 99px;
       font-size: 13px;
       font-weight: 700;
-      color: var(--text);
-      display: flex;
-      align-items: center;
-      gap: 6px;
     }
 
-    /* Balance Card */
     .card {
-      background: linear-gradient(145deg, rgba(30, 32, 48, 0.9), rgba(18, 20, 32, 0.95));
-      border: 1px solid rgba(245, 197, 24, 0.18);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      margin: 4px 16px 0;
-      border-radius: 22px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      margin: 0 16px;
+      border-radius: 20px;
       padding: 16px;
       text-align: center;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .card-sub {
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 600;
     }
 
     .balance {
-      font-size: 38px;
+      font-size: 36px;
       font-weight: 900;
       color: var(--gold);
-      margin: 4px 0 2px;
-      text-shadow: 0 4px 20px rgba(245, 197, 24, 0.25);
+      margin: 6px 0;
       font-variant-numeric: tabular-nums;
-      transition: transform 0.1s ease;
     }
 
-    .balance.bump {
-      transform: scale(1.04);
-    }
-
-    .usdt-row {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(34, 197, 94, 0.12);
-      border: 1px solid rgba(34, 197, 94, 0.25);
+    .usdt {
       color: #4ade80;
-      padding: 4px 12px;
-      border-radius: 99px;
       font-weight: 800;
       font-size: 14px;
       margin-bottom: 6px;
     }
 
+    .muted {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
     .badges {
-      margin-top: 8px;
+      margin-top: 10px;
       display: flex;
       gap: 8px;
       justify-content: center;
-      flex-wrap: wrap;
     }
 
     .badge {
@@ -144,43 +104,31 @@
       border-radius: 99px;
       font-size: 12px;
       font-weight: 700;
-      color: #e2e8f0;
     }
 
-    /* Navigation Tabs */
     .tabs {
       display: grid;
       grid-template-columns: repeat(5, 1fr);
       gap: 6px;
-      margin: 14px 16px 10px;
-      background: rgba(20, 22, 34, 0.8);
+      margin: 12px 16px;
+      background: #10121d;
       padding: 5px;
-      border-radius: 16px;
+      border-radius: 14px;
       border: 1px solid var(--border);
     }
 
     .tab {
       padding: 9px 4px;
       border: none;
-      border-radius: 12px;
+      border-radius: 10px;
       font-weight: 800;
       font-size: 12px;
       cursor: pointer;
-      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-    }
-
-    .tab span.ico {
-      font-size: 16px;
     }
 
     .tab.active {
-      background: linear-gradient(135deg, var(--gold-light), var(--gold));
-      color: #09090b;
-      box-shadow: 0 4px 14px rgba(245, 197, 24, 0.35);
+      background: var(--gold);
+      color: #000;
     }
 
     .tab.inactive {
@@ -188,12 +136,6 @@
       color: var(--muted);
     }
 
-    .tab.inactive:active {
-      background: rgba(255, 255, 255, 0.05);
-      transform: scale(0.96);
-    }
-
-    /* Main Content Container */
     .main-area {
       flex: 1;
       display: flex;
@@ -201,192 +143,79 @@
       justify-content: center;
     }
 
-    .section-anim {
-      animation: fadeSlide 0.25s ease-out;
-    }
-
-    @keyframes fadeSlide {
-      from { opacity: 0; transform: translateY(6px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    /* Coin Tap Area */
     .coin-wrap {
       display: flex;
       align-items: center;
       justify-content: center;
       position: relative;
-      padding: 18px 0 22px;
-      touch-action: manipulation;
-    }
-
-    .coin-glow {
-      position: absolute;
-      width: 245px;
-      height: 245px;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(245, 197, 24, 0.26) 0%, transparent 70%);
-      pointer-events: none;
-      animation: pulseGlow 3s infinite ease-in-out;
-    }
-
-    @keyframes pulseGlow {
-      0%, 100% { transform: scale(0.96); opacity: 0.75; }
-      50% { transform: scale(1.06); opacity: 1; }
+      padding: 18px 0;
     }
 
     .coin {
-      width: 215px;
-      height: 215px;
+      width: 210px;
+      height: 210px;
       border-radius: 50%;
-      background: radial-gradient(circle at 32% 28%, #fff3a1, var(--gold) 48%, var(--gold-dark) 95%);
+      background: radial-gradient(circle at 30% 30%, var(--gold-light), var(--gold) 50%, var(--gold-dark));
       display: flex;
       align-items: center;
       justify-content: center;
+      font-size: 80px;
       cursor: pointer;
-      position: relative;
-      box-shadow:
-        0 14px 30px rgba(0, 0, 0, 0.6),
-        0 0 0 10px rgba(245, 197, 24, 0.08),
-        0 0 0 2px rgba(255, 233, 122, 0.45),
-        inset 0 -8px 18px rgba(120, 80, 0, 0.55),
-        inset 0 8px 16px rgba(255, 255, 255, 0.65);
-      transition: transform 0.08s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.08s ease;
-      touch-action: manipulation;
+      box-shadow: 0 0 0 10px rgba(245, 197, 24, 0.12), 0 12px 30px rgba(0, 0, 0, 0.5);
+      transition: transform 0.08s ease;
     }
 
-    .coin::before {
-      content: "";
-      position: absolute;
-      inset: 14px;
-      border-radius: 50%;
-      border: 2px dashed rgba(120, 80, 0, 0.35);
-      pointer-events: none;
-    }
-
-    .coin-inner {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      pointer-events: none;
-    }
-
-    .coin-emoji {
-      font-size: 76px;
-      filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.3));
-      line-height: 1;
-    }
-
-    .coin-label {
-      font-size: 13px;
-      font-weight: 900;
-      color: #452c00;
-      letter-spacing: 1px;
-      margin-top: 4px;
-      opacity: 0.85;
-    }
-
-    .coin.pressed {
+    .coin:active {
       transform: scale(0.92);
-      box-shadow:
-        0 6px 16px rgba(0, 0, 0, 0.7),
-        0 0 0 6px rgba(245, 197, 24, 0.14),
-        inset 0 -4px 10px rgba(120, 80, 0, 0.7);
-    }
-
-    /* Tap Ripple & Floating +1 */
-    .ripple {
-      position: absolute;
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      border: 2px solid rgba(255, 233, 122, 0.85);
-      pointer-events: none;
-      transform: translate(-50%, -50%) scale(0.4);
-      animation: rippleOut 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-
-    @keyframes rippleOut {
-      to {
-        transform: translate(-50%, -50%) scale(2.4);
-        opacity: 0;
-      }
     }
 
     .float {
       position: absolute;
       font-weight: 900;
-      color: #fff3a1;
-      text-shadow: 0 2px 10px rgba(245, 197, 24, 0.85), 0 2px 4px rgba(0, 0, 0, 0.8);
-      font-size: 26px;
+      color: var(--gold-light);
+      font-size: 24px;
       pointer-events: none;
-      transform: translate(-50%, -50%);
-      animation: floatUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-      z-index: 20;
+      animation: up 0.7s ease-out forwards;
     }
 
-    @keyframes floatUp {
-      0% {
-        opacity: 1;
-        transform: translate(-50%, -50%) scale(0.85);
-      }
-      25% {
-        transform: translate(-50%, -85%) scale(1.15);
-      }
-      100% {
+    @keyframes up {
+      to {
+        transform: translateY(-85px);
         opacity: 0;
-        transform: translate(calc(-50% + var(--dx, 0px)), -155px) scale(0.95);
       }
     }
 
-    /* Energy Bar */
     .energy {
-      margin: 4px 16px 0;
+      margin: 0 16px;
       background: var(--card);
       border: 1px solid var(--border);
       padding: 12px 14px;
       border-radius: 16px;
     }
 
-    .energy-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 8px;
-      font-size: 13px;
-      font-weight: 800;
-    }
-
     .bar {
       height: 12px;
-      background: rgba(0, 0, 0, 0.45);
+      background: #0b0d14;
       border-radius: 99px;
       overflow: hidden;
-      padding: 2px;
-      border: 1px solid rgba(255, 255, 255, 0.05);
+      margin-top: 8px;
     }
 
     .fill {
       height: 100%;
-      background: linear-gradient(90deg, #ff8a00, var(--gold), var(--gold-light));
-      border-radius: 99px;
+      background: linear-gradient(90deg, #ff8a00, var(--gold));
       width: 100%;
-      transition: width 0.2s ease-out;
-      box-shadow: 0 0 12px rgba(245, 197, 24, 0.45);
+      transition: width 0.15s ease;
     }
 
-    /* Panels */
     .panel {
       display: none;
-      margin: 4px 16px 0;
+      margin: 0 16px;
       background: var(--card);
       border: 1px solid var(--border);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-radius: 20px;
+      border-radius: 18px;
       padding: 16px;
-      max-height: 52vh;
+      max-height: 50vh;
       overflow-y: auto;
     }
 
@@ -395,13 +224,461 @@
       font-weight: 900;
       font-size: 16px;
       margin-bottom: 12px;
-      color: var(--gold-light);
+      color: var(--gold);
     }
 
     .row {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .row:last-child {
+      border-bottom: none;
+    }
+
+    .small-btn {
+      border: none;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      padding: 14px 16px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 14px;
+      padding: 12px 6px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn:active {
+      transform: scale(0.95);
+    }
+
+    .btn-gold {
+      background: var(--gold);
+      color: #000;
+    }
+
+    .btn-dark {
+      background: var(--card);
+      color: #fff;
+      border: 1px solid var(--border);
+    }
+
+    .btn-green {
+      background: var(--green);
+      color: #fff;
+    }
+
+    .bottom {
+      padding: 0 16px 14px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div class="logo">DiGa <span>USDT</span></div>
+    <div class="user-pill">👤 <span id="user">ضيف</span></div>
+  </div>
+
+  <div class="card">
+    <div class="muted">رصيدك - مربوط مع البوت</div>
+    <div class="balance"><span id="points">0</span> 🪙</div>
+    <div class="usdt"><span id="usdt">0.0000</span> USDT</div>
+    <div class="muted">10,000 نقطة = 1 USDT</div>
+    <div class="badges">
+      <span id="levelBadge" class="badge">برونزي 🥉</span>
+      <span id="streakBadge" class="badge">🔥 1 يوم</span>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button id="tabPlay" class="tab active" onclick="showTab('play')">🎮 العب</button>
+    <button id="tabBoard" class="tab inactive" onclick="showTab('board')">🏆 ترتيب</button>
+    <button id="tabTasks" class="tab inactive" onclick="showTab('tasks')">📅 مهام</button>
+    <button id="tabWheel" class="tab inactive" onclick="showTab('wheel')">🎡 حظ</button>
+    <button id="tabShop" class="tab inactive" onclick="showTab('shop')">🏪 متجر</button>
+  </div>
+
+  <div class="main-area">
+    <div id="playSection">
+      <div class="coin-wrap" id="wrap">
+        <div class="coin" id="coin">🪙</div>
+      </div>
+      <div class="energy">
+        <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:800">
+          <span>⚡ طاقة</span>
+          <span id="energyText">1000 / 1000</span>
+        </div>
+        <div class="bar"><div class="fill" id="energyFill"></div></div>
+      </div>
+    </div>
+
+    <div id="boardSection" class="panel">
+      <div class="panel-title">🏆 أحسن 10</div>
+      <div id="boardList" class="muted">جار التحميل...</div>
+    </div>
+
+    <div id="tasksSection" class="panel">
+      <div class="panel-title">📅 مهام اليوم</div>
+      <div id="tasksList" class="muted">جار التحميل...</div>
+    </div>
+
+    <div id="wheelSection" class="panel" style="text-align:center">
+      <div class="panel-title">🎡 عجلة الحظ</div>
+      <div id="wheelResult" style="font-size:32px;margin:12px 0">🎡</div>
+      <button onclick="spinWheel()" class="small-btn" style="background:var(--gold);color:#000;padding:12px 22px;font-size:14px">دور العجلة!</button>
+      <div class="muted" style="margin-top:10px">من 5 حتى 500 نقطة</div>
+    </div>
+
+    <div id="shopSection" class="panel">
+      <div class="panel-title">🏪 متجر</div>
+      <div class="row">
+        <div><b>⚡ +500 طاقة</b><div class="muted">100 نقطة</div></div>
+        <button onclick="buyShop('energy')" class="small-btn" style="background:#16a34a;color:#fff">اشتري</button>
+      </div>
+      <div class="row">
+        <div><b>🎡 دورة عجلة</b><div class="muted">200 نقطة</div></div>
+        <button onclick="buyShop('spin')" class="small-btn" style="background:#16a34a;color:#fff">اشتري</button>
+      </div>
+      <div class="row">
+        <div><b>📢 ادخل للقناة</b><div class="muted">+100 مرة وحدة</div></div>
+        <button onclick="buyShop('channel')" class="small-btn" style="background:#2563eb;color:#fff">استلم</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-gold" onclick="watchAd()">🎬 اعلان<br>+10</button>
+    <button class="btn btn-dark" onclick="invite()">👥 دعوة<br>+200</button>
+    <button class="btn btn-green" onclick="withdraw()">💸 سحب</button>
+  </div>
+
+  <div class="bottom">رصيدك محفوظ في البوت</div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.expand();
+      tg.ready();
+    }
+
+    const API = "https://diga-usdt-bot.onrender.com";
+    const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+    const userId = tgUser && tgUser.id ? tgUser.id : 0;
+    const username = tgUser && tgUser.username ? tgUser.username : "";
+
+    let points = 0;
+    let energy = 1000;
+    let pending = 0;
+
+    if (tgUser) {
+      document.getElementById("user").textContent = "@" + (tgUser.username || tgUser.first_name || userId);
+    }
+
+    function notify(msg) {
+      try {
+        if (tg && tg.initData && typeof tg.showAlert === "function") {
+          tg.showAlert(msg);
+          return;
+        }
+      } catch (e) {}
+      alert(msg);
+    }
+
+    function render() {
+      document.getElementById("points").textContent = points.toLocaleString();
+      document.getElementById("usdt").textContent = (points / 10000).toFixed(4);
+      document.getElementById("energyText").textContent = energy + " / 1000";
+      document.getElementById("energyFill").style.width = (energy / 10) + "%";
+    }
+
+    async function loadBalance() {
+      if (!userId) {
+        render();
+        return;
+      }
+      try {
+        const r = await fetch(`${API}/api/balance?user_id=${userId}&username=${encodeURIComponent(username)}`);
+        const j = await r.json();
+        if (typeof j.points === "number") points = j.points;
+      } catch (e) {}
+      render();
+    }
+
+    async function loadProfile() {
+      if (!userId) return;
+      try {
+        const r = await fetch(`${API}/api/profile?user_id=${userId}&username=${encodeURIComponent(username)}`);
+        const j = await r.json();
+        if (j.level) document.getElementById("levelBadge").textContent = j.level;
+        if (j.streak !== undefined) document.getElementById("streakBadge").textContent = "🔥 " + j.streak + " يوم";
+        if (typeof j.points === "number") {
+          points = j.points;
+          render();
+        }
+      } catch (e) {}
+    }
+
+    async function sync() {
+      if (pending <= 0 || !userId) return;
+      const toSend = Math.min(pending, 50);
+      pending -= toSend;
+      try {
+        const r = await fetch(`${API}/api/add`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: userId, points: toSend, username })
+        });
+        const j = await r.json();
+        if (j && j.ok && typeof j.points === "number") {
+          points = j.points + pending;
+          render();
+        } else {
+          pending += toSend;
+        }
+      } catch (e) {
+        pending += toSend;
+      }
+    }
+    setInterval(sync, 3000);
+
+    document.getElementById("coin").addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      if (energy <= 0) {
+        notify("الطاقة خلاصت");
+        return;
+      }
+      points += 1;
+      energy -= 1;
+      pending += 1;
+      render();
+
+      const wrap = document.getElementById("wrap");
+      const rect = wrap.getBoundingClientRect();
+      const f = document.createElement("div");
+      f.className = "float";
+      f.textContent = "+1";
+      f.style.left = (e.clientX - rect.left - 12) + "px";
+      f.style.top = (e.clientY - rect.top - 16) + "px";
+      wrap.appendChild(f);
+      setTimeout(() => f.remove(), 700);
+    });
+
+    setInterval(() => {
+      if (energy < 1000) {
+        energy += 1;
+        render();
+      }
+    }, 3000);
+
+    function showTab(t) {
+      const names = ["play", "board", "tasks", "wheel", "shop"];
+      names.forEach(name => {
+        const sec = document.getElementById(name + "Section");
+        const btn = document.getElementById("tab" + name.charAt(0).toUpperCase() + name.slice(1));
+        const active = (name === t);
+        if (sec) sec.style.display = active ? "block" : "none";
+        if (btn) btn.className = "tab " + (active ? "active" : "inactive");
+      });
+      if (t === "board") loadBoard();
+      if (t === "tasks") loadTasks();
+    }
+
+    async function loadBoard() {
+      const box = document.getElementById("boardList");
+      box.textContent = "جار التحميل...";
+      try {
+        const r = await fetch(`${API}/api/leaderboard`);
+        const list = await r.json();
+        if (!Array.isArray(list) || list.length === 0) {
+          box.textContent = "مازال حتى واحد";
+          return;
+        }
+        box.innerHTML = list.map(u => {
+          const medal = u.rank === 1 ? "🥇" : u.rank === 2 ? "🥈" : u.rank === 3 ? "🥉" : u.rank + ".";
+          return `<div class="row"><span>${medal} @${u.username}</span><span><b>${Number(u.points).toLocaleString()}</b> 🪙</span></div>`;
+        }).join("");
+      } catch (e) {
+        box.textContent = "خطأ في التحميل (تحقق من السيرفر)";
+      }
+    }
+
+    async function loadTasks() {
+      const box = document.getElementById("tasksList");
+      box.textContent = "جار التحميل...";
+      try {
+        const r = await fetch(`${API}/api/tasks?user_id=${userId}`);
+        const list = await r.json();
+        if (!Array.isArray(list) || list.length === 0) {
+          box.textContent = "لا توجد مهام حالياً";
+          return;
+        }
+        box.innerHTML = list.map(task => {
+          const btn = task.done
+            ? `<span style="color:#4ade80;font-weight:800">✅ تم</span>`
+            : (task.progress >= task.target
+              ? `<button onclick="claimTask('${task.id}')" class="small-btn" style="background:var(--gold);color:#000">استلم +${task.reward}</button>`
+              : `<span class="muted">${task.progress}/${task.target}</span>`);
+          return `<div class="row"><div><b>${task.title}</b><div class="muted">${task.desc} • +${task.reward}</div></div>${btn}</div>`;
+        }).join("");
+      } catch (e) {
+        box.textContent = "خطأ في التحميل (تحقق من السيرفر)";
+      }
+    }
+
+    async function claimTask(id) {
+      if (!userId) {
+        notify("افتح التطبيق من داخل البوت في تيليجرام");
+        return;
+      }
+      try {
+        const r = await fetch(`${API}/api/claim`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: userId, task_id: id, username })
+        });
+        const j = await r.json();
+        if (j && j.ok) {
+          points = j.points;
+          render();
+          notify("مبروك! ربحت " + j.reward);
+          loadTasks();
+        } else {
+          notify("مازال ما كملتش المهمة");
+        }
+      } catch (e) {
+        notify("خطأ في الاتصال بالسيرفر");
+      }
+    }
+
+    async function spinWheel() {
+      if (!userId) {
+        notify("افتح التطبيق من داخل البوت في تيليجرام");
+        return;
+      }
+      const res = document.getElementById("wheelResult");
+      res.textContent = "🎡 يدور...";
+      try {
+        const r = await fetch(`${API}/api/wheel`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: userId, username })
+        });
+        const j = await r.json();
+        if (j && j.ok) {
+          points = j.points;
+          render();
+          res.textContent = "🎉 ربحت " + j.reward;
+        } else {
+          res.textContent = "⏳ دورت اليوم";
+        }
+      } catch (e) {
+        res.textContent = "خطأ في الاتصال";
+      }
+    }
+
+    async function buyShop(item) {
+      if (!userId) {
+        notify("افتح التطبيق من داخل البوت في تيليجرام");
+        return;
+      }
+      try {
+        const r = await fetch(`${API}/api/shop`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: userId, item, username })
+        });
+        const j = await r.json();
+        if (j && j.ok) {
+          points = j.points;
+          render();
+          notify("تم!");
+        } else {
+          notify("ماعندكش نقاط كافية أو تم الاستلام مسبقاً");
+        }
+      } catch (e) {
+        notify("خطأ في الاتصال بالسيرفر");
+      }
+    }
+
+    function watchAd() {
+      const adUrl = "https://otieu.com/4/10754408";
+      if (tg && typeof tg.openLink === "function") {
+        tg.openLink(adUrl);
+      } else {
+        window.open(adUrl, "_blank");
+      }
+      setTimeout(async () => {
+        if (userId) {
+          try {
+            const r = await fetch(`${API}/api/add`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ user_id: userId, points: 10, username })
+            });
+            const j = await r.json();
+            if (j && j.ok && typeof j.points === "number") {
+              points = j.points;
+            } else {
+              points += 10;
+            }
+          } catch (e) {
+            points += 10;
+          }
+        } else {
+          points += 10;
+        }
+        render();
+        notify("مبروك! +10");
+      }, 20000);
+    }
+
+    function invite() {
+      const link = `https://t.me/diga_usdt_bot?start=ref_${userId}`;
+      const shareUrl = "https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent("اربح USDT مع DiGa");
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(shareUrl);
+      } else {
+        window.open(shareUrl, "_blank");
+      }
+    }
+
+    function withdraw() {
+      if (points < 10000) {
+        notify("مازال ما وصلتش 1 USDT");
+        return;
+      }
+      notify("ابعث /start في البوت واطلب السحب");
+      if (tg && tg.initData && typeof tg.close === "function") {
+        tg.close();
+      }
+    }
+
+    loadBalance();
+    loadProfile();
+    render();
+  </script>
+</body>
+</html>
+align-items: center;
       padding: 11px 10px;
       border-radius: 12px;
       background: rgba(255, 255, 255, 0.025);
