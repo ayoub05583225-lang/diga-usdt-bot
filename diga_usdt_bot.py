@@ -88,7 +88,18 @@ def api_add():
         save_db()
         return jsonify({"ok": True, "points": u["points"]})
     return jsonify({"ok": False})
-
+@flask_app.route('/api/leaderboard')
+def api_leaderboard():
+    sorted_users = sorted(users_db.items(), key=lambda x: x[1].get("points", 0), reverse=True)[:10]
+    result = []
+    for i, (uid, u) in enumerate(sorted_users, 1):
+        result.append({
+            "rank": i,
+            "username": u.get("username") or f"لاعب {str(uid)[-4:]}",
+            "points": u.get("points", 0),
+            "usdt": round(u.get("points", 0) / 10000, 4)
+        })
+    return jsonify(result)
 def run_web():
     port = int(os.environ.get("PORT", 10000))
     flask_app.run(host='0.0.0.0', port=port)
