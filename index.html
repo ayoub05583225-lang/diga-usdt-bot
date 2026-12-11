@@ -34,7 +34,7 @@ body{background:#0a0a0f;color:#fff;font-family:system-ui;min-height:100vh}
 .balance-card{background:linear-gradient(135deg,#1a1a25,#23233a);border:1px solid #333;margin:0 16px;border-radius:20px;padding:16px;text-align:center}
 .balance{font-size:36px;font-weight:900;color:#f5c518}
 .usdt{color:#4ade80;font-weight:700}
-.tabs{display:flex;gap:8px;margin:14px 16px}
+.tabs{display:flex;gap:8px;margin:14px 16px;overflow-x:auto;flex-wrap:wrap}.tab{flex:1 0 28%}
 .tab{flex:1;padding:12px;border:none;border-radius:14px;font-weight:800;cursor:pointer}
 .tab.active{background:#f5c518;color:#000}
 .tab.inactive{background:#1e1e2e;color:#fff;border:1px solid #333}
@@ -58,11 +58,13 @@ body{background:#0a0a0f;color:#fff;font-family:system-ui;min-height:100vh}
 </head>
 <body>
 <div class="top"><div class="logo">DiGa <span>USDT</span></div><div>👤 <span id="user">ضيف</span></div></div>
-<div class="balance-card"><small>رصيدك - مربوط مع البوت ✅</small><div class="balance"><span id="points">...</span> 🪙</div><div class="usdt"><span id="usdt">0.0000</span> USDT</div><small>10,000 نقطة = 1 USDT</small></div>
+<div class="balance-card"><small>رصيدك - مربوط مع البوت ✅</small><div class="balance"><span id="points">...</span> 🪙</div><div class="usdt"><span id="usdt">0.0000</span> USDT</div><small>10,000 نقطة = 1 USDT</small><div style="margin-top:8px;display:flex;gap:8px;justify-content:center"><span id="levelBadge" style="background:#222;padding:4px 10px;border-radius:99px;font-size:12px">🥉 برونزي</span><span id="streakBadge" style="background:#222;padding:4px 10px;border-radius:99px;font-size:12px">🔥 1 يوم</span></div></div>
 <div class="tabs">
 <button id="tabPlay" class="tab active" onclick="showTab('play')">🎮 العب</button>
 <button id="tabBoard" class="tab inactive" onclick="showTab('board')">🏆 الترتيب</button>
 <button id="tabTasks" class="tab inactive" onclick="showTab('tasks')">📅 مهام</button>
+<button id="tabWheel" class="tab inactive" onclick="showTab('wheel')">🎡 حظ</button>
+<button id="tabShop" class="tab inactive" onclick="showTab('shop')">🏪 متجر</button>
 </div>
 <div id="playSection">
 <div class="coin-wrap" id="wrap"><div class="coin" id="coin">🪙</div></div>
@@ -70,6 +72,19 @@ body{background:#0a0a0f;color:#fff;font-family:system-ui;min-height:100vh}
 </div>
 <div id="boardSection" class="board"><div style="text-align:center;font-weight:900;margin-bottom:8px">🏆 أحسن 10 لاعبين</div><div id="boardList">جار التحميل...</div></div>
 <div id="tasksSection" class="board" style="display:none"><div style="text-align:center;font-weight:900;margin-bottom:8px">📅 مهام اليوم - كل يوم تتعاود</div><div id="tasksList">جار التحميل...</div></div>
+
+<div id="wheelSection" class="board" style="display:none;text-align:center">
+<div style="font-weight:900;margin-bottom:10px">🎡 عجلة الحظ - دورة مجانية كل يوم</div>
+<div id="wheelResult" style="font-size:28px;margin:12px 0">🎡</div>
+<button onclick="spinWheel()" style="background:#f5c518;border:none;padding:14px 22px;border-radius:14px;font-weight:900">دور العجلة!</button>
+<div style="font-size:12px;color:#aaa;margin-top:10px">تقدر تربح من 5 حتى 500 نقطة</div>
+</div>
+<div id="shopSection" class="board" style="display:none">
+<div style="text-align:center;font-weight:900;margin-bottom:10px">🏪 متجر DiGa</div>
+<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #222"><div><b>⚡ +500 طاقة</b><div style="font-size:12px;color:#aaa">100 نقطة</div></div><button onclick="buyShop('energy')" style="background:#16a34a;color:#fff;border:none;padding:8px 14px;border-radius:10px;font-weight:800">اشتري</button></div>
+<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #222"><div><b>🎡 دورة عجلة إضافية</b><div style="font-size:12px;color:#aaa">200 نقطة</div></div><button onclick="buyShop('spin')" style="background:#16a34a;color:#fff;border:none;padding:8px 14px;border-radius:10px;font-weight:800">اشتري</button></div>
+<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0"><div><b>📢 ادخل للقناة</b><div style="font-size:12px;color:#aaa">+100 نقطة مرة وحدة</div></div><button onclick="buyShop('channel')" style="background:#2563eb;color:#fff;border:none;padding:8px 14px;border-radius:10px;font-weight:800">استلم</button></div>
+</div>
 <div class="actions">
 <button class="btn btn-gold" onclick="watchAd()">🎬 إعلان<br>+10</button>
 <button class="btn btn-dark" onclick="invite()">👥 دعوة<br>+200</button>
@@ -117,11 +132,15 @@ document.getElementById('coin').addEventListener('click', function(e){
 setInterval(()=>{ if(energy<1000){energy++; render();} },3000);
 function showTab(t){
  document.getElementById('tasksSection').style.display = t=='tasks' ? 'block' : 'none';
+ document.getElementById('wheelSection').style.display = t=='wheel' ? 'block' : 'none';
+ document.getElementById('shopSection').style.display = t=='shop' ? 'block' : 'none';
  document.getElementById('boardSection').style.display = t=='board' ? 'block' : 'none';
- document.getElementById('playSection').style.display = (t=='board' || t=='tasks') ? 'none' : 'block';
+ document.getElementById('playSection').style.display = (t=='board' || t=='tasks' || t=='wheel' || t=='shop') ? 'none' : 'block';
  document.getElementById('tabPlay').className = 'tab ' + (t=='play' ? 'active' : 'inactive');
  document.getElementById('tabBoard').className = 'tab ' + (t=='board' ? 'active' : 'inactive');
  document.getElementById('tabTasks').className = 'tab ' + (t=='tasks' ? 'active' : 'inactive');
+ document.getElementById('tabWheel').className = 'tab ' + (t=='wheel' ? 'active' : 'inactive');
+ document.getElementById('tabShop').className = 'tab ' + (t=='shop' ? 'active' : 'inactive');
  if(t=='board') loadBoard();
  if(t=='tasks') loadTasks();
  return;
@@ -171,13 +190,60 @@ async function claimTask(id){
   else tg.showAlert('مازال ما كملتش المهمة');
  }catch(e){ tg.showAlert('خطأ'); }
 }
+
+async function loadProfile(){
+ try{
+  let r = await fetch(API + "/api/profile?user_id=" + userId);
+  let j = await r.json();
+  if(j.level) document.getElementById('levelBadge').textContent = j.level;
+  if(j.streak!==undefined) document.getElementById('streakBadge').textContent = '🔥 ' + j.streak + ' يوم';
+  if(j.points!==undefined){ points=j.points; render(); }
+ }catch(e){}
+}
+async function spinWheel(){
+ document.getElementById('wheelResult').textContent='🎡 يدور...';
+ try{
+  let r = await fetch(API + "/api/wheel", {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({user_id:userId})});
+  let j = await r.json();
+  if(j.ok){ points=j.points; render(); document.getElementById('wheelResult').textContent='🎉 ربحت '+j.reward+' نقطة!'; tg.showAlert('مبروك! ربحت '+j.reward+' نقطة'); }
+  else { document.getElementById('wheelResult').textContent='⏳ دورت اليوم، ارجع غدوة'; tg.showAlert('دورت اليوم، ارجع غدوة'); }
+ }catch(e){ document.getElementById('wheelResult').textContent='خطأ'; }
+}
+async function buyShop(item){
+ try{
+  let r = await fetch(API + "/api/shop", {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({user_id:userId, item:item})});
+  let j = await r.json();
+  if(j.ok){ points=j.points; render(); tg.showAlert('تم الشراء! ✅'); if(item=='channel') tg.openLink('https://t.me/diga_usdt_bot'); }
+  else tg.showAlert('ماعندكش نقاط كافية ولا استلمت من قبل');
+ }catch(e){ tg.showAlert('خطأ'); }
+}
 function watchAd(){
+
 
  tg.openLink("https://otieu.com/4/10754408");
  setTimeout(async ()=>{
    if(userId){
      try{
        let r = await fetch(API + "/api/add", {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({user_id:userId, points:10})});
+       let j = await r.json(); if(j.points!==undefined) points=j.points;
+     }catch(e){ points+=10; }
+   } else points+=10;
+   render(); tg.showAlert('مبروك! ربحت 10 نقاط');
+ },20000);
+}
+function invite(){
+ let link = "https://t.me/diga_usdt_bot?start=ref_"+userId;
+ tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+'&text=اربح USDT مع DiGa');
+}
+function withdraw(){
+ if(points<10000){tg.showAlert('مازال ما وصلتش 1 USDT\nباقيلك '+(10000-points)+' نقطة'); return;}
+ tg.showAlert('ابعث /start في البوت واطلب السحب');
+ tg.close();
+}
+loadBalance(); loadProfile(); render();
+</script>
+<script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script></body>
+</html>:userId, points:10})});
        let j = await r.json(); if(j.points!==undefined) points=j.points;
      }catch(e){ points+=10; }
    } else points+=10;
