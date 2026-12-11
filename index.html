@@ -1,6 +1,27 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
-<head>
+<head><style>
+@font-face {
+  font-family: "Optimistic";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/OptimisticAI_VF_Optimized.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Optimistic Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/OptimisticMono_W_TextRegular.woff2") format("woff2");
+}
+:where(html) {
+  font-family: "Optimistic", system-ui, sans-serif;
+}
+:where(code, pre, kbd, samp) {
+  font-family: "Optimistic Mono", ui-monospace, monospace;
+}
+</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -12,7 +33,6 @@ body{background:#0a0a0f;color:#fff;font-family:system-ui;overflow:hidden;height:
 .logo{font-weight:900;font-size:20px}
 .logo span{color:#f5c518}
 .balance-card{background:linear-gradient(135deg,#1a1a25,#23233a);border:1px solid #333;margin:0 16px;border-radius:20px;padding:16px;text-align:center}
-.balance-card small{color:#aaa}
 .balance{font-size:36px;font-weight:900;color:#f5c518}
 .usdt{color:#4ade80;font-weight:700}
 .coin-wrap{flex:1;display:flex;align-items:center;justify-content:center;position:relative}
@@ -33,7 +53,7 @@ body{background:#0a0a0f;color:#fff;font-family:system-ui;overflow:hidden;height:
 </head>
 <body>
 <div class="top"><div class="logo">DiGa <span>USDT</span></div><div>👤 <span id="user">ضيف</span></div></div>
-<div class="balance-card"><small>رصيدك</small><div class="balance"><span id="points">0</span> 🪙</div><div class="usdt"><span id="usdt">0.0000</span> USDT</div><small>10,000 نقطة = 1 USDT</small></div>
+<div class="balance-card"><small>رصيدك - مربوط مع البوت ✅</small><div class="balance"><span id="points">...</span> 🪙</div><div class="usdt"><span id="usdt">0.0000</span> USDT</div><small>10,000 نقطة = 1 USDT</small></div>
 <div class="coin-wrap" id="wrap"><div class="coin" id="coin">🪙</div></div>
 <div class="energy"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>⚡ الطاقة</span><span id="energyText">1000 / 1000</span></div><div class="energy-bar"><div class="energy-fill" id="energyFill"></div></div></div>
 <div class="actions">
@@ -41,39 +61,63 @@ body{background:#0a0a0f;color:#fff;font-family:system-ui;overflow:hidden;height:
 <button class="btn btn-dark" onclick="invite()">👥 دعوة<br>+200</button>
 <button class="btn btn-green" onclick="withdraw()">💸 سحب</button>
 </div>
-<div class="bottom">اضغط على العملة لتربح • شاهد إعلانات لتزيد أرباحك</div>
+<div class="bottom">رصيدك محفوظ في البوت • اضغط على العملة لتربح</div>
 <script>
 let tg = window.Telegram.WebApp; tg.expand(); tg.ready();
-let points = parseInt(localStorage.getItem('diga_points')||'50');
-let energy = parseInt(localStorage.getItem('diga_energy')||'1000');
-let last = parseInt(localStorage.getItem('diga_last')||Date.now().toString());
-let now = Date.now(); let regen = Math.floor((now-last)/3000); if(regen>0){energy=Math.min(1000,energy+regen);}
-function save(){localStorage.setItem('diga_points',points);localStorage.setItem('diga_energy',energy);localStorage.setItem('diga_last',Date.now().toString());}
-function render(){document.getElementById('points').textContent=points.toLocaleString();document.getElementById('usdt').textContent=(points/10000).toFixed(4);document.getElementById('energyText').textContent=energy+' / 1000';document.getElementById('energyFill').style.width=(energy/10)+'%';}
+let API = "https://diga-usdt-bot.onrender.com";
+let userId = (tg.initDataUnsafe && tg.initDataUnsafe.user) ? tg.initDataUnsafe.user.id : 0;
+let points = 0;
+let energy = 1000;
+let pending = 0;
 if(tg.initDataUnsafe && tg.initDataUnsafe.user){document.getElementById('user').textContent='@'+(tg.initDataUnsafe.user.username||tg.initDataUnsafe.user.first_name);}
+async function loadBalance(){
+ if(!userId) {points=50; render(); return;}
+ try{
+  let r = await fetch(API + "/api/balance?user_id=" + userId);
+  let j = await r.json();
+  points = j.points || 0;
+ }catch(e){ points = parseInt(localStorage.getItem('diga_points')||'50'); }
+ render();
+}
+function render(){document.getElementById('points').textContent=points.toLocaleString();document.getElementById('usdt').textContent=(points/10000).toFixed(4);document.getElementById('energyText').textContent=energy+' / 1000';document.getElementById('energyFill').style.width=(energy/10)+'%';}
+async function sync(){
+ if(pending<=0 || !userId) return;
+ let toSend = pending; pending=0;
+ try{
+  let r = await fetch(API + "/api/add", {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({user_id:userId, points:toSend})});
+  let j = await r.json();
+  if(j.points) points = j.points;
+ }catch(e){ points += toSend; }
+ render();
+}
+setInterval(sync, 3000);
 document.getElementById('coin').addEventListener('click',function(e){
  if(energy<=0){tg.showAlert('الطاقة خلاصت! استنى شوية');return;}
- points+=1; energy-=1; save(); render();
+ points+=1; energy-=1; pending+=1; render();
  let f=document.createElement('div'); f.className='float'; f.textContent='+1'; f.style.left=(e.clientX-20)+'px'; f.style.top=(e.clientY-20)+'px'; document.getElementById('wrap').appendChild(f); setTimeout(()=>f.remove(),800);
  if(navigator.vibrate) navigator.vibrate(10);
 });
-setInterval(()=>{if(energy<1000){energy++;save();render();}},3000);
+setInterval(()=>{if(energy<1000){energy++;render();}},3000);
 function watchAd(){
- let link = "https://your-monetag-link.com";
- tg.openLink(link);
- setTimeout(()=>{points+=10; save(); render(); tg.showAlert('مبروك! ربحت 10 نقاط');},20000);
+ tg.openLink("https://otieu.com/4/10754408");
+ setTimeout(async ()=>{
+   if(userId){
+     let r = await fetch(API + "/api/add", {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({user_id:userId, points:10})});
+     let j = await r.json(); if(j.points) points=j.points;
+   } else points+=10;
+   render(); tg.showAlert('مبروك! ربحت 10 نقاط');
+ },20000);
 }
 function invite(){
- let link = "https://t.me/diga_usdt_bot?start=ref_"+(tg.initDataUnsafe.user?.id||'');
- tg.showAlert('رابط دعوتك:\n'+link);
- if(tg.shareToChat) tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+'&text=اربح USDT مع DiGa');
+ let link = "https://t.me/diga_usdt_bot?start=ref_"+userId;
+ tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+'&text=اربح USDT مع DiGa');
 }
 function withdraw(){
  if(points<10000){tg.showAlert('مازال ما وصلتش 1 USDT\nباقيلك '+(10000-points)+' نقطة');return;}
- tg.showAlert('ابعث عنوان USDT TRC20 تاعك في البوت باش نخلصوك');
+ tg.showAlert('ابعث /start في البوت واطلب السحب');
  tg.close();
 }
-render();
+loadBalance(); render();
 </script>
-</body>
+<script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script></body>
 </html>
