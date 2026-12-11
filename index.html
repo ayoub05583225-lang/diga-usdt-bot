@@ -678,6 +678,285 @@
   </script>
 </body>
 </html>
+   } catch (e) {}
+      alert(msg);
+    }
+
+    function render() {
+      document.getElementById("points").textContent = points.toLocaleString();
+      document.getElementById("usdt").textContent = (points / 10000).toFixed(4);
+      document.getElementById("energyText").textContent = energy + " / 1000";
+      document.getElementById("energyFill").style.width = (energy / 10) + "%";
+    }
+
+    async function loadBalance() {
+      if (!userId) {
+        render();
+        return;
+      }
+      try {
+        const r = await fetch(`${API}/api/balance?user_id=${userId}&username=${encodeURIComponent(username)}`);
+        const j = await r.json();
+        if (typeof j.points === "number") points = j.points;
+      } catch (e) {}
+      render();
+    }
+
+    async function loadProfile() {
+      if (!userId) return;
+      try {
+        const r = await fetch(`${API}/api/profile?user_id=${userId}&username=${encodeURIComponent(username)}`);
+        const j = await r.json();
+        if (j.level) document.getElementById("levelBadge").textContent = j.level;
+        if (j.streak !== undefined) document.getElementById("streakBadge").textContent = "🔥 " + j.streak + " يوم";
+        if (typeof j.points === "number") {
+          points = j.points;
+          render();
+        }
+      } catch (e) {}
+    }
+
+    async function sync() {
+      if (pending <= 0 || !userId) return;
+      const toSend = Math.min(pending, 50);
+      pending -= toSend;
+      try {
+        const r = await fetch(`${API}/api/add`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: userId, points: toSend, username })
+        });
+        const j = await r.json();
+        if (j && j.ok && typeof j.points === "number") {
+          points = j.points + pending;
+          render();
+        } else {
+          pending += toSend;
+        }
+      } catch (e) {
+        pending += toSend;
+      }
+    }
+    setInterval(sync, 3000);
+
+    document.getElementById("coin").addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      if (energy <= 0) {
+        notify("الطاقة خلاصت");
+        return;
+      }
+      points += 1;
+      energy -= 1;
+      pending += 1;
+      render();
+
+      const wrap = document.getElementById("wrap");
+      const rect = wrap.getBoundingClientRect();
+      const f = document.createElement("div");
+      f.className = "float";
+      f.textContent = "+1";
+      f.style.left = (e.clientX - rect.left - 12) + "px";
+      f.style.top = (e.clientY - rect.top - 16) + "px";
+      wrap.appendChild(f);
+      setTimeout(() => f.remove(), 700);
+    });
+
+    setInterval(() => {
+      if (energy < 1000) {
+        energy += 1;
+        render();
+      }
+    }, 3000);
+
+    function showTab(t) {
+      const names = ["play", "board", "tasks", "wheel", "shop"];
+      names.forEach(name => {
+        const sec = document.getElementById(name + "Section");
+        const btn = document.getElementById("tab" + name.charAt(0).toUpperCase() + name.slice(1));
+        const active = (name === t);
+        if (sec) sec.style.display = active ? "block" : "none";
+        if (btn) btn.className = "tab " + (active ? "active" : "inactive");
+      });
+      if (t === "board") loadBoard();
+      if (t === "tasks") loadTasks();
+    }
+
+    async function loadBoard() {
+      const box = document.getElementById("boardList");
+      box.textContent = "جار التحميل...";
+      try {
+        const r = await fetch(`${API}/api/leaderboard`);
+        const list = await r.json();
+        if (!Array.isArray(list) || list.length === 0) {
+          box.textContent = "مازال حتى واحد";
+          return;
+        }
+        box.innerHTML = list.map(u => {
+          const medal = u.rank === 1 ? "🥇" : u.rank === 2 ? "🥈" : u.rank === 3 ? "🥉" : u.rank + ".";
+          return `<div class="row"><span>${medal} @${u.username}</span><span><b>${Number(u.points).toLocaleString()}</b> 🪙</span></div>`;
+        }).join("");
+      } catch (e) {
+        box.textContent = "خطأ في التحميل (تحقق من السيرفر)";
+      }
+    }
+
+    async function loadTasks() {
+      const box = document.getElementById("tasksList");
+      box.textContent = "جار التحميل...";
+      try {
+        const r = await fetch(`${API}/api/tasks?user_id=${userId}`);
+        const list = await r.json();
+        if (!Array.isArray(list) || list.length === 0) {
+          box.textContent = "لا توجد مهام حالياً";
+          return;
+        }
+        box.innerHTML = list.map(task => {
+          const btn = task.done
+            ? `<span style="color:#4ade80;font-weight:800">✅ تم</span>`
+            : (task.progress >= task.target
+              ? `<button onclick="claimTask('${task.id}')" class="small-btn" style="background:var(--gold);color:#000">استلم +${task.reward}</button>`
+              : `<span class="muted">${task.progress}/${task.target}</span>`);
+          return `<div class="row"><div><b>${task.title}</b><div class="muted">${task.desc} • +${task.reward}</div></div>${btn}</div>`;
+        }).join("");
+      } catch (e) {
+        box.textContent = "خطأ في التحميل (تحقق من السيرفر)";
+      }
+    }
+
+    async function claimTask(id) {
+      if (!userId) {
+        notify("افتح التطبيق من داخل البوت في تيليجرام");
+        return;
+      }
+      try {
+        const r = await fetch(`${API}/api/claim`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: userId, task_id: id, username })
+        });
+        const j = await r.json();
+        if (j && j.ok) {
+          points = j.points;
+          render();
+          notify("مبروك! ربحت " + j.reward);
+          loadTasks();
+        } else {
+          notify("مازال ما كملتش المهمة");
+        }
+      } catch (e) {
+        notify("خطأ في الاتصال بالسيرفر");
+      }
+    }
+
+    async function spinWheel() {
+      if (!userId) {
+        notify("افتح التطبيق من داخل البوت في تيليجرام");
+        return;
+      }
+      const res = document.getElementById("wheelResult");
+      res.textContent = "🎡 يدور...";
+      try {
+        const r = await fetch(`${API}/api/wheel`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: userId, username })
+        });
+        const j = await r.json();
+        if (j && j.ok) {
+          points = j.points;
+          render();
+          res.textContent = "🎉 ربحت " + j.reward;
+        } else {
+          res.textContent = "⏳ دورت اليوم";
+        }
+      } catch (e) {
+        res.textContent = "خطأ في الاتصال";
+      }
+    }
+
+    async function buyShop(item) {
+      if (!userId) {
+        notify("افتح التطبيق من داخل البوت في تيليجرام");
+        return;
+      }
+      try {
+        const r = await fetch(`${API}/api/shop`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: userId, item, username })
+        });
+        const j = await r.json();
+        if (j && j.ok) {
+          points = j.points;
+          render();
+          notify("تم!");
+        } else {
+          notify("ماعندكش نقاط كافية أو تم الاستلام مسبقاً");
+        }
+      } catch (e) {
+        notify("خطأ في الاتصال بالسيرفر");
+      }
+    }
+
+    function watchAd() {
+      const adUrl = "https://otieu.com/4/10754408";
+      if (tg && typeof tg.openLink === "function") {
+        tg.openLink(adUrl);
+      } else {
+        window.open(adUrl, "_blank");
+      }
+      setTimeout(async () => {
+        if (userId) {
+          try {
+            const r = await fetch(`${API}/api/add`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ user_id: userId, points: 10, username })
+            });
+            const j = await r.json();
+            if (j && j.ok && typeof j.points === "number") {
+              points = j.points;
+            } else {
+              points += 10;
+            }
+          } catch (e) {
+            points += 10;
+          }
+        } else {
+          points += 10;
+        }
+        render();
+        notify("مبروك! +10");
+      }, 20000);
+    }
+
+    function invite() {
+      const link = `https://t.me/diga_usdt_bot?start=ref_${userId}`;
+      const shareUrl = "https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent("اربح USDT مع DiGa");
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(shareUrl);
+      } else {
+        window.open(shareUrl, "_blank");
+      }
+    }
+
+    function withdraw() {
+      if (points < 10000) {
+        notify("مازال ما وصلتش 1 USDT");
+        return;
+      }
+      notify("ابعث /start في البوت واطلب السحب");
+      if (tg && tg.initData && typeof tg.close === "function") {
+        tg.close();
+      }
+    }
+
+    loadBalance();
+    loadProfile();
+    render();
+  </script>
+</body>
+</html>
 align-items: center;
       padding: 11px 10px;
       border-radius: 12px;
