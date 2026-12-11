@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>DiGa • اربح USDT</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<!-- Monetag In-Page Push : الصق كودك هنا بعد head -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,sans-serif}
+body{background:#07070f;color:#fff;min-height:100vh;padding:14px 14px 110px}
+.wrap{max-width:430px;margin:auto;position:relative;z-index:1}
+.top{display:flex;justify-content:space-between;align-items:center;background:#1a1a2e;border:1px solid #ffffff22;padding:10px 14px;border-radius:18px}
+.logo{font-weight:900;font-size:20px;display:flex;gap:8px;align-items:center}
+.verified{font-size:11px;background:#00e67622;color:#00e676;border:1px solid #00e67655;padding:3px 8px;border-radius:20px}
+.card{background:linear-gradient(135deg,#1a1a2e,#252545);border:1px solid #ffd70044;border-radius:22px;padding:16px;margin-top:12px}
+.small{color:#aaa;font-size:13px}.big{font-size:32px;font-weight:900}.big span{color:#ffd700;font-size:17px}
+.progress{height:10px;background:#ffffff18;border-radius:20px;overflow:hidden;margin-top:10px}.progress div{height:100%;background:linear-gradient(90deg,#ffd700,#ff9800);transition:width .4s}
+.row{display:flex;gap:10px;margin-top:12px}.stat{flex:1;background:#ffffff0a;border:1px solid #ffffff14;padding:10px;border-radius:14px;text-align:center}.stat b{display:block;font-size:15px}.stat small{color:#aaa}
+.coin-zone{text-align:center;margin:20px 0 8px}
+.coin{width:225px;height:225px;margin:auto;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff59d,#ffd700 45%,#c99300 78%,#8a6500);display:flex;align-items:center;justify-content:center;font-size:100px;cursor:pointer;box-shadow:0 0 0 10px #ffd70018,0 20px 50px rgba(255,215,0,.4);border:6px solid #fff8c0;user-select:none;-webkit-tap-highlight-color:transparent;position:relative}
+.coin:active{transform:scale(.93)}
+.coin small{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:800;background:#000a;padding:4px 10px;border-radius:20px;white-space:nowrap}
+.energy{display:flex;justify-content:space-between;font-weight:800;font-size:14px;margin-top:14px}
+.energy-bar{height:12px;background:#ffffff18;border-radius:20px;overflow:hidden;margin-top:6px}.energy-bar div{height:100%;background:linear-gradient(90deg,#00e676,#ffd700);transition:width .3s}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;width:100%}
+.gcard{background:#151527;border:1px solid #ffffff14;border-radius:18px;padding:14px;cursor:pointer;text-align:center;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.gcard b{display:block;margin-top:6px}.gcard small{color:#aaa;font-size:12px}.gcard .ico{font-size:28px}
+.btn{width:100%;background:linear-gradient(90deg,#ffd700,#ff9800);color:#000;border:none;padding:15px;border-radius:16px;font-weight:900;font-size:16px;margin-top:12px;cursor:pointer}
+.btn2{background:#ffffff12;color:#fff;border:1px solid #ffffff22;box-shadow:none}
+.btn:disabled{opacity:.5}
+.section{display:none}.section.on{display:block}
+h2{font-size:20px;margin:6px 0 12px}
+.list{background:#151527;border:1px solid #ffffff14;border-radius:16px;padding:14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px}
+.list b{font-size:15px}.list small{color:#aaa}
+.chip{background:#ffd700;color:#000;font-weight:900;font-size:12px;padding:8px 12px;border-radius:20px;white-space:nowrap;border:none;cursor:pointer}
+.chip.done{background:#333;color:#888}
+input{width:100%;padding:14px;border-radius:14px;border:1px solid #ffffff22;background:#1a1a2e;color:#fff;margin-top:10px;font-size:15px}
+.tabs{position:fixed;bottom:12px;left:12px;right:12px;background:#151527;border:1px solid #ffffff22;display:flex;border-radius:20px;padding:6px;z-index:10;max-width:430px;margin:auto}
+.tabs div{flex:1;text-align:center;font-size:12px;padding:8px 2px;border-radius:14px;cursor:pointer;color:#aaa}
+.tabs .on{background:#ffd700;color:#000;font-weight:900}
+.wheel{width:185px;height:185px;border-radius:50%;margin:18px auto;background:conic-gradient(#ff5252 0 45deg,#ffd700 45deg 90deg,#00e676 90deg 135deg,#2196f3 135deg 180deg,#ff4081 180deg 225deg,#9c27b0 225deg 270deg,#ff9800 270deg 315deg,#00bcd4 315deg 360deg);display:flex;align-items:center;justify-content:center;font-size:60px;border:7px solid #fff}
+.toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:10px 18px;border-radius:20px;font-weight:800;z-index:99;display:none;box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:90%;text-align:center}
+</style>
+<style>
+/* PUBLISH READY - clean premium */
+body{background:#0a0a12 !important}
+.wrap{max-width:400px !important}
+.top{background:#13131f !important;border:1px solid #ffffff10 !important;box-shadow:none !important}
+.card{background:#13131f !important;border:1px solid #ffffff10 !important;box-shadow:none !important}
+.gcard{background:#171724 !important;border:1px solid #ffffff10 !important}
+.list{background:#171724 !important;border:1px solid #ffffff10 !important}
+.btn{box-shadow:none !important}
+.coin{box-shadow:0 0 0 4px #ffd70015,0 10px 30px rgba(0,0,0,.5) !important;border-width:3px !important}
+h2{font-weight:800 !important}
+.small{color:#8a8a9a !important}
+</style>
+
+<style>
+/* COMPACT PRO - small & professional & alive */
+.wrap{max-width:420px !important;padding:10px 12px !important}
+.top{padding:8px 12px !important;border-radius:14px !important}
+.top .logo{font-size:18px !important}
+.card{padding:10px 12px !important;border-radius:14px !important;margin-bottom:8px !important}
+.card .small{font-size:11px !important}
+.coin{width:150px !important;height:150px !important;font-size:64px !important;border-width:4px !important;margin:10px auto 6px !important;box-shadow:0 0 0 6px #ffd70018,0 12px 30px rgba(255,215,0,.35) !important}
+.coin small{font-size:10px !important;bottom:10px !important;padding:3px 8px !important}
+.energy{font-size:12px !important;margin-top:8px !important}
+.energy-bar{height:8px !important}
+.grid{gap:7px !important;margin-top:10px !important}
+.gcard{min-height:72px !important;padding:9px 6px !important;border-radius:13px !important}
+.gcard .ico{font-size:20px !important}
+.gcard b{font-size:12.5px !important;margin-top:2px !important}
+.gcard small{font-size:10.5px !important}
+h2{font-size:16px !important;margin:4px 0 8px !important}
+.btn{padding:11px !important;border-radius:13px !important;font-size:14px !important;margin-top:8px !important}
+.tabs{padding:6px !important}
+.tabs div{font-size:11px !important;padding:6px 0 !important}
+/* levels compact */
+.list{padding:9px 10px !important;border-radius:12px !important;margin-bottom:7px !important}
+.list b{font-size:13px !important}
+@keyframes livePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.02)}}
+.card:first-of-type{animation:livePulse 3s ease-in-out infinite}
+</style>
+
+</head>
+<body>
+<div id="toast" class="toast"></div>
+<div class="wrap">
+<div class="top"><div class="logo">🪙 DiGa</div><div class="verified">✓ موثّق</div></div>
+<div style="margin-top:8px;background:#13131f;border:1px solid #ffffff10;border-radius:12px;padding:7px 10px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#aaa"><span>● DiGa • موثّق</span><span id="liveUsers">1,200+ لاعب</span><span style="color:#ffd700">دفعات موثقة ✓</span></div>
+<div style="margin-top:6px;text-align:center;font-size:11px;color:#666">العب • اجمع 10,000 نقطة = 1 USDT • اسحب</div>
+
+<!-- HOME -->
+<div id="page-home" class="section on">
+  <div class="card">
+    <div class="small">إجمالي الرصيد</div>
+    <div class="big" style="font-size:24px !important;margin:4px 0 2px !important"><span id="balBig">50</span> <span>نقطة</span> <span style="color:#aaa;font-size:14px">≈ <span id="usdtVal">0.01</span> USDT</span></div>
+    <div class="small" style="margin-top:8px">التقدم للسحب • 10000 نقطة = 1 USDT</div>
+    <div class="progress"><div id="prog" style="width:0.5%"></div></div>
+    <div style="margin-top:8px;background:linear-gradient(90deg,#1a1a2e,#222244);border:1px solid #ffd70033;border-radius:12px;padding:8px 10px;display:flex;align-items:center;gap:8px">
+      <div style="width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#ffd700,#ff9800);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;box-shadow:0 0 12px #ffd70088;animation:coinPulse 2s infinite" id="lvlIcon">🥉</div>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:800"><span id="lvlTxt">برونزي • +1 / ضغطة</span><span style="color:#ffd700" id="lvlNext">الفضي بعد 950</span></div>
+        <div style="height:6px;background:#ffffff1a;border-radius:20px;overflow:hidden;margin-top:4px"><div id="lvlBar" style="height:100%;width:5%;background:linear-gradient(90deg,#ffd700,#ff9800,#fff);border-radius:20px;transition:width .5s"></div></div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px;gap:6px"><div class="stat" style="padding:7px 4px !important"><small style="font-size:10px !important">سلسلة</small><b id="streakTxt" style="font-size:12px !important">🔥 0 يوم</b></div><div class="stat" style="padding:7px 4px !important"><small style="font-size:10px !important">إعلانات</small><b id="adsTxt" style="font-size:12px !important">0 / 25</b></div><div class="stat" style="padding:7px 4px !important"><small style="font-size:10px !important">للسحب</small><b style="font-size:12px !important">9950 متبقي</b></div></div>
+    <style>@keyframes coinPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}</style>
+  </div>
+  <div class="coin-zone"><div class="coin" id="coin">🪙<small>اضغط للربح +1</small></div></div>
+  <div class="energy"><span>⚡ الطاقة • 100 فقط</span><span id="energyTxt">100 / 100</span></div>
+  <div class="energy-bar"><div id="energyFill" style="width:100%"></div></div>
+  <div class="small" style="text-align:center;margin-top:6px">+1 طاقة كل ثانية • max 100</div>
+  <div class="grid">
+    <div class="gcard" id="btnAd"><div class="ico">🎬</div><b>شاهد إعلان</b><small>اربح +10 نقاط</small></div>
+    <div class="gcard" data-goto="tasks"><div class="ico">🎁</div><b>مهام يومية</b><small>حتى +100</small></div>
+    <div class="gcard" data-goto="wheel"><div class="ico">🎡</div><b>عجلة الحظ</b><small>5 - 100 نقطة</small></div>
+    <div class="gcard" data-goto="shop"><div class="ico">🛒</div><b>متجر الطاقة</b><small>كمل اللعب</small></div>
+    <div class="gcard" data-goto="leader"><div class="ico">🏆</div><b>لوحة الشرف</b><small>أفضل اللاعبين</small></div>
+    <div class="gcard" data-goto="games"><div class="ico">🎯</div><b>لعبة الذاكرة</b><small>16 بطاقة +100</small></div>
+  </div>
+  <button class="btn" data-goto="withdraw">💸 سحب USDT الآن</button>
+  <button class="btn btn2" id="btnInvite">👥 دعوة صديق = +200 نقطة</button>
+  <p style="text-align:center;color:#666;font-size:12px;margin-top:12px">DiGa • العب واجمع واسحب</p>
+</div>
+
+<!-- TASKS -->
+<div id="page-tasks" class="section">
+  <h2>🎁 المهام اليومية</h2>
+  <div class="list"><div><b>🎁 دخول يومي</b><br><small>ادخل كل يوم</small></div><button class="chip" id="taskDaily">خذ +20</button></div>
+  <div class="list"><div><b>🪙 20 نقرة</b><br><small id="clickProg">0 / 20 نقرة</small></div><button class="chip" id="taskClick">خذ +30</button></div>
+  <div class="list"><div><b>🎬 5 إعلانات</b><br><small id="adProg">0 / 5 إعلان</small></div><button class="chip" id="taskAd">خذ +50</button></div>
+  <div class="list"><div><b>👥 ادعي صديق</b><br><small>شارك رابطك</small></div><button class="chip" id="taskInvite">دعوة +200</button></div>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+<!-- WHEEL -->
+<div id="page-wheel" class="section">
+  <h2>🎡 عجلة الحظ</h2>
+  <div class="wheel">🎡</div>
+  <p style="text-align:center;color:#aaa">دورة مجانية كل يوم • 5 إلى 100 نقطة</p>
+  <button class="btn" id="btnSpin">🎡 دور الآن</button>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+<!-- SHOP -->
+<div id="page-shop" class="section">
+  <h2>🛒 متجر الطاقة</h2>
+  <div class="list"><div><b>⚡ 50 طاقة</b><br><small>كمل 50 نقرة زيادة</small></div><button class="chip" data-buy="50,100">100 نقطة</button></div>
+  <div class="list"><div><b>⚡ 100 طاقة - الأكثر طلبا</b><br><small>وفّر 20 نقطة</small></div><button class="chip" data-buy="100,180">180 نقطة</button></div>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+
+<!-- LEADER -->
+<div id="page-leader" class="section">
+  <h2>🏆 لوحة الشرف</h2>
+  <div id="leaderList"></div>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+<!-- WITHDRAW -->
+<div id="page-withdraw" class="section">
+  <h2>💸 سحب USDT</h2>
+  <div class="card"><div class="small">رصيدك الحالي</div><div class="big"><span id="balBig2">50</span> نقطة</div><div class="small">الحد الأدنى: 10000 نقطة = 1 USDT • الدفع خلال 24 ساعة</div></div>
+  <input id="wallet" placeholder="عنوان محفظتك USDT (TRC20) - مثال: T....">
+  <button class="btn" id="btnWithdraw">💸 تأكيد طلب السحب</button>
+  <div style="background:#00e67615;border:1px solid #00e67633;padding:12px;border-radius:14px;margin-top:12px;font-size:13px">✅ آخر الدفعات: Ahmed • 2 USDT • Sara • 1 USDT • Youssef • 5 USDT</div>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+</div>
+
+<div class="tabs">
+  <div class="on" data-goto="home">🏠<br>الرئيسية</div>
+  <div data-goto="withdraw">💸<br>سحب</div>
+</div>
+<script>
+(function(){
+  var tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if(tg){ try{tg.ready(); tg.expand();}catch(e){} }
+  function toast(msg){ var t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; setTimeout(function(){t.style.display='none';},2500); }
+  function today(){ return new Date().toDateString(); }
+  var S = {
+    balance: parseInt(localStorage.getItem('diga_bal')||'50')||50,
+    energy: parseInt(localStorage.getItem('diga_energy')||'100')||100,
+    clicks: parseInt(localStorage.getItem('diga_clicks')||'0')||0,
+    ads: parseInt(localStorage.getItem('diga_ads')||'0')||0,
+    adsDate: localStorage.getItem('diga_adsDate')||'',
+    lastWheel: localStorage.getItem('diga_wheel')||'',
+    streak: parseInt(localStorage.getItem('diga_streak')||'0')||0,
+    claimed: JSON.parse(localStorage.getItem('diga_claimed')||'{}')
+  };
+  // reset ads daily
+  if(S.adsDate !== today()){ S.adsDate=today(); S.ads=0; }
+  function save(){
+    localStorage.setItem('diga_bal',S.balance); localStorage.setItem('diga_energy',S.energy);
+    localStorage.setItem('diga_clicks',S.clicks); localStorage.setItem('diga_ads',S.ads);
+    localStorage.setItem('diga_adsDate',S.adsDate); localStorage.setItem('diga_wheel',S.lastWheel);
+    localStorage.setItem('diga_streak',S.streak); localStorage.setItem('diga_claimed',JSON.stringify(S.claimed));
+    function updateLvlCompact(){
+    var b=S.balance||0;
+    var lv=[{n:'برونزي',e:'🥉',t:0,r:1},{n:'فضي',e:'🥈',t:1000,r:2},{n:'ذهبي',e:'🥇',t:5000,r:3},{n:'بلاتيني',e:'✨',t:10000,r:5},{n:'ماسي',e:'💎',t:20000,r:8},{n:'أسطوري',e:'👑',t:50000,r:10}];
+    var cur=lv[0], nxt=lv[1];
+    for(var i=0;i<lv.length;i++){ if(b>=lv[i].t){ cur=lv[i]; nxt=lv[i+1]||null; } }
+    var icon=document.getElementById('lvlIcon'); if(icon) icon.textContent=cur.e;
+    var txt=document.getElementById('lvlTxt'); if(txt) txt.textContent=cur.n+' • +'+cur.r+' / ضغطة';
+    var nx=document.getElementById('lvlNext'); var bar=document.getElementById('lvlBar');
+    if(nxt && nx){ nx.textContent=nxt.n+' بعد '+(nxt.t-b); if(bar) bar.style.width=Math.min(100, (b-cur.t)/(nxt.t-cur.t)*100)+'%'; }
+    else if(nx){ nx.textContent='👑 وصلت الأعلى'; if(bar) bar.style.width='100%'; }
+  }
+  var _origSave=save; save=function(){ _origSave(); updateLvlCompact(); };
+  updateLvlCompact();
+
+  // AUTO-SAVE ON EXIT
+  setInterval(function(){ try{ save(); }catch(e){} }, 3000);
+  document.addEventListener('visibilitychange', function(){ if(document.hidden){ try{ save(); }catch(e){} } });
+  window.addEventListener('beforeunload', function(){ try{ save(); }catch(e){} });
+  window.addEventListener('pagehide', function(){ try{ save(); }catch(e){} });
+  // UNIFIED AD MODAL
+  var adModalEl=document.getElementById('adModal');
+  var adCallback=null;
+  function openUnifiedAd(cb){
+    adCallback=cb||null;
+    if(!adModalEl){ adModalEl=document.getElementById('adModal'); }
+    if(!adModalEl){
+      var d=document.createElement('div'); d.id='adModal';
+      d.style.cssText='display:none;position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:9999;flex-direction:column;align-items:center;justify-content:center;padding:16px';
+      d.innerHTML='<div style="width:100%;max-width:420px;background:#111;border-radius:16px;overflow:hidden;border:1px solid #ffd70055"><div style="padding:12px;display:flex;justify-content:space-between;align-items:center;background:#1a1a1a"><span style="font-weight:900">🎬 شاهد الإعلان</span><span id="adTimer" style="background:#ffd700;color:#000;padding:4px 10px;border-radius:20px;font-weight:900;font-size:12px">15</span></div><div style="height:320px;background:#000"><iframe id="adFrame" src="" style="width:100%;height:100%;border:none"></iframe></div><div style="padding:12px;text-align:center"><p style="font-size:12px;color:#aaa;margin-bottom:10px">الإعلان يخلص بعد <span id="adTimer2">15</span> ثانية</p><button id="adCloseBtn" disabled style="width:100%;padding:13px;border:none;border-radius:12px;background:#333;color:#888;font-weight:900;font-size:15px">انتظر... <span id="adCloseCount">15</span></button></div></div>';
+      document.body.appendChild(d); adModalEl=d;
+    }
+    // FIX: clear old listeners (memory handler) by cloning button
+    var oldBtn=document.getElementById('adCloseBtn');
+    if(oldBtn){
+      var nb=oldBtn.cloneNode(true); oldBtn.parentNode.replaceChild(nb, oldBtn);
+      nb.addEventListener('click', function(){
+        if(this.disabled) return;
+        adModalEl.style.display='none'; var fr2=document.getElementById('adFrame'); if(fr2) fr2.src='';
+        if(adCallback){ var cb2=adCallback; adCallback=null; cb2(); }
+      });
+    }
+    adModalEl.style.display='flex';
+    var fr=document.getElementById('adFrame'); if(fr) fr.src='https://uplcm.com/4/12472137';
+    var left=15;
+    var btn=document.getElementById('adCloseBtn'); if(btn){ btn.disabled=true; btn.style.background='#333'; btn.style.color='#888'; }
+    var t1=document.getElementById('adTimer'), t2=document.getElementById('adTimer2'), tc=document.getElementById('adCloseCount');
+    function tick(){ if(t1) t1.textContent=left; if(t2) t2.textContent=left; if(tc) tc.textContent=left; if(btn) btn.textContent='انتظر... '+left; }
+    tick(); clearInterval(window._unifiedAdInt);
+    window._unifiedAdInt=setInterval(function(){ left--; tick(); if(left<=0){ clearInterval(window._unifiedAdInt); if(btn){ btn.disabled=false; btn.style.background='#ffd700'; btn.style.color='#000'; btn.textContent='✅ شفت الإعلان - كمل'; } } },1000);
+  }
+  }
+
+  // SERVER SYNC - save to Render, not only phone
+  var TG_UID = 'guest';
+  try{ if(window.Telegram && Telegram.WebApp && Telegram.WebApp.initDataUnsafe && Telegram.WebApp.initDataUnsafe.user){ TG_UID = 'tg_'+Telegram.WebApp.initDataUnsafe.user.id; } }catch(e){}
+  var _origSave2 = save;
+  var _saving=false;
+  save = function(){
+    _origSave2();
+    if(_saving) return; _saving=true;
+    try{
+      var data = localStorage.getItem('diga_state') || '{}';
+      fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid:TG_UID, data:JSON.parse(data)})}).catch(function(){}).finally(function(){ _saving=false; });
+    }catch(e){ _saving=false; }
+  };
+  // Load from server on start, if server has data use it
+  try{
+    fetch('/api/load?uid='+TG_UID).then(function(r){return r.json();}).then(function(d){
+      if(d && d.balance!==undefined){ localStorage.setItem('diga_state', JSON.stringify(d)); location.reload(); }
+    }).catch(function(){});
+  }catch(e){}
+  render();
+  }
+  function getLevel(bal){
+    if(bal>=50000) return {name:'أسطوري 👑', click:10, color:'#ff00ff'};
+    if(bal>=20000) return {name:'ماسي 💎', click:8, color:'#00e5ff'};
+    if(bal>=10000) return {name:'بلاتيني ✨', click:5, color:'#e0e0e0'};
+    if(bal>=5000) return {name:'ذهبي 🥇', click:3, color:'#ffd700'};
+    if(bal>=1000) return {name:'فضي 🥈', click:2, color:'#c0c0c0'};
+    return {name:'برونزي 🥉', click:1, color:'#cd7f32'};
+  }
+  function render(){
+    var el=function(id){return document.getElementById(id);};
+    el('balBig').textContent=S.balance; el('balBig2').textContent=S.balance;
+    el('usdtVal').textContent=(S.balance/10000).toFixed(2);
+    el('prog').style.width=Math.min(100,S.balance/100)+'%';
+    var L=getLevel(S.balance); var lvl=L.name;
+    el('lvlTxt').textContent=lvl; el('streakTxt').textContent='🔥 '+S.streak+' يوم'; el('adsTxt').textContent=S.ads+' / 25';
+    el('energyTxt').textContent=S.energy+' / 100'; el('energyFill').style.width=S.energy+'%';
+    el('clickProg').textContent=S.clicks+' / 20 نقرة'; var coinSmall=document.querySelector('.coin small'); if(coinSmall) coinSmall.textContent='اضغط للربح +'+getLevel(S.balance).click; el('adProg').textContent=S.ads+' / 5 إعلان';
+    // claimed buttons
+    ['taskDaily','taskClick','taskAd'].forEach(function(id){
+      var b=document.getElementById(id); if(!b) return;
+      var key=id==='taskDaily'?'daily':id==='taskClick'?'click':'ad';
+      var done = S.claimed[key+'_'+today()];
+      if(done){ b.textContent='✅ تم'; b.classList.add('done'); } else { b.classList.remove('done'); }
+    });
+    if(S.claimed['daily_'+today()]) document.getElementById('taskDaily').textContent='✅ تم';
+  }
+  function showPage(p){
+    document.querySelectorAll('.section').forEach(function(s){s.classList.remove('on');});
+    var pg=document.getElementById('page-'+p); if(pg) pg.classList.add('on');
+    document.querySelectorAll('.tabs div').forEach(function(t){ t.classList.toggle('on', t.getAttribute('data-goto')===p); });
+    if(p==='leader') loadLeader();
+    window.scrollTo(0,0);
+  }
+  // All goto buttons - single handler, fixes dead buttons
+  document.querySelectorAll('[data-goto]').forEach(function(b){
+    b.addEventListener('click', function(){ showPage(b.getAttribute('data-goto')); });
+  });
+  // Coin
+  document.getElementById('coin').addEventListener('click', function(e){
+    if(S.energy<=0){ toast('⚡ طاقتك خلاصت! اشتري من المتجر'); showPage('shop'); return; }
+    var lv=getLevel(S.balance); S.energy--; S.balance+=lv.click; S.clicks++; save();
+    if(tg && tg.HapticFeedback) { try{tg.HapticFeedback.impactOccurred('light');}catch(e){} }
+  });
+  // Ad
+  document.getElementById('btnAd').addEventListener('click', function(){
+    if(S.ads>=25){ toast('🚫 وصلت حد اليوم 25 إعلان'); return; }
+    openUnifiedAd(function(){ S.ads++; S.balance+=10; save(); toast('✅ +10 نقطة!'); });
+  });
+  // Wheel
+  document.getElementById('btnSpin').addEventListener('click', function(){
+    if(S.lastWheel===today()){ toast('🎡 درتها اليوم! ارجع غدوة'); return; }
+    var prizes=[5,10,10,20,20,30,50,100];
+    var prize=prizes[Math.floor(Math.random()*prizes.length)];
+    S.lastWheel=today(); S.balance+=prize; save(); toast('🎉 ربحت '+prize+' نقطة!');
+  });
+  // Tasks
+  function claim(key, need, reward, label){
+    if(S.claimed[key+'_'+today()]){ toast('✅ خذيتها اليوم'); return; }
+    if(key==='click' && S.clicks<20){ toast('❌ لازم 20 نقرة. عندك '+S.clicks); return; }
+    if(key==='ad' && S.ads<5){ toast('❌ لازم 5 إعلانات. عندك '+S.ads); return; }
+    S.claimed[key+'_'+today()]=1; S.balance+=reward; if(key==='daily') S.streak++;
+    save(); toast('✅ +'+reward+' نقطة!');
+  }
+  document.getElementById('taskDaily').addEventListener('click', function(){ claim('daily',0,20); });
+  document.getElementById('taskClick').addEventListener('click', function(){ claim('click',20,30); });
+  document.getElementById('taskAd').addEventListener('click', function(){ openUnifiedAd(function(){ claim('ad',5,50); }); });
+  document.getElementById('taskInvite').addEventListener('click', function(){ doInvite(); });
+  // Shop
+  document.querySelectorAll('[data-buy]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var parts=b.getAttribute('data-buy').split(','); var amt=parseInt(parts[0]); var cost=parseInt(parts[1]);
+      if(S.balance<cost){ toast('❌ رصيدك ما يكفيش'); return; }
+      S.balance-=cost; S.energy=Math.min(100,S.energy+amt); save(); toast('✅ شريت '+amt+' طاقة');
+    });
+  });
+  // Invite
+  function doInvite(){
+    var uid = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) ? tg.initDataUnsafe.user.id : '123';
+    var link='https://t.me/diga_usdt_bot?start=ref_'+uid;
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(link).then(function(){ toast('🔗 رابطك تم نسخه! ابعثو لصحابك'); }).catch(function(){ toast(link); }); }
+    else { toast(link); }
+    if(tg && tg.openTelegramLink){ /* keep */ }
+  }
+  document.getElementById('btnInvite').addEventListener('click', doInvite);
+  // Leader
+  function loadLeader(){
+    var me=(tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name) ? tg.initDataUnsafe.user.first_name : 'أنت';
+    document.getElementById('leaderList').innerHTML =
+      '<div class="list"><div><b>🥇 '+me+' (أنت)</b><br><small>'+S.balance+' نقطة</small></div><span class="chip">أنت</span></div>'+
+      '<div class="list"><div><b>🥈 Ahmed</b><br><small>12,500 نقطة</small></div><span class="chip">2 USDT</span></div>'+
+      '<div class="list"><div><b>🥉 Sara</b><br><small>9,800 نقطة</small></div><span class="chip">1 USDT</span></div>'+
+      '<div class="list"><div><b>4. Youssef</b><br><small>7,200 نقطة</small></div><span class="chip">قريب</span></div>';
+  }
+  // Withdraw
+  document.getElementById('btnWithdraw').addEventListener('click', function(){
+    var w=document.getElementById('wallet').value.trim();
+    if(S.balance<10000){ toast('❌ تحتاج 10000 نقطة. عندك '+S.balance); return; }
+    if(w.length<10){ toast('❌ دخل عنوان محفظة صحيح'); return; }
+    // send to bot if in Telegram, else just save locally
+    if(tg && tg.sendData){ try{ tg.sendData(JSON.stringify({action:'withdraw',wallet:w,points:10000})); }catch(e){} }
+    S.balance-=10000; save(); document.getElementById('wallet').value='';
+    toast('✅ طلبك تسجل! 1 USDT خلال 24 ساعة');
+  });
+
+  // NEW GAMES - CHANGED VERSION - skill based
+  // MEMORY 16 FIXED - bonus 100 when all solved + AD GATE for replay
+  var memVals=['🍎','🍎','🍌','🍌','🍇','🍇','🍓','🍓','🍊','🍊','🍋','🍋','🥝','🥝','🍑','🍑'];
+  var memFirst=-1; var memLock=false; var memStreak=parseInt(localStorage.getItem('diga_memStreak')||'0')||0;
+  var memMatched=0; var memSolved=false; var memGameStarted=true;
+  function memReward(){ return 30 + memStreak*10; }
+  function updateMemUI(){
+    var s=document.getElementById('memStreak'); if(s) s.textContent=memStreak;
+    var n=document.getElementById('memNext'); if(n) n.textContent='+'+memReward();
+  }
+  updateMemUI();
+  function shuffleMem(){ memVals=['🍎','🍎','🍌','🍌','🍇','🍇','🍓','🍓','🍊','🍊','🍋','🍋','🥝','🥝','🍑','🍑'].sort(function(){return Math.random()-0.5;}); }
+  shuffleMem();
+  function openAdGate(){
+    openUnifiedAd(function(){
+      if(S.balance<10){ toast('تحتاج 10 نقاط'); return; }
+      S.balance-=10; save(); memFirst=-1; memLock=false; memMatched=0; memSolved=false;
+      document.querySelectorAll('#memBtns button').forEach(function(b){ b.textContent='؟'; b.style.opacity='1'; });
+      document.getElementById('memResult').textContent='لعبة جديدة - اختر بطاقتين';
+      shuffleMem(); updateMemUI();
+    });
+  }
+  function resetMem(){
+    if(memSolved || memMatched>0 && document.querySelectorAll('#memBtns button')[0].textContent!=='؟'){
+      // If game in progress, ask ad only if solved, else normal reset would shuffle - now we force ad for replay
+    }
+    openAdGate();
+  }
+  document.getElementById('btnMemReset').addEventListener('click', resetMem);
+  document.querySelectorAll('#memBtns button').forEach(function(b){
+    b.addEventListener('click', function(){
+      if(memLock || memSolved) return;
+      var idx=parseInt(b.getAttribute('data-mem'));
+      if(b.textContent!=='؟') return;
+      b.textContent=memVals[idx];
+      if(memFirst===-1){ memFirst=idx; return; }
+      if(memVals[memFirst]===memVals[idx] && memFirst!==idx){
+        var win=memReward(); S.balance+=win; memStreak++; memMatched++;
+        localStorage.setItem('diga_memStreak', memStreak);
+        document.getElementById('memResult').textContent='تطابق - ربحت +'+win+' - حللت '+memMatched+'/8 أزواج';
+        toast('ربحت +'+win); save(); updateMemUI(); memFirst=-1;
+        if(memMatched>=8){
+          memSolved=true;
+          S.balance+=100; save();
+          document.getElementById('memResult').textContent='🎉 حللتهم كامل - بونيس +100 ! مجموعك زاد';
+          toast('🎉 بونيس +100 - حللت الكل');
+        }
+      } else {
+        var loss=15; S.balance=Math.max(0, S.balance-loss); memStreak=0; localStorage.setItem('diga_memStreak', 0);
+        document.getElementById('memResult').textContent='ليس تطابق - خسرت -15 (نص الربح)';
+        toast('خسرت -15'); save(); updateMemUI();
+        memLock=true; var firstBtn=document.querySelector('[data-mem="'+memFirst+'"]'); var secondBtn=b;
+        setTimeout(function(){ if(firstBtn) firstBtn.textContent='؟'; secondBtn.textContent='؟'; memFirst=-1; memLock=false; }, 900);
+      }
+    });
+  });
+
+  // LIVE FEEL
+  setInterval(function(){
+    var el=document.getElementById('liveUsers'); if(el){ var n=1200+Math.floor(Math.random()*150); el.textContent=n.toLocaleString()+' يلعبون الآن'; }
+    var acts=['Sara ربحت +50 في الذاكرة','Youssef وصل ذهبي','Karim سحب 1 USDT','Lina ربحت +20 في السؤال','Ahmed ربح +40 في الذاكرة','Nour دخلت المستوى الفضي'];
+    var at=document.getElementById('activityText'); if(at) at.textContent='🔥 '+acts[Math.floor(Math.random()*acts.length)];
+  }, 5000);
+  function updateLvlCompact(){
+    var b=S.balance||0;
+    var lv=[{n:'برونزي',e:'🥉',t:0,r:1},{n:'فضي',e:'🥈',t:1000,r:2},{n:'ذهبي',e:'🥇',t:5000,r:3},{n:'بلاتيني',e:'✨',t:10000,r:5},{n:'ماسي',e:'💎',t:20000,r:8},{n:'أسطوري',e:'👑',t:50000,r:10}];
+    var cur=lv[0], nxt=lv[1];
+    for(var i=0;i<lv.length;i++){ if(b>=lv[i].t){ cur=lv[i]; nxt=lv[i+1]||null; } }
+    var icon=document.getElementById('lvlIcon'); if(icon) icon.textContent=cur.e;
+    var txt=document.getElementById('lvlTxt'); if(txt) txt.textContent=cur.n+' • +'+cur.r+' / ضغطة';
+    var nx=document.getElementById('lvlNext'); var bar=document.getElementById('lvlBar');
+    if(nxt && nx){ nx.textContent=nxt.n+' بعد '+(nxt.t-b); if(bar) bar.style.width=Math.min(100, (b-cur.t)/(nxt.t-cur.t)*100)+'%'; }
+    else if(nx){ nx.textContent='👑 وصلت الأعلى'; if(bar) bar.style.width='100%'; }
+  }
+  var _origSave=save; save=function(){ _origSave(); updateLvlCompact(); };
+  updateLvlCompact();
+  render();
+  setInterval(function(){ if(S.energy<100){ S.energy++; save(); } }, 1000);
+  // expose for debug
+  window.DiGa = {showPage:showPage, state:S};
+})();
+</script>
+</body>
+</html><!-- LEADER -->
+<div id="page-leader" class="section">
+  <h2>🏆 لوحة الشرف</h2>
+  <div id="leaderList"></div>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+<!-- GAMES VISUAL -->
+<div id="page-games" class="section">
+  <h2>لعبة الذاكرة</h2>
+  <p style="color:#aaa;font-size:13px;margin-bottom:12px">16 بطاقة، حلهم كامل تربح +100. لإعادة اللعب شاهد إعلان.</p>
+
+  <!-- MEMORY VISUAL -->
+  <div class="card" style="overflow:hidden;padding:0;margin-top:12px">
+    <div style="height:130px;background:linear-gradient(135deg,#ff6a00,#ee0979);display:flex;align-items:center;justify-content:center;flex-direction:column">
+      <div style="font-size:64px">🃏</div>
+      <div style="font-weight:900;font-size:16px;background:#00000055;padding:4px 12px;border-radius:20px">لعبة الذاكرة • 16 بطاقة • +30</div>
+    </div>
+    <div style="padding:14px">
+      <p style="color:#aaa;font-size:13px">16 بطاقة ثابتة • حلهم كامل تربح +100 بونيس • كل زوج +30 وتزيد • كل خسارة -15</p>
+      <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;margin-top:4px"><span>سلسلة الفوز: <span id="memStreak">0</span></span><span>الربح الجاي: <span id="memNext">+30</span></span><span>الخسارة: -15</span></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin:12px 0" id="memBtns">
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#ffd700,#ff9800);font-size:28px;cursor:pointer" data-mem="0">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#00e676,#00bcd4);font-size:28px;cursor:pointer" data-mem="1">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#ff4081,#9c27b0);font-size:28px;cursor:pointer" data-mem="2">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#2196f3,#00e5ff);font-size:28px;cursor:pointer" data-mem="3">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#ff9800,#ff5252);font-size:28px;cursor:pointer" data-mem="4">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#9c27b0,#673ab7);font-size:28px;cursor:pointer" data-mem="5">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#00bcd4,#009688);font-size:28px;cursor:pointer" data-mem="6">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#ffeb3b,#ff9800);font-size:28px;cursor:pointer" data-mem="7">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#e91e63,#ff5722);font-size:28px;cursor:pointer" data-mem="8">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#4caf50,#8bc34a);font-size:28px;cursor:pointer" data-mem="9">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#ff5722,#ff9800);font-size:28px;cursor:pointer" data-mem="10">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#3f51b5,#2196f3);font-size:28px;cursor:pointer" data-mem="11">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#009688,#4caf50);font-size:28px;cursor:pointer" data-mem="12">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#f44336,#e91e63);font-size:28px;cursor:pointer" data-mem="13">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#ff9800,#ffc107);font-size:28px;cursor:pointer" data-mem="14">؟</button>
+        <button style="height:68px;border-radius:12px;border:none;background:linear-gradient(135deg,#673ab7,#e91e63);font-size:28px;cursor:pointer" data-mem="15">؟</button>
+        </div>
+      <div style="text-align:center;color:#aaa;font-size:13px" id="memResult">اختر بطاقتين</div>
+      <button class="btn" id="btnMemReset">إعادة اللعب - شاهد إعلان 🎬</button>
+    </div>
+  </div>
+
+
+  <!-- AD GATE MODAL - same page -->
+  <div id="adModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:9999;flex-direction:column;align-items:center;justify-content:center;padding:16px">
+    <div style="width:100%;max-width:420px;background:#111;border-radius:16px;overflow:hidden;border:1px solid #ffd70055">
+      <div style="padding:12px;display:flex;justify-content:space-between;align-items:center;background:#1a1a1a"><span style="font-weight:900">🎬 شاهد الإعلان لإعادة اللعب</span><span id="adTimer" style="background:#ffd700;color:#000;padding:4px 10px;border-radius:20px;font-weight:900;font-size:12px">15</span></div>
+      <div style="height:320px;background:#000;display:flex;align-items:center;justify-content:center;position:relative">
+        <iframe id="adFrame" src="" style="width:100%;height:100%;border:none"></iframe>
+      </div>
+      <div style="padding:12px;text-align:center">
+        <p style="font-size:12px;color:#aaa;margin-bottom:10px">الإعلان يخلص بعد <span id="adTimer2">15</span> ثانية</p>
+        <button id="adCloseBtn" disabled style="width:100%;padding:13px;border:none;border-radius:12px;background:#333;color:#888;font-weight:900;font-size:15px">انتظر... <span id="adCloseCount">15</span></button>
+      </div>
+    </div>
+  </div>
+  <button class="btn btn2" data-goto="home">رجوع</button>
+</div>
+
+<!-- WHEEL -->
+<div id="page-wheel" class="section">
+  <h2>🎡 عجلة الحظ</h2>
+  <div class="wheel">🎡</div>
+  <p style="text-align:center;color:#aaa">دورة مجانية كل يوم • 5 إلى 100 نقطة</p>
+  <button class="btn" id="btnSpin">🎡 دور الآن</button>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+<!-- TASKS -->
+<div id="page-tasks" class="section">
+  <h2>🎁 المهام اليومية</h2>
+  <div class="list"><div><b>🎁 دخول يومي</b><br><small>ادخل كل يوم</small></div><button class="chip" id="taskDaily">خذ +20</button></div>
+  <div class="list"><div><b>🪙 20 نقرة</b><br><small id="clickProg">0 / 20 نقرة</small></div><button class="chip" id="taskClick">خذ +30</button></div>
+  <div class="list"><div><b>🎬 5 إعلانات</b><br><small id="adProg">0 / 5 إعلان</small></div><button class="chip" id="taskAd">خذ +50</button></div>
+  <div class="list"><div><b>👥 ادعي صديق</b><br><small>شارك رابطك</small></div><button class="chip" id="taskInvite">دعوة +200</button></div>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+<!-- SHOP -->
+<div id="page-shop" class="section">
+  <h2>🛒 متجر الطاقة</h2>
+  <div class="list"><div><b>⚡ 50 طاقة</b><br><small>كمل 50 نقرة زيادة</small></div><button class="chip" data-buy="50,100">100 نقطة</button></div>
+  <div class="list"><div><b>⚡ 100 طاقة - الأكثر طلبا</b><br><small>وفّر 20 نقطة</small></div><button class="chip" data-buy="100,180">180 نقطة</button></div>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+
+<!-- WITHDRAW -->
+<div id="page-withdraw" class="section">
+  <h2>💸 سحب USDT</h2>
+  <div class="card"><div class="small">رصيدك الحالي</div><div class="big"><span id="balBig2">50</span> نقطة</div><div class="small">الحد الأدنى: 10000 نقطة = 1 USDT • الدفع خلال 24 ساعة</div></div>
+  <input id="wallet" placeholder="عنوان محفظتك USDT (TRC20) - مثال: T....">
+  <button class="btn" id="btnWithdraw">💸 تأكيد طلب السحب</button>
+  <div style="background:#00e67615;border:1px solid #00e67633;padding:12px;border-radius:14px;margin-top:12px;font-size:13px">✅ آخر الدفعات: Ahmed • 2 USDT • Sara • 1 USDT • Youssef • 5 USDT</div>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+</div>
+
+<div class="tabs">
+  <div class="on" data-goto="home">🏠<br>الرئيسية</div>
+  <div data-goto="withdraw">💸<br>سحب</div>
+</div>
+<script>
+(function(){
+  var tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if(tg){ try{tg.ready(); tg.expand();}catch(e){} }
+  function toast(msg){ var t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; setTimeout(function(){t.style.display='none';},2500); }
+  function today(){ return new Date().toDateString(); }
+  var S = {
+    balance: parseInt(localStorage.getItem('diga_bal')||'50')||50,
+    energy: parseInt(localStorage.getItem('diga_energy')||'100')||100,
+    clicks: parseInt(localStorage.getItem('diga_clicks')||'0')||0,
+    ads: parseInt(localStorage.getItem('diga_ads')||'0')||0,
+    adsDate: localStorage.getItem('diga_adsDate')||'',
+    lastWheel: localStorage.getItem('diga_wheel')||'',
+    streak: parseInt(localStorage.getItem('diga_streak')||'0')||0,
+    claimed: JSON.parse(localStorage.getItem('diga_claimed')||'{}')
+  };
+  // reset ads daily
+  if(S.adsDate !== today()){ S.adsDate=today(); S.ads=0; }
+  function save(){
+    localStorage.setItem('diga_bal',S.balance); localStorage.setItem('diga_energy',S.energy);
+    localStorage.setItem('diga_clicks',S.clicks); localStorage.setItem('diga_ads',S.ads);
+    localStorage.setItem('diga_adsDate',S.adsDate); localStorage.setItem('diga_wheel',S.lastWheel);
+    localStorage.setItem('diga_streak',S.streak); localStorage.setItem('diga_claimed',JSON.stringify(S.claimed));
+    function updateLvlCompact(){
+    var b=S.balance||0;
+    var lv=[{n:'برونزي',e:'🥉',t:0,r:1},{n:'فضي',e:'🥈',t:1000,r:2},{n:'ذهبي',e:'🥇',t:5000,r:3},{n:'بلاتيني',e:'✨',t:10000,r:5},{n:'ماسي',e:'💎',t:20000,r:8},{n:'أسطوري',e:'👑',t:50000,r:10}];
+    var cur=lv[0], nxt=lv[1];
+    for(var i=0;i<lv.length;i++){ if(b>=lv[i].t){ cur=lv[i]; nxt=lv[i+1]||null; } }
+    var icon=document.getElementById('lvlIcon'); if(icon) icon.textContent=cur.e;
+    var txt=document.getElementById('lvlTxt'); if(txt) txt.textContent=cur.n+' • +'+cur.r+' / ضغطة';
+    var nx=document.getElementById('lvlNext'); var bar=document.getElementById('lvlBar');
+    if(nxt && nx){ nx.textContent=nxt.n+' بعد '+(nxt.t-b); if(bar) bar.style.width=Math.min(100, (b-cur.t)/(nxt.t-cur.t)*100)+'%'; }
+    else if(nx){ nx.textContent='👑 وصلت الأعلى'; if(bar) bar.style.width='100%'; }
+  }
+  var _origSave=save; save=function(){ _origSave(); updateLvlCompact(); };
+  updateLvlCompact();
+  render();
+  }
+  function getLevel(bal){
+    if(bal>=50000) return {name:'أسطوري 👑', click:10, color:'#ff00ff'};
+    if(bal>=20000) return {name:'ماسي 💎', click:8, color:'#00e5ff'};
+    if(bal>=10000) return {name:'بلاتيني ✨', click:5, color:'#e0e0e0'};
+    if(bal>=5000) return {name:'ذهبي 🥇', click:3, color:'#ffd700'};
+    if(bal>=1000) return {name:'فضي 🥈', click:2, color:'#c0c0c0'};
+    return {name:'برونزي 🥉', click:1, color:'#cd7f32'};
+  }
+  function render(){
+    var el=function(id){return document.getElementById(id);};
+    el('balBig').textContent=S.balance; el('balBig2').textContent=S.balance;
+    el('usdtVal').textContent=(S.balance/10000).toFixed(2);
+    el('prog').style.width=Math.min(100,S.balance/100)+'%';
+    var L=getLevel(S.balance); var lvl=L.name;
+    el('lvlTxt').textContent=lvl; el('streakTxt').textContent='🔥 '+S.streak+' يوم'; el('adsTxt').textContent=S.ads+' / 25';
+    el('energyTxt').textContent=S.energy+' / 100'; el('energyFill').style.width=S.energy+'%';
+    el('clickProg').textContent=S.clicks+' / 20 نقرة'; var coinSmall=document.querySelector('.coin small'); if(coinSmall) coinSmall.textContent='اضغط للربح +'+getLevel(S.balance).click; el('adProg').textContent=S.ads+' / 5 إعلان';
+    // claimed buttons
+    ['taskDaily','taskClick','taskAd'].forEach(function(id){
+      var b=document.getElementById(id); if(!b) return;
+      var key=id==='taskDaily'?'daily':id==='taskClick'?'click':'ad';
+      var done = S.claimed[key+'_'+today()];
+      if(done){ b.textContent='✅ تم'; b.classList.add('done'); } else { b.classList.remove('done'); }
+    });
+    if(S.claimed['daily_'+today()]) document.getElementById('taskDaily').textContent='✅ تم';
+  }
+  function showPage(p){
+    document.querySelectorAll('.section').forEach(function(s){s.classList.remove('on');});
+    var pg=document.getElementById('page-'+p); if(pg) pg.classList.add('on');
+    document.querySelectorAll('.tabs div').forEach(function(t){ t.classList.toggle('on', t.getAttribute('data-goto')===p); });
+    if(p==='leader') loadLeader();
+    window.scrollTo(0,0);
+  }
+  // All goto buttons - single handler, fixes dead buttons
+  document.querySelectorAll('[data-goto]').forEach(function(b){
+    b.addEventListener('click', function(){ showPage(b.getAttribute('data-goto')); });
+  });
+  // Coin
+  document.getElementById('coin').addEventListener('click', function(e){
+    if(S.energy<=0){ toast('⚡ طاقتك خلاصت! اشتري من المتجر'); showPage('shop'); return; }
+    var lv=getLevel(S.balance); S.energy--; S.balance+=lv.click; S.clicks++; save();
+    if(tg && tg.HapticFeedback) { try{tg.HapticFeedback.impactOccurred('light');}catch(e){} }
+  });
+  // Ad
+
+  // Wheel
+  document.getElementById('btnSpin').addEventListener('click', function(){
+    if(S.lastWheel===today()){ toast('🎡 درتها اليوم! ارجع غدوة'); return; }
+    var prizes=[5,10,10,20,20,30,50,100];
+    var prize=prizes[Math.floor(Math.random()*prizes.length)];
+    S.lastWheel=today(); S.balance+=prize; save(); toast('🎉 ربحت '+prize+' نقطة!');
+  });
+  // Tasks
+  function claim(key, need, reward, label){
+    if(S.claimed[key+'_'+today()]){ toast('✅ خذيتها اليوم'); return; }
+    if(key==='click' && S.clicks<20){ toast('❌ لازم 20 نقرة. عندك '+S.clicks); return; }
+    if(key==='ad' && S.ads<5){ toast('❌ لازم 5 إعلانات. عندك '+S.ads); return; }
+    S.claimed[key+'_'+today()]=1; S.balance+=reward; if(key==='daily') S.streak++;
+    save(); toast('✅ +'+reward+' نقطة!');
+  }
+  document.getElementById('taskDaily').addEventListener('click', function(){ claim('daily',0,20); });
+  document.getElementById('taskClick').addEventListener('click', function(){ claim('click',20,30); });
+  document.getElementById('taskAd').addEventListener('click', function(){ openUnifiedAd(function(){ claim('ad',5,50); }); });
+  document.getElementById('taskInvite').addEventListener('click', function(){ doInvite(); });
+  // Shop
+  document.querySelectorAll('[data-buy]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var parts=b.getAttribute('data-buy').split(','); var amt=parseInt(parts[0]); var cost=parseInt(parts[1]);
+      if(S.balance<cost){ toast('❌ رصيدك ما يكفيش'); return; }
+      S.balance-=cost; S.energy=Math.min(100,S.energy+amt); save(); toast('✅ شريت '+amt+' طاقة');
+    });
+  });
+  // Invite
+  function doInvite(){
+    var uid = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) ? tg.initDataUnsafe.user.id : '123';
+    var link='https://t.me/diga_usdt_bot?start=ref_'+uid;
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(link).then(function(){ toast('🔗 رابطك تم نسخه! ابعثو لصحابك'); }).catch(function(){ toast(link); }); }
+    else { toast(link); }
+    if(tg && tg.openTelegramLink){ /* keep */ }
+  }
+  document.getElementById('btnInvite').addEventListener('click', doInvite);
+  // Leader
+  function loadLeader(){
+    var me=(tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name) ? tg.initDataUnsafe.user.first_name : 'أنت';
+    document.getElementById('leaderList').innerHTML =
+      '<div class="list"><div><b>🥇 '+me+' (أنت)</b><br><small>'+S.balance+' نقطة</small></div><span class="chip">أنت</span></div>'+
+      '<div class="list"><div><b>🥈 Ahmed</b><br><small>12,500 نقطة</small></div><span class="chip">2 USDT</span></div>'+
+      '<div class="list"><div><b>🥉 Sara</b><br><small>9,800 نقطة</small></div><span class="chip">1 USDT</span></div>'+
+      '<div class="list"><div><b>4. Youssef</b><br><small>7,200 نقطة</small></div><span class="chip">قريب</span></div>';
+  }
+  // Withdraw
+  document.getElementById('btnWithdraw').addEventListener('click', function(){
+    var w=document.getElementById('wallet').value.trim();
+    if(S.balance<10000){ toast('❌ تحتاج 10000 نقطة. عندك '+S.balance); return; }
+    if(w.length<10){ toast('❌ دخل عنوان محفظة صحيح'); return; }
+    // send to bot if in Telegram, else just save locally
+    if(tg && tg.sendData){ try{ tg.sendData(JSON.stringify({action:'withdraw',wallet:w,points:10000})); }catch(e){} }
+    S.balance-=10000; save(); document.getElementById('wallet').value='';
+    toast('✅ طلبك تسجل! 1 USDT خلال 24 ساعة');
+  });
+
+  // NEW GAMES - CHANGED VERSION - skill based
+  // MEMORY 16 FIXED - bonus 100 when all solved + AD GATE for replay
+  var memVals=['🍎','🍎','🍌','🍌','🍇','🍇','🍓','🍓','🍊','🍊','🍋','🍋','🥝','🥝','🍑','🍑'];
+  var memFirst=-1; var memLock=false; var memStreak=parseInt(localStorage.getItem('diga_memStreak')||'0')||0;
+  var memMatched=0; var memSolved=false; var memGameStarted=true;
+  function memReward(){ return 30 + memStreak*10; }
+  function updateMemUI(){
+    var s=document.getElementById('memStreak'); if(s) s.textContent=memStreak;
+    var n=document.getElementById('memNext'); if(n) n.textContent='+'+memReward();
+  }
+  updateMemUI();
+  function shuffleMem(){ memVals=['🍎','🍎','🍌','🍌','🍇','🍇','🍓','🍓','🍊','🍊','🍋','🍋','🥝','🥝','🍑','🍑'].sort(function(){return Math.random()-0.5;}); }
+  shuffleMem();
+  function openAdGate(){
+    var modal=document.getElementById('adModal');
+    modal.style.display='flex';
+    document.getElementById('adFrame').src='https://uplcm.com/4/12472137';
+    var left=15;
+    var btn=document.getElementById('adCloseBtn'); btn.disabled=true; btn.style.background='#333'; btn.style.color='#888';
+    var t1=document.getElementById('adTimer'); var t2=document.getElementById('adTimer2'); var tc=document.getElementById('adCloseCount');
+    if(t1) t1.textContent=left; if(t2) t2.textContent=left; if(tc) tc.textContent=left;
+    btn.textContent='انتظر... '+left;
+    clearInterval(window._adInt);
+    window._adInt=setInterval(function(){
+      left--;
+      if(t1) t1.textContent=left; if(t2) t2.textContent=left; if(tc) tc.textContent=left;
+      if(left>0){ btn.textContent='انتظر... '+left; }
+      else {
+        clearInterval(window._adInt);
+        btn.disabled=false; btn.style.background='#ffd700'; btn.style.color='#000';
+        btn.textContent='✅ شفت الإعلان - العب من جديد';
+      }
+    },1000);
+  }
+
+  function resetMem(){
+    if(memSolved || memMatched>0 && document.querySelectorAll('#memBtns button')[0].textContent!=='؟'){
+      // If game in progress, ask ad only if solved, else normal reset would shuffle - now we force ad for replay
+    }
+    openAdGate();
+  }
+  document.getElementById('btnMemReset').addEventListener('click', resetMem);
+  document.querySelectorAll('#memBtns button').forEach(function(b){
+    b.addEventListener('click', function(){
+      if(memLock || memSolved) return;
+      var idx=parseInt(b.getAttribute('data-mem'));
+      if(b.textContent!=='؟') return;
+      b.textContent=memVals[idx];
+      if(memFirst===-1){ memFirst=idx; return; }
+      if(memVals[memFirst]===memVals[idx] && memFirst!==idx){
+        var win=memReward(); S.balance+=win; memStreak++; memMatched++;
+        localStorage.setItem('diga_memStreak', memStreak);
+        document.getElementById('memResult').textContent='تطابق - ربحت +'+win+' - حللت '+memMatched+'/8 أزواج';
+        toast('ربحت +'+win); save(); updateMemUI(); memFirst=-1;
+        if(memMatched>=8){
+          memSolved=true;
+          S.balance+=100; save();
+          document.getElementById('memResult').textContent='🎉 حللتهم كامل - بونيس +100 ! مجموعك زاد';
+          toast('🎉 بونيس +100 - حللت الكل');
+        }
+      } else {
+        var loss=15; S.balance=Math.max(0, S.balance-loss); memStreak=0; localStorage.setItem('diga_memStreak', 0);
+        document.getElementById('memResult').textContent='ليس تطابق - خسرت -15 (نص الربح)';
+        toast('خسرت -15'); save(); updateMemUI();
+        memLock=true; var firstBtn=document.querySelector('[data-mem="'+memFirst+'"]'); var secondBtn=b;
+        setTimeout(function(){ if(firstBtn) firstBtn.textContent='؟'; secondBtn.textContent='؟'; memFirst=-1; memLock=false; }, 900);
+      }
+    });
+  });
+
+  // LIVE FEEL
+  setInterval(function(){
+    var el=document.getElementById('liveUsers'); if(el){ var n=1200+Math.floor(Math.random()*150); el.textContent=n.toLocaleString()+' يلعبون الآن'; }
+    var acts=['Sara ربحت +50 في الذاكرة','Youssef وصل ذهبي','Karim سحب 1 USDT','Lina ربحت +20 في السؤال','Ahmed ربح +40 في الذاكرة','Nour دخلت المستوى الفضي'];
+    var at=document.getElementById('activityText'); if(at) at.textContent='🔥 '+acts[Math.floor(Math.random()*acts.length)];
+  }, 5000);
+  function updateLvlCompact(){
+    var b=S.balance||0;
+    var lv=[{n:'برونزي',e:'🥉',t:0,r:1},{n:'فضي',e:'🥈',t:1000,r:2},{n:'ذهبي',e:'🥇',t:5000,r:3},{n:'بلاتيني',e:'✨',t:10000,r:5},{n:'ماسي',e:'💎',t:20000,r:8},{n:'أسطوري',e:'👑',t:50000,r:10}];
+    var cur=lv[0], nxt=lv[1];
+    for(var i=0;i<lv.length;i++){ if(b>=lv[i].t){ cur=lv[i]; nxt=lv[i+1]||null; } }
+    var icon=document.getElementById('lvlIcon'); if(icon) icon.textContent=cur.e;
+    var txt=document.getElementById('lvlTxt'); if(txt) txt.textContent=cur.n+' • +'+cur.r+' / ضغطة';
+    var nx=document.getElementById('lvlNext'); var bar=document.getElementById('lvlBar');
+    if(nxt && nx){ nx.textContent=nxt.n+' بعد '+(nxt.t-b); if(bar) bar.style.width=Math.min(100, (b-cur.t)/(nxt.t-cur.t)*100)+'%'; }
+    else if(nx){ nx.textContent='👑 وصلت الأعلى'; if(bar) bar.style.width='100%'; }
+  }
+  var _origSave=save; save=function(){ _origSave(); updateLvlCompact(); };
+  updateLvlCompact();
+  render();
+  setInterval(function(){ if(S.energy<100){ S.energy++; save(); } }, 1000);
+  // expose for debug
+  window.DiGa = {showPage:showPage, state:S};
+})();
+</script>
+</body>
+</html>
