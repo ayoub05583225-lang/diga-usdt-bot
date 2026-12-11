@@ -482,7 +482,7 @@ async def safe_edit(query, text: str, reply_markup=None, parse_mode=None):
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     tg_user = update.effective_user
-    if not tg_user:
+    if not tg_user or not update.message:
         return
     u = get_user(tg_user.id, tg_user.username or "")
 
@@ -515,7 +515,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    if not query:
+    if not query or not query.from_user:
         return
     try:
         await query.answer()
@@ -645,723 +645,136 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         f"🎉 تم قبول طلب السحب الخاص بك!\n"
                         f"💸 المبلغ: *{target_pts / POINTS_PER_USDT:.2f} USDT*\n"
                         f"👛 المحفظة: `{wd['wallet']}`"
-                 = random.choice(rewards)
-        u["points"] += r
-        u["total_earned"] += r
-        save_db()
-        return jsonify({"ok": True, "reward": r, "points": u["points"], "type": "shop"})
-
-    if u.get("last_spin") == t:
-        return jsonify({"ok": False, "msg": "already"})
-
-    r = random.choice(rewards)
-    u["points"] += r
-    u["total_earned"] += r
-    u["last_spin"] = t
-    save_db()
-    return jsonify({"ok": True, "reward": r, "points": u["points"], "type": "daily"})
-
-
-@flask_app.route("/api/shop", methods=["POST", "OPTIONS"])
-def api_shop():
-    if request.method == "OPTIONS":
-        return jsonify({"ok": True})
-    try:
-        data = request.get_json(force=True) or {}
-        uid = int(data.get("user_id", 0))
-        item = data.get("item", "")
-        uname = data.get("username", "")
-    except Exception:
-        return jsonify({"ok": False})
-
-    if uid <= 0:
-        return jsonify({"ok": False})
-
-    u = get_user(uid, uname)
-
-    if item == "energy":
-        if u["points"] < 100:
-            return jsonify({"ok": False, "msg": "not_enough"})
-        u["points"] -= 100
-        u["energy_bonus"] = int(u.get("energy_bonus", 0)) + 500
-        save_db()
-        return jsonify({"ok": True, "points": u["points"]})
-
-    if item == "spin":
-        if u["points"] < 200:
-            return jsonify({"ok": False, "msg": "not_enough"})
-        u["points"] -= 200
-        u["free_spins"] = int(u.get("free_spins", 0)) + 1
-        save_db()
-        return jsonify({"ok": True, "points": u["points"]})
-
-    if item == "channel":
-        if u.get("channel_claimed"):
-            return jsonify({"ok": False, "msg": "already"})
-        u["channel_claimed"] = True
-        u["points"] += 100
-        u["total_earned"] += 100
-        save_db()
-        return jsonify({"ok": True, "points": u["points"], "reward": 100})
-
-    return jsonify({"ok": False})
-
-
-@flask_app.route("/api/leaderboard")
-def api_leaderboard():
-    try:
-        sorted_users = sorted(users_db.items(), key=lambda x: x[1].get("points", 0), reverse=True)[:10]
-        result = []
-        for i, (uid, u) in enumerate(sorted_users, 1):
-            pts = int(u.get("points", 0))
-            result.append({
-                "rank": i,
-                "username": u.get("username") or f"لاعب {str(uid)[-4:]}",
-                "points": pts,
-                "usdt": round(pts / POINTS_PER_USDT, 4),
-            })
-        return jsonify(result)
-    except Exception:
-        return jsonify([])
-
-
-def run_web():
-    port = int(os.environ.get("PORT", 10000))
-    flask_app.run(host="0.0.0.0", port=port, use_reloader=False)
-
-
-def main_menu():
-    keyboard = [
-        [InlineKeyboardButton("🎮 العب DiGa", web_app=WebAppInfo(url=WEBAPP_URL))],
-        [InlineKeyboardButton("🎬 شاهد إعلان +10 نقاط", callback_data="watch")],
-        [
-            InlineKeyboardButton("💰 رصيدي", callback_data="balance"),
-            InlineKeyboardButton("👥 دعوة +200", callback_data="invite"),
-        ],
-        [InlineKeyboardButton("💸 سحب USDT", callback_data="withdraw")],
-    ]
-    return InlineKeyboardMarkup(keyboard)
-
-
-async def safe_edit(query, text, reply_markup=None, parse_mode=None):
-    try:
-        await query.edit_message_text(text=text, reply_markup=reply_markup, parse_mode=parse_mode)
-    except Exception as e:
-        logging.warning(f"edit_message_text skipped: {e}")
-
-
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    args = context.args
-    u = get_user(user.id, user.username or "")
-    if args and args[0].startswith("ref_"):
-        try:
-            ref_id = int(args[0].replace("ref_", ""))
-            if ref_id != user.id and ref_id in users_db and not u.get("referred_by"):
-                u["referred_by"] = ref_id
-                users_db[ref_id]["points"] += REF_BONUS
-                users_db[ref_id]["referrals"] += 1
-                users_db[ref_id]["total_earned"] += REF_BONUS
-                save_db()
-        except Exception:
-            pass
-    await update.message.reply_text(
-        f"👋 مرحبا بيك في *DiGa USDT*\n\n"
-        f"🎁 ربحت {START_BONUS} نقطة هدية!\n\n"
-        f"🎬 شاهد إعلانات واجمع نقاط\n"
-        f"💱 كل {POINTS_PER_USDT} نقطة = 1 USDT\n"
-        f"👥 ادعي صحابك واربح {REF_BONUS} نقطة\n"
-        f"💸 اسحب كي توصل 1 USDT",
-        reply_markup=main_menu(),
-        parse_mode="Markdown",
-    )
-
-
-async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    try:
-        await query.answer()
-    except Exception:
-        pass
-
-    user = query.from_user
-    u = get_user(user.id, user.username or "")
-    data = query.data
-
-    if data == "watch":
-        watched = get_daily_ad_count(user.id)
-        if watched >= DAILY_LIMIT:
-            await safe_edit(query, f"⚠️ وصلت للحد اليومي ({DAILY_LIMIT} إعلان). ارجع غدوة!", reply_markup=main_menu())
-            return
-        link = MONETAG_LINK if watched % 2 == 0 else ADSTERRA_LINK
-        kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("👀 افتح الإعلان", url=link)],
-            [InlineKeyboardButton("✅ شفت الإعلان، اعطيني نقاطي", callback_data="claim")],
-            [InlineKeyboardButton("🔙 رجوع", callback_data="back")],
-        ])
-        await safe_edit(
-            query,
-            f"🎬 *إعلان رقم {watched + 1}/{DAILY_LIMIT}*\n\n"
-            f"1. اضغط افتح الإعلان\n"
-            f"2. استنى 20 ثانية\n"
-            f"3. ارجع واضغط شفت الإعلان\n\n"
-            f"راح تربح {POINTS_PER_AD} نقاط",
-            reply_markup=kb,
-            parse_mode="Markdown",
-        )
-
-    elif data == "claim":
-        watched = get_daily_ad_count(user.id)
-        if watched >= DAILY_LIMIT:
-            await safe_edit(query, "⚠️ وصلت للحد اليومي!", reply_markup=main_menu())
-            return
-        new_count = inc_daily_ad_count(user.id)
-        u["points"] += POINTS_PER_AD
-        u["total_earned"] += POINTS_PER_AD
-        save_db()
-        usdt = u["points"] / POINTS_PER_USDT
-        await safe_edit(
-            query,
-            f"✅ مبروك! ربحت {POINTS_PER_AD} نقاط\n\n"
-            f"💰 رصيدك: {u['points']} نقطة = {usdt:.4f} USDT\n"
-            f"🎬 شاهدت اليوم: {new_count}/{DAILY_LIMIT}",
-            reply_markup=main_menu(),
-        )
-
-    elif data == "balance":
-        usdt = u["points"] / POINTS_PER_USDT
-        await safe_edit(
-            query,
-            f"💰 *رصيدك*\n\n"
-            f"🔹 النقاط: {u['points']}\n"
-            f"🔹 بالـ USDT: {usdt:.4f} USDT\n"
-            f"🔹 دعوت: {u['referrals']} شخص\n"
-            f"🔹 مجموع أرباحك: {u['total_earned']} نقطة",
-            reply_markup=main_menu(),
-            parse_mode="Markdown",
-        )
-
-    elif data == "invite":
-        bot_username = context.bot.username
-        link = f"https://t.me/{bot_username}?start=ref_{user.id}"
-        await safe_edit(
-            query,
-            f"👥 *دعوة الأصدقاء*\n\n"
-            f"ابعث هاذ الرابط:\n`{link}`\n\n"
-            f"تربح {REF_BONUS} نقطة على كل واحد.",
-            reply_markup=main_menu(),
-            parse_mode="Markdown",
-        )
-
-    elif data == "withdraw":
-        if u["points"] < MIN_WITHDRAW:
-            await safe_edit(
-                query,
-                f"⚠️ مازال ما وصلتش.\nرصيدك: {u['points']} / {MIN_WITHDRAW} نقطة (1 USDT)",
-                reply_markup=main_menu(),
-            )
-            return
-        await safe_edit(
-            query,
-            f"💸 *طلب سحب*\n\n"
-            f"رصيدك: {u['points']} نقطة = {u['points'] / POINTS_PER_USDT:.2f} USDT\n\n"
-            f"ابعث عنوان محفظتك USDT TRC20 (يبدا بـ T...):",
-            parse_mode="Markdown",
-        )
-        context.user_data["waiting_wallet"] = True
-
-    elif data.startswith("approve_") or data.startswith("reject_"):
-        if user.id != ADMIN_ID:
-            await safe_edit(query, "❌ انت ماشي آدمن")
-            return
-        try:
-            wid = int(data.split("_")[1])
-        except Exception:
-            await safe_edit(query, "طلب غير صالح")
-            return
-        if wid < 0 or wid >= len(pending_withdraw):
-            await safe_edit(query, "طلب غير موجود")
-            return
-        wd = pending_withdraw[wid]
-        if wd["status"] != "pending":
-            await safe_edit(query, f"هاذ الطلب تم معالجتو: {wd['status']}")
-            return
-        if data.startswith("approve_"):
-            wd["status"] = "approved"
-            save_db()
-            await safe_edit(query, f"✅ وافقت على سحب #{wid} - {wd['points']} نقطة لـ @{wd['username'] or wd['user_id']}")
-            try:
-                await context.bot.send_message(
-                    chat_id=wd["user_id"],
-                    text=f"🎉 مبروك! تم قبول سحبك!\n💸 {wd['points'] / POINTS_PER_USDT:.2f} USDT راح يوصلوك لـ {wd['wallet']} قريبا",
+                    ),
+                    parse_mode="Markdown",
                 )
             except Exception:
                 pass
         else:
             wd["status"] = "rejected"
-            ru = get_user(wd["user_id"])
-            ru["points"] += wd["points"]
-            save_db()
-            await safe_edit(query, f"❌ رفضت سحب #{wid} - رجعت {wd['points']} نقطة لـ @{wd['username'] or wd['user_id']}")
+            ru = get_user(target_uid)
+            ru["points"] += target_pts
+            save_state()
+            await safe_edit(query, f"❌ تم رفض السحب #{wid} وإرجاع {target_pts} نقطة إلى {target_label}.")
             try:
                 await context.bot.send_message(
-                    chat_id=wd["user_id"],
-                    text=f"❌ تم رفض طلب السحب تاعك. النقاط رجعولك: {wd['points']}",
+                    chat_id=target_uid,
+                    text=f"❌ تم رفض طلب السحب وأُعيدت *{target_pts}* نقطة إلى رصيدك.",
+                    parse_mode="Markdown",
                 )
             except Exception:
                 pass
 
-    elif data == "back":
-        await safe_edit(query, "اختر من الأسفل:", reply_markup=main_menu())
+    elif action == "back":
+        await safe_edit(query, "القائمة الرئيسية:", reply_markup=main_menu_keyboard())
 
 
-async def handle_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def on_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.user_data.get("waiting_wallet"):
         return
-    wallet = update.message.text.strip()
-    user = update.effective_user
-    u = get_user(user.id, user.username or "")
+    if not update.message or not update.effective_user:
+        return
+
+    wallet = (update.message.text or "").strip()
+    tg_user = update.effective_user
+    u = get_user(tg_user.id, tg_user.username or "")
+
     if not wallet.startswith("T") or len(wallet) < 30:
-        await update.message.reply_text("❌ العنوان غالط، لازم يبدا بـ T. عاود ابعثو:")
+        await update.message.reply_text(
+            "❌ عنوان TRC20 غير صحيح، يجب أن يبدأ بحرف `T`. أرسل العنوان مجدداً:",
+            parse_mode="Markdown",
+        )
         return
-    if u["points"] < MIN_WITHDRAW:
+
+    if int(u["points"]) < MIN_WITHDRAW:
         context.user_data["waiting_wallet"] = False
-   u["free_spins"] = free - 1
-        r = random.choice(rewards)
-        u["points"] += r
-        u["total_earned"] += r
-        save_db()
-        return jsonify({"ok": True, "reward": r, "points": u["points"], "type": "shop"})
-
-    if u.get("last_spin") == t:
-        return jsonify({"ok": False, "msg": "already"})
-
-    r = random.choice(rewards)
-    u["points"] += r
-    u["total_earned"] += r
-    u["last_spin"] = t
-    save_db()
-    return jsonify({"ok": True, "reward": r, "points": u["points"], "type": "daily"})
-
-
-@flask_app.route("/api/shop", methods=["POST"])
-def api_shop():
-    try:
-        data = request.get_json(force=True) or {}
-        uid = int(data.get("user_id", 0))
-        item = data.get("item", "")
-        uname = data.get("username", "")
-    except Exception:
-        return jsonify({"ok": False})
-
-    if uid <= 0:
-        return jsonify({"ok": False})
-
-    u = get_user(uid, uname)
-
-    if item == "energy":
-        if u["points"] < 100:
-            return jsonify({"ok": False, "msg": "not_enough"})
-        u["points"] -= 100
-        u["energy_bonus"] = int(u.get("energy_bonus", 0)) + 500
-        save_db()
-        return jsonify({"ok": True, "points": u["points"]})
-
-    if item == "spin":
-        if u["points"] < 200:
-            return jsonify({"ok": False, "msg": "not_enough"})
-        u["points"] -= 200
-        u["free_spins"] = int(u.get("free_spins", 0)) + 1
-        save_db()
-        return jsonify({"ok": True, "points": u["points"]})
-
-    if item == "channel":
-        if u.get("channel_claimed"):
-            return jsonify({"ok": False, "msg": "already"})
-        u["channel_claimed"] = True
-        u["points"] += 100
-        u["total_earned"] += 100
-        save_db()
-        return jsonify({"ok": True, "points": u["points"], "reward": 100})
-
-    return jsonify({"ok": False})
-
-
-@flask_app.route("/api/leaderboard")
-def api_leaderboard():
-    try:
-        sorted_users = sorted(users_db.items(), key=lambda x: x[1].get("points", 0), reverse=True)[:10]
-        result = []
-        for i, (uid, u) in enumerate(sorted_users, 1):
-            pts = int(u.get("points", 0))
-            result.append({
-                "rank": i,
-                "username": u.get("username") or f"لاعب {str(uid)[-4:]}",
-                "points": pts,
-                "usdt": round(pts / POINTS_PER_USDT, 4),
-            })
-        return jsonify(result)
-    except Exception:
-        return jsonify([])
-
-
-def run_web():
-    port = int(os.environ.get("PORT", 10000))
-    flask_app.run(host="0.0.0.0", port=port, use_reloader=False)
-
-
-def main_menu():
-    keyboard = [
-        [InlineKeyboardButton("🎮 العب DiGa", web_app=WebAppInfo(url=WEBAPP_URL))],
-        [InlineKeyboardButton("🎬 شاهد إعلان +10 نقاط", callback_data="watch")],
-        [InlineKeyboardButton("💰 رصيدي", callback_data="balance"), InlineKeyboardButton("👥 دعوة +200", callback_data="invite")],
-        [InlineKeyboardButton("💸 سحب USDT", callback_data="withdraw")],
-    ]
-    return InlineKeyboardMarkup(keyboard)
-
-
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    args = context.args
-    u = get_user(user.id, user.username or "")
-    if args and args[0].startswith("ref_"):
-        try:
-            ref_id = int(args[0].replace("ref_", ""))
-            if ref_id != user.id and ref_id in users_db and not u.get("referred_by"):
-                u["referred_by"] = ref_id
-                users_db[ref_id]["points"] += REF_BONUS
-                users_db[ref_id]["referrals"] += 1
-                users_db[ref_id]["total_earned"] += REF_BONUS
-                save_db()
-        except Exception:
-            pass
-    await update.message.reply_text(
-        f"👋 مرحبا بيك في *DiGa USDT*\n\n"
-        f"🎁 ربحت {START_BONUS} نقطة هدية!\n\n"
-        f"🎬 شاهد إعلانات واجمع نقاط\n"
-        f"💱 كل {POINTS_PER_USDT} نقطة = 1 USDT\n"
-        f"👥 ادعي صحابك واربح {REF_BONUS} نقطة\n"
-        f"💸 اسحب كي توصل 1 USDT",
-        reply_markup=main_menu(),
-        parse_mode="Markdown",
-    )
-
-
-async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    await query.answer()
-    user = query.from_user
-    u = get_user(user.id, user.username or "")
-    data = query.data
-
-    if data == "watch":
-        watched = get_daily_ad_count(user.id)
-        if watched >= DAILY_LIMIT:
-            await query.edit_message_text(f"⚠️ وصلت للحد اليومي ({DAILY_LIMIT} إعلان). ارجع غدوة!", reply_markup=main_menu())
-            return
-        link = MONETAG_LINK if watched % 2 == 0 else ADSTERRA_LINK
-        kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("👀 افتح الإعلان", url=link)],
-            [InlineKeyboardButton("✅ شفت الإعلان، اعطيني نقاطي", callback_data="claim")],
-            [InlineKeyboardButton("🔙 رجوع", callback_data="back")],
-        ])
-        await query.edit_message_text(
-            f"🎬 *إعلان رقم {watched + 1}/{DAILY_LIMIT}*\n\n"
-            f"1. اضغط افتح الإعلان\n"
-            f"2. استنى 20 ثانية\n"
-            f"3. ارجع واضغط شفت الإعلان\n\n"
-            f"راح تربح {POINTS_PER_AD} نقاط",
-            reply_markup=kb,
-            parse_mode="Markdown",
-        )
-
-    elif data == "claim":
-        watched = get_daily_ad_count(user.id)
-        if watched >= DAILY_LIMIT:
-            await query.edit_message_text("⚠️ وصلت للحد اليومي!", reply_markup=main_menu())
-            return
-        new_count = inc_daily_ad_count(user.id)
-        u["points"] += POINTS_PER_AD
-        u["total_earned"] += POINTS_PER_AD
-        save_db()
-        usdt = u["points"] / POINTS_PER_USDT
-        await query.edit_message_text(
-            f"✅ مبروك! ربحت {POINTS_PER_AD} نقاط\n\n"
-            f"💰 رصيدك: {u['points']} نقطة = {usdt:.4f} USDT\n"
-            f"🎬 شاهدت اليوم: {new_count}/{DAILY_LIMIT}",
-            reply_markup=main_menu(),
-        )
-
-    elif data == "balance":
-        usdt = u["points"] / POINTS_PER_USDT
-        await query.edit_message_text(
-            f"💰 *رصيدك*\n\n"
-            f"🔹 النقاط: {u['points']}\n"
-            f"🔹 بالـ USDT: {usdt:.4f} USDT\n"
-            f"🔹 دعوت: {u['referrals']} شخص\n"
-            f"🔹 مجموع أرباحك: {u['total_earned']} نقطة",
-            reply_markup=main_menu(),
-            parse_mode="Markdown",
-        )
-
-    elif data == "invite":
-        bot_username = context.bot.username
-        link = f"https://t.me/{bot_username}?start=ref_{user.id}"
-        await query.edit_message_text(
-            f"👥 *دعوة الأصدقاء*\n\n"
-            f"ابعث هاذ الرابط:\n`{link}`\n\n"
-            f"تربح {REF_BONUS} نقطة على كل واحد.",
-            reply_markup=main_menu(),
-            parse_mode="Markdown",
-        )
-
-    elif data == "withdraw":
-        if u["points"] < MIN_WITHDRAW:
-            await query.edit_message_text(
-                f"⚠️ مازال ما وصلتش.\nرصيدك: {u['points']} / {MIN_WITHDRAW} نقطة (1 USDT)",
-                reply_markup=main_menu(),
-            )
-            return
-        await query.edit_message_text(
-            f"💸 *طلب سحب*\n\n"
-            f"رصيدك: {u['points']} نقطة = {u['points'] / POINTS_PER_USDT:.2f} USDT\n\n"
-            f"ابعث عنوان محفظتك USDT TRC20 (يبدا بـ T...):",
-            parse_mode="Markdown",
-        )
-        context.user_data["waiting_wallet"] = True
-
-    elif data.startswith("approve_") or data.startswith("reject_"):
-        if user.id != ADMIN_ID:
-            await query.edit_message_text("❌ انت ماشي آدمن")
-            return
-        try:
-            wid = int(data.split("_")[1])
-        except Exception:
-            await query.edit_message_text("طلب غير صالح")
-            return
-        if wid < 0 or wid >= len(pending_withdraw):
-            await query.edit_message_text("طلب غير موجود")
-            return
-        wd = pending_withdraw[wid]
-        if wd["status"] != "pending":
-            await query.edit_message_text(f"هاذ الطلب تم معالجتو: {wd['status']}")
-            return
-        if data.startswith("approve_"):
-            wd["status"] = "approved"
-            save_db()
-            await query.edit_message_text(f"✅ وافقت على سحب #{wid} - {wd['points']} نقطة لـ @{wd['username'] or wd['user_id']}")
-            try:
-                await context.bot.send_message(
-                    chat_id=wd["user_id"],
-                    text=f"🎉 مبروك! تم قبول سحبك!\n💸 {wd['points'] / POINTS_PER_USDT:.2f} USDT راح يوصلوك لـ {wd['wallet']} قريبا",
-                )
-            except Exception:
-                pass
-        else:
-            wd["status"] = "rejected"
-            ru = get_user(wd["user_id"])
-            ru["points"] += wd["points"]
-            save_db()
-            await query.edit_message_text(f"❌ رفضت سحب #{wid} - رجعت {wd['points']} نقطة لـ @{wd['username'] or wd['user_id']}")
-            try:
-                await context.bot.send_message(
-                    chat_id=wd["user_id"],
-                    text=f"❌ تم رفض طلب السحب تاعك. النقاط رجعولك: {wd['points']}",
-                )
-            except Exception:
-                pass
-
-    elif data == "back":
-        await query.edit_message_text("اختر من الأسفل:", reply_markup=main_menu())
-
-
-async def handle_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not context.user_data.get("waiting_wallet"):
-        return
-    wallet = update.message.text.strip()
-    user = update.effective_user
-    u = get_user(user.id, user.username or "")
-    if not wallet.startswith("T") or len(wallet) < 30:
-        await update.message.reply_text("❌ العنوان غالط، لازم يبدا بـ T. عاود ابعثو:")
-        return
-    if u["points"] < MIN_WITHDRAW:
-        context.user_data["waiting_wallet"] = False
-        await update.message.reply_text("⚠️ رصيدك أقل من الحد الأدنى للسحب.", reply_markup=main_menu())
+        await update.message.reply_text("⚠️ رصيدك أقل من الحد الأدنى للسحب.", reply_markup=main_menu_keyboard())
         return
 
-    pts = u["points"]
+    pts = int(u["points"])
     u["points"] = 0
     u["wallet"] = wallet
-    wid = len(pending_withdraw)
-    pending_withdraw.append({
+
+    wid = len(state["pending_withdraw"])
+    state["pending_withdraw"].append({
         "id": wid,
-        "user_id": user.id,
-        "username": user.username or "",
+        "user_id": tg_user.id,
+        "username": tg_user.username or "",
         "points": pts,
-       sonify({"ok":False})
-
-@flask_app.route('/api/leaderboard')
-def api_leaderboard():
-    try:
-        sorted_users = sorted(users_db.items(), key=lambda x: x[1].get("points", 0), reverse=True)[:10]
-        result = []
-        for i, (uid, u) in enumerate(sorted_users, 1):
-            result.append({"rank": i, "username": u.get("username") or f"لاعب {str(uid)[-4:]}", "points": u.get("points", 0), "usdt": round(u.get("points", 0) / POINTS_PER_USDT, 4)})
-        return jsonify(result)
-    except Exception:
-        return jsonify([])
-
-def run_web():
-    port = int(os.environ.get("PORT", 10000))
-    flask_app.run(host='0.0.0.0', port=port)
-
-threading.Thread(target=run_web, daemon=True).start()
-
-def main_menu():
-    keyboard = [
-        [InlineKeyboardButton("🎮 العب DiGa", web_app=WebAppInfo(url=WEBAPP_URL))],
-        [InlineKeyboardButton("🎬 شاهد إعلان +10 نقاط", callback_data="watch")],
-        [InlineKeyboardButton("💰 رصيدي", callback_data="balance"), InlineKeyboardButton("👥 دعوة +200", callback_data="invite")],
-        [InlineKeyboardButton("💸 سحب USDT", callback_data="withdraw")],
-    ]
-    return InlineKeyboardMarkup(keyboard)
-
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    args = context.args
-    u = get_user(user.id, user.username or "")
-    if args and args[0].startswith("ref_"):
-        try:
-            ref_id = int(args[0].replace("ref_", ""))
-            if ref_id != user.id and ref_id in users_db:
-                users_db[ref_id]["points"] += REF_BONUS
-                users_db[ref_id]["referrals"] += 1
-                users_db[ref_id]["total_earned"] += REF_BONUS
-                save_db()
-        except Exception:
-            pass
-    await update.message.reply_text(f"👋 مرحبا بيك في *DiGa USDT*\n\n🎁 ربحت {START_BONUS} نقطة هدية!\n\n🎬 شاهد إعلانات واجمع نقاط\n💱 كل {POINTS_PER_USDT} نقطة = 1 USDT\n👥 ادعي صحابك واربح {REF_BONUS} نقطة\n💸 اسحب كي توصل 1 USDT", reply_markup=main_menu(), parse_mode="Markdown")
-
-async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    await query.answer()
-    user = query.from_user
-    u = get_user(user.id, user.username or "")
-    data = query.data
-    if data == "watch":
-        today = daily_watched.get(user.id, 0)
-        if today >= DAILY_LIMIT:
-            await query.edit_message_text(f"⚠️ وصلت للحد اليومي ({DAILY_LIMIT} إعلان). ارجع غدوة!", reply_markup=main_menu())
-            return
-        link = MONETAG_LINK if today % 2 == 0 else ADSTERRA_LINK
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("👀 افتح الإعلان", url=link)],[InlineKeyboardButton("✅ شفت الإعلان، اعطيني نقاطي", callback_data="claim")],[InlineKeyboardButton("🔙 رجوع", callback_data="back")]])
-        await query.edit_message_text(f"🎬 *إعلان رقم {today+1}/{DAILY_LIMIT}*\n\n1. اضغط افتح الإعلان\n2. استنى 20 ثانية\n3. ارجع واضغط شفت الإعلان\n\nراح تربح {POINTS_PER_AD} نقاط", reply_markup=kb, parse_mode="Markdown")
-    elif data == "claim":
-        today = daily_watched.get(user.id, 0)
-        if today >= DAILY_LIMIT:
-            await query.edit_message_text("⚠️ وصلت للحد اليومي!", reply_markup=main_menu())
-            return
-        daily_watched[user.id] = today + 1
-        u["points"] += POINTS_PER_AD
-        u["total_earned"] += POINTS_PER_AD
-        save_db()
-        usdt = u["points"] / POINTS_PER_USDT
-        await query.edit_message_text(f"✅ مبروك! ربحت {POINTS_PER_AD} نقاط\n\n💰 رصيدك: {u['points']} نقطة = {usdt:.4f} USDT\n🎬 شاهدت اليوم: {today+1}/{DAILY_LIMIT}", reply_markup=main_menu())
-    elif data == "balance":
-        usdt = u["points"] / POINTS_PER_USDT
-        await query.edit_message_text(f"💰 *رصيدك*\n\n🔹 النقاط: {u['points']}\n🔹 بالـ USDT: {usdt:.4f} USDT\n🔹 دعوت: {u['referrals']} شخص\n🔹 مجموع أرباحك: {u['total_earned']} نقطة", reply_markup=main_menu(), parse_mode="Markdown")
-    elif data == "invite":
-        bot_username = context.bot.username
-        link = f"https://t.me/{bot_username}?start=ref_{user.id}"
-        await query.edit_message_text(f"👥 *دعوة الأصدقاء*\n\nابعث هاذ الرابط:\n`{link}`\n\nتربح {REF_BONUS} نقطة على كل واحد.", reply_markup=main_menu(), parse_mode="Markdown")
-    elif data == "withdraw":
-        if u["points"] < MIN_WITHDRAW:
-            await query.edit_message_text(f"⚠️ مازال ما وصلتش.\nرصيدك: {u['points']} / {MIN_WITHDRAW} نقطة (1 USDT)", reply_markup=main_menu())
-            return
-        await query.edit_message_text(f"💸 *طلب سحب*\n\nرصيدك: {u['points']} نقطة = {u['points']/POINTS_PER_USDT:.2f} USDT\n\nابعث عنوان محفظتك USDT TRC20 (يبدا بـ T...):", parse_mode="Markdown")
-        context.user_data["waiting_wallet"] = True
-    elif data.startswith("approve_") or data.startswith("reject_"):
-        if user.id != ADMIN_ID:
-            await query.edit_message_text("❌ انت ماشي آدمن")
-            return
-        wid = int(data.split("_")[1])
-        if wid >= len(pending_withdraw):
-            await query.edit_message_text("طلب غير موجود")
-            return
-        wd = pending_withdraw[wid]
-        if wd["status"] != "pending":
-            await query.edit_message_text(f"هاذ الطلب تم معالجتو: {wd['status']}")
-            return
-        if data.startswith("approve_"):
-            wd["status"] = "approved"
-            save_db()
-            await query.edit_message_text(f"✅ وافقت على سحب #{wid} - {wd['points']} نقطة لـ @{wd['username']}")
-            try:
-                await context.bot.send_message(chat_id=wd["user_id"], text=f"🎉 مبروك! تم قبول سحبك!\n💸 {wd['points']/POINTS_PER_USDT:.2f} USDT راح يوصلوك لـ {wd['wallet']} قريبا")
-            except Exception:
-                pass
-        else:
-            wd["status"] = "rejected"
-            # return points
-            ru = get_user(wd["user_id"])
-            ru["points"] += wd["points"]
-            save_db()
-            await query.edit_message_text(f"❌ رفضت سحب #{wid} - رجعت {wd['points']} نقطة لـ @{wd['username']}")
-            try:
-                await context.bot.send_message(chat_id=wd["user_id"], text=f"❌ تم رفض طلب السحب تاعك. النقاط رجعولك: {wd['points']}")
-            except Exception:
-                pass
-        return
-    elif data == "back":
-        await query.edit_message_text("اختر من الأسفل:", reply_markup=main_menu())
-
-async def handle_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not context.user_data.get("waiting_wallet"):
-        return
-    wallet = update.message.text.strip()
-    user = update.effective_user
-    u = get_user(user.id)
-    if not wallet.startswith("T") or len(wallet) < 30:
-        await update.message.reply_text("❌ العنوان غالط، لازم يبدا بـ T. عاود ابعثو:")
-        return
-    wid = len(pending_withdraw)
-    pending_withdraw.append({"id": wid, "user_id": user.id, "username": user.username, "points": u["points"], "wallet": wallet, "status": "pending"})
-    pts = u["points"]
-    u["points"] = 0
-    save_db()
+        "wallet": wallet,
+        "status": "pending",
+    })
+    save_state()
     context.user_data["waiting_wallet"] = False
-    await update.message.reply_text(f"✅ طلبك تسجل!\n💸 {pts/POINTS_PER_USDT:.2f} USDT راح يوصلوك لـ:\n`{wallet}`\n\n⏳ استنى الآدمن يوافق", reply_markup=main_menu(), parse_mode="Markdown")
-    # Notify admin
+
+    await update.message.reply_text(
+        f"✅ تم تسجيل طلب السحب #{wid}\n"
+        f"💸 المبلغ: *{pts / POINTS_PER_USDT:.2f} USDT*\n"
+        f"👛 المحفظة: `{wallet}`\n\n"
+        f"⏳ بانتظار مراجعة الأدمن.",
+        reply_markup=main_menu_keyboard(),
+        parse_mode="Markdown",
+    )
+
     if ADMIN_ID:
+        kb = InlineKeyboardMarkup([[
+            InlineKeyboardButton("✅ قبول", callback_data=f"approve_{wid}"),
+            InlineKeyboardButton("❌ رفض وإرجاع النقاط", callback_data=f"reject_{wid}"),
+        ]])
+        uname_display = f"@{tg_user.username}" if tg_user.username else "بدون يوزر"
         try:
-            kb = InlineKeyboardMarkup([[InlineKeyboardButton("✅ وافق - تم الدفع", callback_data=f"approve_{wid}"), InlineKeyboardButton("❌ ارفض - رجع النقاط", callback_data=f"reject_{wid}")]])
-            await context.bot.send_message(chat_id=ADMIN_ID, text=f"🔔 طلب سحب جديد #{wid}\n\n👤 @{user.username or user.id} (ID: {user.id})\n💸 {pts} نقطة = {pts/POINTS_PER_USDT:.2f} USDT\n👛 محفظة: `{wallet}`", reply_markup=kb, parse_mode="Markdown")
+            await context.bot.send_message(
+                chat_id=ADMIN_ID,
+                text=(
+                    f"🔔 *طلب سحب جديد #{wid}*\n\n"
+                    f"• المستخدم: {uname_display} (`{tg_user.id}`)\n"
+                    f"• النقاط: *{pts}* (*{pts / POINTS_PER_USDT:.2f} USDT*)\n"
+                    f"• المحفظة: `{wallet}`"
+                ),
+                reply_markup=kb,
+                parse_mode="Markdown",
+            )
         except Exception as e:
-            print(f"admin notify: {e}")
+            logging.error(f"Failed to notify admin: {e}")
 
 
-async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    if user.id != ADMIN_ID:
-        await update.message.reply_text("❌ انت ماشي آدمن")
+async def cmd_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.message or not update.effective_user:
         return
-    pending = [w for w in pending_withdraw if w["status"]=="pending"]
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("❌ هذا الأمر مخصص للأدمن فقط.")
+        return
+
+    pending = [w for w in state["pending_withdraw"] if w.get("status") == "pending"]
     if not pending:
-        await update.message.reply_text("✅ ماكاش طلبات سحب معلقة")
+        await update.message.reply_text("✅ لا توجد طلبات سحب معلقة حالياً.")
         return
-    txt = f"📋 طلبات معلقة: {len(pending)}\n\n"
+
+    lines = [f"📋 *الطلبات المعلقة ({len(pending)}):*\n"]
     for w in pending:
-        txt += f"#{w['id']} - @{w['username']} - {w['points']} نقطة = {w['points']/POINTS_PER_USDT:.2f} USDT - `{w['wallet']}`\n"
-    await update.message.reply_text(txt, parse_mode="Markdown")
+        label = f"@{w['username']}" if w.get("username") else str(w["user_id"])
+        lines.append(
+            f"#{w['id']} | {label} | *{w['points']}* نقطة ({int(w['points']) / POINTS_PER_USDT:.2f} USDT) | `{w['wallet']}`"
+        )
+    await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
+
+
+def main():
+    if not BOT_TOKEN:
+        logging.error("BOT_TOKEN environment variable is missing.")
+        return
+
+    threading.Thread(target=run_flask, daemon=True).start()
+
+    tg_app = ApplicationBuilder().token(BOT_TOKEN).build()
+    tg_app.add_handler(CommandHandler("start", cmd_start))
+    tg_app.add_handler(CommandHandler("admin", cmd_admin))
+    tg_app.add_handler(CallbackQueryHandler(on_callback))
+    tg_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text_message))
+
+    logging.info("Starting DiGa USDT Bot & API...")
+    tg_app.run_polling(drop_pending_updates=True, stop_signals=None)
+
 
 if __name__ == "__main__":
-    if not BOT_TOKEN:
-        print("ERROR: BOT_TOKEN missing")
-    else:
-        tg_app = ApplicationBuilder().token(BOT_TOKEN).build()
-        tg_app.add_handler(CommandHandler("start", start))
-        tg_app.add_handler(CommandHandler("admin", admin_cmd))
-        tg_app.add_handler(CallbackQueryHandler(button_handler))
-        tg_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_wallet))
-        print("DiGa USDT Bot is running...")
-        tg_app.run_polling()
+    main()
