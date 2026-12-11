@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>DiGa • اربح USDT</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<!-- Monetag In-Page Push : الصق كودك هنا بعد head -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,sans-serif}
+body{background:#07070f;color:#fff;min-height:100vh;padding:14px 14px 110px}
+.wrap{max-width:430px;margin:auto;position:relative;z-index:1}
+.top{display:flex;justify-content:space-between;align-items:center;background:#1a1a2e;border:1px solid #ffffff22;padding:10px 14px;border-radius:18px}
+.logo{font-weight:900;font-size:20px;display:flex;gap:8px;align-items:center}
+.verified{font-size:11px;background:#00e67622;color:#00e676;border:1px solid #00e67655;padding:3px 8px;border-radius:20px}
+.card{background:linear-gradient(135deg,#1a1a2e,#252545);border:1px solid #ffd70044;border-radius:22px;padding:16px;margin-top:12px}
+.small{color:#aaa;font-size:13px}.big{font-size:32px;font-weight:900}.big span{color:#ffd700;font-size:17px}
+.progress{height:10px;background:#ffffff18;border-radius:20px;overflow:hidden;margin-top:10px}.progress div{height:100%;background:linear-gradient(90deg,#ffd700,#ff9800);transition:width .4s}
+.row{display:flex;gap:10px;margin-top:12px}.stat{flex:1;background:#ffffff0a;border:1px solid #ffffff14;padding:10px;border-radius:14px;text-align:center}.stat b{display:block;font-size:15px}.stat small{color:#aaa}
+.coin-zone{text-align:center;margin:20px 0 8px}
+.coin{width:225px;height:225px;margin:auto;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff59d,#ffd700 45%,#c99300 78%,#8a6500);display:flex;align-items:center;justify-content:center;font-size:100px;cursor:pointer;box-shadow:0 0 0 10px #ffd70018,0 20px 50px rgba(255,215,0,.4);border:6px solid #fff8c0;user-select:none;-webkit-tap-highlight-color:transparent;position:relative}
+.coin:active{transform:scale(.93)}
+.coin small{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:800;background:#000a;padding:4px 10px;border-radius:20px;white-space:nowrap}
+.energy{display:flex;justify-content:space-between;font-weight:800;font-size:14px;margin-top:14px}
+.energy-bar{height:12px;background:#ffffff18;border-radius:20px;overflow:hidden;margin-top:6px}.energy-bar div{height:100%;background:linear-gradient(90deg,#00e676,#ffd700);transition:width .3s}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.gcard{background:#151527;border:1px solid #ffffff14;border-radius:18px;padding:14px;cursor:pointer}
+.gcard b{display:block;margin-top:6px}.gcard small{color:#aaa;font-size:12px}.gcard .ico{font-size:28px}
+.btn{width:100%;background:linear-gradient(90deg,#ffd700,#ff9800);color:#000;border:none;padding:15px;border-radius:16px;font-weight:900;font-size:16px;margin-top:12px;cursor:pointer}
+.btn2{background:#ffffff12;color:#fff;border:1px solid #ffffff22;box-shadow:none}
+.btn:disabled{opacity:.5}
+.section{display:none}.section.on{display:block}
+h2{font-size:20px;margin:6px 0 12px}
+.list{background:#151527;border:1px solid #ffffff14;border-radius:16px;padding:14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px}
+.list b{font-size:15px}.list small{color:#aaa}
+.chip{background:#ffd700;color:#000;font-weight:900;font-size:12px;padding:8px 12px;border-radius:20px;white-space:nowrap;border:none;cursor:pointer}
+.chip.done{background:#333;color:#888}
+input{width:100%;padding:14px;border-radius:14px;border:1px solid #ffffff22;background:#1a1a2e;color:#fff;margin-top:10px;font-size:15px}
+.tabs{position:fixed;bottom:12px;left:12px;right:12px;background:#151527;border:1px solid #ffffff22;display:flex;border-radius:20px;padding:6px;z-index:10;max-width:430px;margin:auto}
+.tabs div{flex:1;text-align:center;font-size:12px;padding:8px 2px;border-radius:14px;cursor:pointer;color:#aaa}
+.tabs .on{background:#ffd700;color:#000;font-weight:900}
+.wheel{width:185px;height:185px;border-radius:50%;margin:18px auto;background:conic-gradient(#ff5252 0 45deg,#ffd700 45deg 90deg,#00e676 90deg 135deg,#2196f3 135deg 180deg,#ff4081 180deg 225deg,#9c27b0 225deg 270deg,#ff9800 270deg 315deg,#00bcd4 315deg 360deg);display:flex;align-items:center;justify-content:center;font-size:60px;border:7px solid #fff}
+.toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:10px 18px;border-radius:20px;font-weight:800;z-index:99;display:none;box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:90%;text-align:center}
+</style>
+</head>
+<body>
+<div id="toast" class="toast"></div>
+<div class="wrap">
+<div class="top"><div class="logo">🪙 DiGa</div><div class="verified">✓ موثّق</div></div>
+
+<!-- HOME -->
+<div id="page-home" class="section on">
+  <div class="card">
+    <div class="small">إجمالي الرصيد</div>
+    <div class="big"><span id="balBig">50</span> <span>نقطة</span> <span style="color:#aaa;font-size:14px">≈ <span id="usdtVal">0.01</span> USDT</span></div>
+    <div class="small" style="margin-top:8px">التقدم للسحب • 10000 نقطة = 1 USDT</div>
+    <div class="progress"><div id="prog" style="width:0.5%"></div></div>
+    <div class="row"><div class="stat"><small>المستوى</small><b id="lvlTxt">مبتدئ ⭐</b></div><div class="stat"><small>سلسلة</small><b id="streakTxt">🔥 0 يوم</b></div><div class="stat"><small>إعلانات</small><b id="adsTxt">0 / 25</b></div></div>
+  </div>
+  <div class="coin-zone"><div class="coin" id="coin">🪙<small>اضغط للربح +1</small></div></div>
+  <div class="energy"><span>⚡ الطاقة</span><span id="energyTxt">100 / 100</span></div>
+  <div class="energy-bar"><div id="energyFill" style="width:100%"></div></div>
+  <div class="small" style="text-align:center;margin-top:6px">+1 طاقة كل دقيقة</div>
+  <div class="grid">
+    <div class="gcard" id="btnAd"><div class="ico">🎬</div><b>شاهد إعلان</b><small>اربح +10 نقاط</small></div>
+    <div class="gcard" data-goto="wheel"><div class="ico">🎡</div><b>عجلة الحظ</b><small>5 - 100 نقطة</small></div>
+    <div class="gcard" data-goto="tasks"><div class="ico">🎁</div><b>مهام يومية</b><small>حتى +100</small></div>
+    <div class="gcard" data-goto="shop"><div class="ico">🛒</div><b>متجر الطاقة</b><small>كمل اللعب</small></div>
+  </div>
+  <button class="btn" data-goto="withdraw">💸 سحب USDT الآن</button>
+  <button class="btn btn2" id="btnInvite">👥 دعوة صديق = +200 نقطة</button>
+  <p style="text-align:center;color:#666;font-size:12px;margin-top:12px">أكثر من 12,400 مستخدم يربحون مع DiGa • دفعات موثقة</p>
+</div>
+
+<!-- WHEEL -->
+<div id="page-wheel" class="section">
+  <h2>🎡 عجلة الحظ</h2>
+  <div class="wheel">🎡</div>
+  <p style="text-align:center;color:#aaa">دورة مجانية كل يوم • 5 إلى 100 نقطة</p>
+  <button class="btn" id="btnSpin">🎡 دور الآن</button>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+<!-- TASKS -->
+<div id="page-tasks" class="section">
+  <h2>🎁 المهام اليومية</h2>
+  <div class="list"><div><b>🎁 دخول يومي</b><br><small>ادخل كل يوم</small></div><button class="chip" id="taskDaily">خذ +20</button></div>
+  <div class="list"><div><b>🪙 20 نقرة</b><br><small id="clickProg">0 / 20 نقرة</small></div><button class="chip" id="taskClick">خذ +30</button></div>
+  <div class="list"><div><b>🎬 5 إعلانات</b><br><small id="adProg">0 / 5 إعلان</small></div><button class="chip" id="taskAd">خذ +50</button></div>
+  <div class="list"><div><b>👥 ادعي صديق</b><br><small>شارك رابطك</small></div><button class="chip" id="taskInvite">دعوة +200</button></div>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+<!-- SHOP -->
+<div id="page-shop" class="section">
+  <h2>🛒 متجر الطاقة</h2>
+  <div class="list"><div><b>⚡ 50 طاقة</b><br><small>كمل 50 نقرة زيادة</small></div><button class="chip" data-buy="50,100">100 نقطة</button></div>
+  <div class="list"><div><b>⚡ 100 طاقة - الأكثر طلبا</b><br><small>وفّر 20 نقطة</small></div><button class="chip" data-buy="100,180">180 نقطة</button></div>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+<!-- LEADER -->
+<div id="page-leader" class="section">
+  <h2>🏆 لوحة الشرف</h2>
+  <div id="leaderList"></div>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+<!-- WITHDRAW -->
+<div id="page-withdraw" class="section">
+  <h2>💸 سحب USDT</h2>
+  <div class="card"><div class="small">رصيدك الحالي</div><div class="big"><span id="balBig2">50</span> نقطة</div><div class="small">الحد الأدنى: 10000 نقطة = 1 USDT • الدفع خلال 24 ساعة</div></div>
+  <input id="wallet" placeholder="عنوان محفظتك USDT (TRC20) - مثال: T....">
+  <button class="btn" id="btnWithdraw">💸 تأكيد طلب السحب</button>
+  <div style="background:#00e67615;border:1px solid #00e67633;padding:12px;border-radius:14px;margin-top:12px;font-size:13px">✅ آخر الدفعات: Ahmed • 2 USDT • Sara • 1 USDT • Youssef • 5 USDT</div>
+  <button class="btn btn2" data-goto="home">🔙 رجوع</button>
+</div>
+
+</div>
+
+<div class="tabs">
+  <div class="on" data-goto="home">🏠<br>الرئيسية</div>
+  <div data-goto="tasks">🎁<br>مهام</div>
+  <div data-goto="wheel">🎡<br>عجلة</div>
+  <div data-goto="leader">🏆<br>ترتيب</div>
+  <div data-goto="withdraw">💸<br>سحب</div>
+</div>
+
+<script>
+(function(){
+  var tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if(tg){ try{tg.ready(); tg.expand();}catch(e){} }
+  function toast(msg){ var t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; setTimeout(function(){t.style.display='none';},2500); }
+  function today(){ return new Date().toDateString(); }
+  var S = {
+    balance: parseInt(localStorage.getItem('diga_bal')||'50')||50,
+    energy: parseInt(localStorage.getItem('diga_energy')||'100')||100,
+    clicks: parseInt(localStorage.getItem('diga_clicks')||'0')||0,
+    ads: parseInt(localStorage.getItem('diga_ads')||'0')||0,
+    adsDate: localStorage.getItem('diga_adsDate')||'',
+    lastWheel: localStorage.getItem('diga_wheel')||'',
+    streak: parseInt(localStorage.getItem('diga_streak')||'0')||0,
+    claimed: JSON.parse(localStorage.getItem('diga_claimed')||'{}')
+  };
+  // reset ads daily
+  if(S.adsDate !== today()){ S.adsDate=today(); S.ads=0; }
+  function save(){
+    localStorage.setItem('diga_bal',S.balance); localStorage.setItem('diga_energy',S.energy);
+    localStorage.setItem('diga_clicks',S.clicks); localStorage.setItem('diga_ads',S.ads);
+    localStorage.setItem('diga_adsDate',S.adsDate); localStorage.setItem('diga_wheel',S.lastWheel);
+    localStorage.setItem('diga_streak',S.streak); localStorage.setItem('diga_claimed',JSON.stringify(S.claimed));
+    render();
+  }
+  function render(){
+    var el=function(id){return document.getElementById(id);};
+    el('balBig').textContent=S.balance; el('balBig2').textContent=S.balance;
+    el('usdtVal').textContent=(S.balance/10000).toFixed(2);
+    el('prog').style.width=Math.min(100,S.balance/100)+'%';
+    var lvl='مبتدئ ⭐'; if(S.balance>=50000)lvl='أسطوري 👑'; else if(S.balance>=20000)lvl='محترف 💎'; else if(S.balance>=10000)lvl='متقدم 🔥'; else if(S.balance>=5000)lvl='نشيط ⚡';
+    el('lvlTxt').textContent=lvl; el('streakTxt').textContent='🔥 '+S.streak+' يوم'; el('adsTxt').textContent=S.ads+' / 25';
+    el('energyTxt').textContent=S.energy+' / 100'; el('energyFill').style.width=S.energy+'%';
+    el('clickProg').textContent=S.clicks+' / 20 نقرة'; el('adProg').textContent=S.ads+' / 5 إعلان';
+    // claimed buttons
+    ['taskDaily','taskClick','taskAd'].forEach(function(id){
+      var b=document.getElementById(id); if(!b) return;
+      var key=id==='taskDaily'?'daily':id==='taskClick'?'click':'ad';
+      var done = S.claimed[key+'_'+today()];
+      if(done){ b.textContent='✅ تم'; b.classList.add('done'); } else { b.classList.remove('done'); }
+    });
+    if(S.claimed['daily_'+today()]) document.getElementById('taskDaily').textContent='✅ تم';
+  }
+  function showPage(p){
+    document.querySelectorAll('.section').forEach(function(s){s.classList.remove('on');});
+    var pg=document.getElementById('page-'+p); if(pg) pg.classList.add('on');
+    document.querySelectorAll('.tabs div').forEach(function(t){ t.classList.toggle('on', t.getAttribute('data-goto')===p); });
+    if(p==='leader') loadLeader();
+    window.scrollTo(0,0);
+  }
+  // All goto buttons - single handler, fixes dead buttons
+  document.querySelectorAll('[data-goto]').forEach(function(b){
+    b.addEventListener('click', function(){ showPage(b.getAttribute('data-goto')); });
+  });
+  // Coin
+  document.getElementById('coin').addEventListener('click', function(e){
+    if(S.energy<=0){ toast('⚡ طاقتك خلاصت! اشتري من المتجر'); showPage('shop'); return; }
+    S.energy--; S.balance++; S.clicks++; save();
+    if(tg && tg.HapticFeedback) { try{tg.HapticFeedback.impactOccurred('light');}catch(e){} }
+  });
+  // Ad
+  document.getElementById('btnAd').addEventListener('click', function(){
+    if(S.ads>=25){ toast('🚫 وصلت حد اليوم 25 إعلان'); return; }
+    toast('🎬 فتح الإعلان... استنى 5 ثواني');
+    try{ window.open('https://otieu.com/4/1234567','_blank'); }catch(e){}
+    setTimeout(function(){ S.ads++; S.balance+=10; save(); toast('✅ +10 نقطة!'); }, 5000);
+  });
+  // Wheel
+  document.getElementById('btnSpin').addEventListener('click', function(){
+    if(S.lastWheel===today()){ toast('🎡 درتها اليوم! ارجع غدوة'); return; }
+    var prizes=[5,10,10,20,20,30,50,100];
+    var prize=prizes[Math.floor(Math.random()*prizes.length)];
+    S.lastWheel=today(); S.balance+=prize; save(); toast('🎉 ربحت '+prize+' نقطة!');
+  });
+  // Tasks
+  function claim(key, need, reward, label){
+    if(S.claimed[key+'_'+today()]){ toast('✅ خذيتها اليوم'); return; }
+    if(key==='click' && S.clicks<20){ toast('❌ لازم 20 نقرة. عندك '+S.clicks); return; }
+    if(key==='ad' && S.ads<5){ toast('❌ لازم 5 إعلانات. عندك '+S.ads); return; }
+    S.claimed[key+'_'+today()]=1; S.balance+=reward; if(key==='daily') S.streak++;
+    save(); toast('✅ +'+reward+' نقطة!');
+  }
+  document.getElementById('taskDaily').addEventListener('click', function(){ claim('daily',0,20); });
+  document.getElementById('taskClick').addEventListener('click', function(){ claim('click',20,30); });
+  document.getElementById('taskAd').addEventListener('click', function(){ claim('ad',5,50); });
+  document.getElementById('taskInvite').addEventListener('click', function(){ doInvite(); });
+  // Shop
+  document.querySelectorAll('[data-buy]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var parts=b.getAttribute('data-buy').split(','); var amt=parseInt(parts[0]); var cost=parseInt(parts[1]);
+      if(S.balance<cost){ toast('❌ رصيدك ما يكفيش'); return; }
+      S.balance-=cost; S.energy=Math.min(100,S.energy+amt); save(); toast('✅ شريت '+amt+' طاقة');
+    });
+  });
+  // Invite
+  function doInvite(){
+    var uid = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) ? tg.initDataUnsafe.user.id : '123';
+    var link='https://t.me/diga_usdt_bot?start=ref_'+uid;
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(link).then(function(){ toast('🔗 رابطك تم نسخه! ابعثو لصحابك'); }).catch(function(){ toast(link); }); }
+    else { toast(link); }
+    if(tg && tg.openTelegramLink){ /* keep */ }
+  }
+  document.getElementById('btnInvite').addEventListener('click', doInvite);
+  // Leader
+  function loadLeader(){
+    var me=(tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name) ? tg.initDataUnsafe.user.first_name : 'أنت';
+    document.getElementById('leaderList').innerHTML =
+      '<div class="list"><div><b>🥇 '+me+' (أنت)</b><br><small>'+S.balance+' نقطة</small></div><span class="chip">أنت</span></div>'+
+      '<div class="list"><div><b>🥈 Ahmed</b><br><small>12,500 نقطة</small></div><span class="chip">2 USDT</span></div>'+
+      '<div class="list"><div><b>🥉 Sara</b><br><small>9,800 نقطة</small></div><span class="chip">1 USDT</span></div>'+
+      '<div class="list"><div><b>4. Youssef</b><br><small>7,200 نقطة</small></div><span class="chip">قريب</span></div>';
+  }
+  // Withdraw
+  document.getElementById('btnWithdraw').addEventListener('click', function(){
+    var w=document.getElementById('wallet').value.trim();
+    if(S.balance<10000){ toast('❌ تحتاج 10000 نقطة. عندك '+S.balance); return; }
+    if(w.length<10){ toast('❌ دخل عنوان محفظة صحيح'); return; }
+    // send to bot if in Telegram, else just save locally
+    if(tg && tg.sendData){ try{ tg.sendData(JSON.stringify({action:'withdraw',wallet:w,points:10000})); }catch(e){} }
+    S.balance-=10000; save(); document.getElementById('wallet').value='';
+    toast('✅ طلبك تسجل! 1 USDT خلال 24 ساعة');
+  });
+  render();
+  setInterval(function(){ if(S.energy<100){ S.energy++; save(); } }, 60000);
+  // expose for debug
+  window.DiGa = {showPage:showPage, state:S};
+})();
+</script>
+</body>
+</html>
