@@ -3,7 +3,6 @@ from flask import Flask, request, jsonify
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
 
-# ---------- Config ----------
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 MONETAG_LINK = "https://otieu.com/4/10754408"
 ADSTERRA_LINK = "https://otieu.com/4/10754408"
@@ -15,7 +14,6 @@ MIN_WITHDRAW = 10000
 START_BONUS = 50
 REF_BONUS = 200
 
-# ---------- Storage (file) ----------
 DB_FILE = "users.json"
 users_db = {}
 daily_watched = {}
@@ -29,14 +27,14 @@ def load_db():
                 for k, v in data.items():
                     users_db[int(k)] = v
     except Exception as e:
-        print(f"load_db error: {e}")
+        print(f"load_db: {e}")
 
 def save_db():
     try:
         with open(DB_FILE, "w", encoding="utf-8") as f:
             json.dump({str(k): v for k, v in users_db.items()}, f)
     except Exception as e:
-        print(f"save_db error: {e}")
+        print(f"save_db: {e}")
 
 load_db()
 logging.basicConfig(level=logging.INFO)
@@ -47,14 +45,15 @@ def get_user(user_id, username=""):
         save_db()
     return users_db[user_id]
 
-# ---------- Flask + API ----------
 flask_app = Flask(__name__)
+
 @flask_app.after_request
 def add_cors(response):
     response.headers['Access-Control-Allow-Origin'] = '*'
     response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
     response.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
     return response
+
 @flask_app.route('/')
 def home():
     return "DiGa USDT Bot is running!"
@@ -88,25 +87,24 @@ def api_add():
         save_db()
         return jsonify({"ok": True, "points": u["points"]})
     return jsonify({"ok": False})
+
 @flask_app.route('/api/leaderboard')
 def api_leaderboard():
-    sorted_users = sorted(users_db.items(), key=lambda x: x[1].get("points", 0), reverse=True)[:10]
-    result = []
-    for i, (uid, u) in enumerate(sorted_users, 1):
-        result.append({
-            "rank": i,
-            "username": u.get("username") or f"لاعب {str(uid)[-4:]}",
-            "points": u.get("points", 0),
-            "usdt": round(u.get("points", 0) / 10000, 4)
-        })
-    return jsonify(result)
+    try:
+        sorted_users = sorted(users_db.items(), key=lambda x: x[1].get("points", 0), reverse=True)[:10]
+        result = []
+        for i, (uid, u) in enumerate(sorted_users, 1):
+            result.append({"rank": i, "username": u.get("username") or f"لاعب {str(uid)[-4:]}", "points": u.get("points", 0), "usdt": round(u.get("points", 0) / POINTS_PER_USDT, 4)})
+        return jsonify(result)
+    except Exception:
+        return jsonify([])
+
 def run_web():
     port = int(os.environ.get("PORT", 10000))
     flask_app.run(host='0.0.0.0', port=port)
 
 threading.Thread(target=run_web, daemon=True).start()
 
-# ---------- Bot ----------
 def main_menu():
     keyboard = [
         [InlineKeyboardButton("🎮 العب DiGa", web_app=WebAppInfo(url=WEBAPP_URL))],
@@ -130,10 +128,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 save_db()
         except Exception:
             pass
-    await update.message.reply_text(
-        f"👋 مرحبا بيك في *DiGa USDT*\n\n🎁 ربحت {START_BONUS} نقطة هدية!\n\n🎬 شاهد إعلانات واجمع نقاط\n💱 كل {POINTS_PER_USDT} نقطة = 1 USDT\n👥 ادعي صحابك واربح {REF_BONUS} نقطة\n💸 اسحب كي توصل 1 USDT",
-        reply_markup=main_menu(), parse_mode="Markdown"
-    )
+    await update.message.reply_text(f"👋 مرحبا بيك في *DiGa USDT*\n\n🎁 ربحت {START_BONUS} نقطة هدية!\n\n🎬 شاهد إعلانات واجمع نقاط\n💱 كل {POINTS_PER_USDT} نقطة = 1 USDT\n👥 ادعي صحابك واربح {REF_BONUS} نقطة\n💸 اسحب كي توصل 1 USDT", reply_markup=main_menu(), parse_mode="Markdown")
 
 async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -147,15 +142,8 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.edit_message_text(f"⚠️ وصلت للحد اليومي ({DAILY_LIMIT} إعلان). ارجع غدوة!", reply_markup=main_menu())
             return
         link = MONETAG_LINK if today % 2 == 0 else ADSTERRA_LINK
-        kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("👀 افتح الإعلان", url=link)],
-            [InlineKeyboardButton("✅ شفت الإعلان، اعطيني نقاطي", callback_data="claim")],
-            [InlineKeyboardButton("🔙 رجوع", callback_data="back")],
-        ])
-        await query.edit_message_text(
-            f"🎬 *إعلان رقم {today+1}/{DAILY_LIMIT}*\n\n1. اضغط افتح الإعلان\n2. استنى 20 ثانية\n3. ارجع واضغط شفت الإعلان\n\nراح تربح {POINTS_PER_AD} نقاط",
-            reply_markup=kb, parse_mode="Markdown"
-        )
+        kb = InlineKeyboardMarkup([[InlineKeyboardButton("👀 افتح الإعلان", url=link)],[InlineKeyboardButton("✅ شفت الإعلان، اعطيني نقاطي", callback_data="claim")],[InlineKeyboardButton("🔙 رجوع", callback_data="back")]])
+        await query.edit_message_text(f"🎬 *إعلان رقم {today+1}/{DAILY_LIMIT}*\n\n1. اضغط افتح الإعلان\n2. استنى 20 ثانية\n3. ارجع واضغط شفت الإعلان\n\nراح تربح {POINTS_PER_AD} نقاط", reply_markup=kb, parse_mode="Markdown")
     elif data == "claim":
         today = daily_watched.get(user.id, 0)
         if today >= DAILY_LIMIT:
@@ -166,34 +154,19 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         u["total_earned"] += POINTS_PER_AD
         save_db()
         usdt = u["points"] / POINTS_PER_USDT
-        await query.edit_message_text(
-            f"✅ مبروك! ربحت {POINTS_PER_AD} نقاط\n\n💰 رصيدك: {u['points']} نقطة = {usdt:.4f} USDT\n🎬 شاهدت اليوم: {today+1}/{DAILY_LIMIT}",
-            reply_markup=main_menu()
-        )
+        await query.edit_message_text(f"✅ مبروك! ربحت {POINTS_PER_AD} نقاط\n\n💰 رصيدك: {u['points']} نقطة = {usdt:.4f} USDT\n🎬 شاهدت اليوم: {today+1}/{DAILY_LIMIT}", reply_markup=main_menu())
     elif data == "balance":
         usdt = u["points"] / POINTS_PER_USDT
-        await query.edit_message_text(
-            f"💰 *رصيدك*\n\n🔹 النقاط: {u['points']}\n🔹 بالـ USDT: {usdt:.4f} USDT\n🔹 دعوت: {u['referrals']} شخص\n🔹 مجموع أرباحك: {u['total_earned']} نقطة",
-            reply_markup=main_menu(), parse_mode="Markdown"
-        )
+        await query.edit_message_text(f"💰 *رصيدك*\n\n🔹 النقاط: {u['points']}\n🔹 بالـ USDT: {usdt:.4f} USDT\n🔹 دعوت: {u['referrals']} شخص\n🔹 مجموع أرباحك: {u['total_earned']} نقطة", reply_markup=main_menu(), parse_mode="Markdown")
     elif data == "invite":
         bot_username = context.bot.username
         link = f"https://t.me/{bot_username}?start=ref_{user.id}"
-        await query.edit_message_text(
-            f"👥 *دعوة الأصدقاء*\n\nابعث هاذ الرابط:\n`{link}`\n\nتربح {REF_BONUS} نقطة على كل واحد.",
-            reply_markup=main_menu(), parse_mode="Markdown"
-        )
+        await query.edit_message_text(f"👥 *دعوة الأصدقاء*\n\nابعث هاذ الرابط:\n`{link}`\n\nتربح {REF_BONUS} نقطة على كل واحد.", reply_markup=main_menu(), parse_mode="Markdown")
     elif data == "withdraw":
         if u["points"] < MIN_WITHDRAW:
-            await query.edit_message_text(
-                f"⚠️ مازال ما وصلتش.\nرصيدك: {u['points']} / {MIN_WITHDRAW} نقطة (1 USDT)",
-                reply_markup=main_menu()
-            )
+            await query.edit_message_text(f"⚠️ مازال ما وصلتش.\nرصيدك: {u['points']} / {MIN_WITHDRAW} نقطة (1 USDT)", reply_markup=main_menu())
             return
-        await query.edit_message_text(
-            f"💸 *طلب سحب*\n\nرصيدك: {u['points']} نقطة = {u['points']/POINTS_PER_USDT:.2f} USDT\n\nابعث عنوان محفظتك USDT TRC20 (يبدا بـ T...):",
-            parse_mode="Markdown"
-        )
+        await query.edit_message_text(f"💸 *طلب سحب*\n\nرصيدك: {u['points']} نقطة = {u['points']/POINTS_PER_USDT:.2f} USDT\n\nابعث عنوان محفظتك USDT TRC20 (يبدا بـ T...):", parse_mode="Markdown")
         context.user_data["waiting_wallet"] = True
     elif data == "back":
         await query.edit_message_text("اختر من الأسفل:", reply_markup=main_menu())
@@ -211,14 +184,11 @@ async def handle_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE):
     u["points"] = 0
     save_db()
     context.user_data["waiting_wallet"] = False
-    await update.message.reply_text(
-        f"✅ طلبك تسجل!\n💸 {pending_withdraw[-1]['points']/POINTS_PER_USDT:.2f} USDT راح يوصلوك لـ:\n`{wallet}`",
-        reply_markup=main_menu(), parse_mode="Markdown"
-    )
+    await update.message.reply_text(f"✅ طلبك تسجل!\n💸 {pending_withdraw[-1]['points']/POINTS_PER_USDT:.2f} USDT راح يوصلوك لـ:\n`{wallet}`", reply_markup=main_menu(), parse_mode="Markdown")
 
 if __name__ == "__main__":
     if not BOT_TOKEN:
-        print("ERROR: BOT_TOKEN is missing in Environment Variables")
+        print("ERROR: BOT_TOKEN missing")
     else:
         tg_app = ApplicationBuilder().token(BOT_TOKEN).build()
         tg_app.add_handler(CommandHandler("start", start))
