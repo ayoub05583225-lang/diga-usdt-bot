@@ -4,6 +4,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppI
 from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
+ADMIN_ID = int(os.environ.get("ADMIN_ID", "0"))
 MONETAG_LINK = "https://otieu.com/4/10754408"
 ADSTERRA_LINK = "https://otieu.com/4/10754408"
 WEBAPP_URL = "https://diga-miniapp.onrender.com"
@@ -231,6 +232,93 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.edit_message_text(f"⚠️ مازال ما وصلتش.\nرصيدك: {u['points']} / {MIN_WITHDRAW} نقطة (1 USDT)", reply_markup=main_menu())
             return
         await query.edit_message_text(f"💸 *طلب سحب*\n\nرصيدك: {u['points']} نقطة = {u['points']/POINTS_PER_USDT:.2f} USDT\n\nابعث عنوان محفظتك USDT TRC20 (يبدا بـ T...):", parse_mode="Markdown")
+        context.user_data["waiting_wallet"] = True
+    elif data.startswith("approve_") or data.startswith("reject_"):
+        if user.id != ADMIN_ID:
+            await query.edit_message_text("❌ انت ماشي آدمن")
+            return
+        wid = int(data.split("_")[1])
+        if wid >= len(pending_withdraw):
+            await query.edit_message_text("طلب غير موجود")
+            return
+        wd = pending_withdraw[wid]
+        if wd["status"] != "pending":
+            await query.edit_message_text(f"هاذ الطلب تم معالجتو: {wd['status']}")
+            return
+        if data.startswith("approve_"):
+            wd["status"] = "approved"
+            save_db()
+            await query.edit_message_text(f"✅ وافقت على سحب #{wid} - {wd['points']} نقطة لـ @{wd['username']}")
+            try:
+                await context.bot.send_message(chat_id=wd["user_id"], text=f"🎉 مبروك! تم قبول سحبك!\n💸 {wd['points']/POINTS_PER_USDT:.2f} USDT راح يوصلوك لـ {wd['wallet']} قريبا")
+            except Exception:
+                pass
+        else:
+            wd["status"] = "rejected"
+            # return points
+            ru = get_user(wd["user_id"])
+            ru["points"] += wd["points"]
+            save_db()
+            await query.edit_message_text(f"❌ رفضت سحب #{wid} - رجعت {wd['points']} نقطة لـ @{wd['username']}")
+            try:
+                await context.bot.send_message(chat_id=wd["user_id"], text=f"❌ تم رفض طلب السحب تاعك. النقاط رجعولك: {wd['points']}")
+            except Exception:
+                pass
+        return
+    elif data == "back":
+        await query.edit_message_text("اختر من الأسفل:", reply_markup=main_menu())
+
+async def handle_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.user_data.get("waiting_wallet"):
+        return
+    wallet = update.message.text.strip()
+    user = update.effective_user
+    u = get_user(user.id)
+    if not wallet.startswith("T") or len(wallet) < 30:
+        await update.message.reply_text("❌ العنوان غالط، لازم يبدا بـ T. عاود ابعثو:")
+        return
+    wid = len(pending_withdraw)
+    pending_withdraw.append({"id": wid, "user_id": user.id, "username": user.username, "points": u["points"], "wallet": wallet, "status": "pending"})
+    pts = u["points"]
+    u["points"] = 0
+    save_db()
+    context.user_data["waiting_wallet"] = False
+    await update.message.reply_text(f"✅ طلبك تسجل!\n💸 {pts/POINTS_PER_USDT:.2f} USDT راح يوصلوك لـ:\n`{wallet}`\n\n⏳ استنى الآدمن يوافق", reply_markup=main_menu(), parse_mode="Markdown")
+    # Notify admin
+    if ADMIN_ID:
+        try:
+            kb = InlineKeyboardMarkup([[InlineKeyboardButton("✅ وافق - تم الدفع", callback_data=f"approve_{wid}"), InlineKeyboardButton("❌ ارفض - رجع النقاط", callback_data=f"reject_{wid}")]])
+            await context.bot.send_message(chat_id=ADMIN_ID, text=f"🔔 طلب سحب جديد #{wid}\n\n👤 @{user.username or user.id} (ID: {user.id})\n💸 {pts} نقطة = {pts/POINTS_PER_USDT:.2f} USDT\n👛 محفظة: `{wallet}`", reply_markup=kb, parse_mode="Markdown")
+        except Exception as e:
+            print(f"admin notify: {e}")
+
+
+async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if user.id != ADMIN_ID:
+        await update.message.reply_text("❌ انت ماشي آدمن")
+        return
+    pending = [w for w in pending_withdraw if w["status"]=="pending"]
+    if not pending:
+        await update.message.reply_text("✅ ماكاش طلبات سحب معلقة")
+        return
+    txt = f"📋 طلبات معلقة: {len(pending)}\n\n"
+    for w in pending:
+        txt += f"#{w['id']} - @{w['username']} - {w['points']} نقطة = {w['points']/POINTS_PER_USDT:.2f} USDT - `{w['wallet']}`\n"
+    await update.message.reply_text(txt, parse_mode="Markdown")
+
+if __name__ == "__main__":
+    if not BOT_TOKEN:
+        print("ERROR: BOT_TOKEN missing")
+    else:
+        tg_app = ApplicationBuilder().token(BOT_TOKEN).build()
+        tg_app.add_handler(CommandHandler("start", start))
+        tg_app.add_handler(CommandHandler("admin", admin_cmd))
+        tg_app.add_handler(CallbackQueryHandler(button_handler))
+        tg_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_wallet))
+        print("DiGa USDT Bot is running...")
+        tg_app.run_polling()
+Markdown")
         context.user_data["waiting_wallet"] = True
     elif data == "back":
         await query.edit_message_text("اختر من الأسفل:", reply_markup=main_menu())
