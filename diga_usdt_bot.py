@@ -49,7 +49,12 @@ def get_user(user_id, username=""):
 
 # ---------- Flask + API ----------
 flask_app = Flask(__name__)
-
+@flask_app.after_request
+def add_cors(response):
+    response.headers['Access-Control-Allow-Origin'] = '*'
+    response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
+    response.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+    return response
 @flask_app.route('/')
 def home():
     return "DiGa USDT Bot is running!"
