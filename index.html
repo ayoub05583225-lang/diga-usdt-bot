@@ -460,7 +460,32 @@
       }
     }
     setInterval(sync, 3000);
+function flushPendingOnExit() {
+  if (pending <= 0 || !userId) return;
+  const toSend = Math.min(pending, 50);
+  pending -= toSend;
+  const payload = JSON.stringify({ user_id: userId, points: toSend, username });
 
+  try {
+    fetch(`${API}/api/add`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload,
+      keepalive: true
+    });
+  } catch (e) {
+    pending += toSend;
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    flushPendingOnExit();
+  }
+});
+
+window.addEventListener("pagehide", flushPendingOnExit);
+    
     document.getElementById("coin").addEventListener("pointerdown", function (e) {
       e.preventDefault();
       if (energy <= 0) {
