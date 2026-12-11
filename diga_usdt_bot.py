@@ -27,6 +27,7 @@ users_db = {}
 daily_watched = {}
 pending_withdraw = []
 import json
+save_db ()
 DB_FILE = "users.json"
 
 def load_db():
@@ -71,6 +72,7 @@ def api_add():
     try:
         user_id = int(data.get('user_id', 0))
         pts = int(data.get('points', 0))
+        save_db()
     except:
         return jsonify({"ok": False})
     if user_id and 0 < pts <= 100:
