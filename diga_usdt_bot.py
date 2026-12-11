@@ -84,9 +84,73 @@ def api_add():
         u = get_user(user_id)
         u["points"] += pts
         u["total_earned"] += pts
+        u["tap_today"] = u.get("tap_today", 0) + pts if pts < 20 else u.get("tap_today", 0)
         save_db()
         return jsonify({"ok": True, "points": u["points"]})
     return jsonify({"ok": False})
+
+
+@flask_app.route('/api/tasks')
+def api_tasks():
+    user_id = request.args.get('user_id')
+    if not user_id:
+        return jsonify([])
+    try:
+        uid = int(user_id)
+        u = get_user(uid)
+        # daily key
+        import datetime
+        today = datetime.date.today().isoformat()
+        claimed = u.get("tasks_claimed", {})
+        if claimed.get("date") != today:
+            claimed = {"date": today, "checkin": False, "tap100": False, "watch5": False}
+            u["tasks_claimed"] = claimed
+            u["tap_today"] = 0
+            save_db()
+        tasks = [
+            {"id": "checkin", "title": "دخول يومي", "desc": "ادخل اليوم", "reward": 20, "progress": 1, "target": 1, "done": claimed.get("checkin", False)},
+            {"id": "tap100", "title": "100 تكليكة", "desc": "كليكي 100 مرة على العملة", "reward": 50, "progress": min(u.get("tap_today", 0), 100), "target": 100, "done": claimed.get("tap100", False)},
+            {"id": "watch5", "title": "شاهد 5 إعلانات", "desc": "شاهد 5 إعلانات اليوم", "reward": 100, "progress": min(daily_watched.get(uid, 0), 5), "target": 5, "done": claimed.get("watch5", False)},
+        ]
+        return jsonify(tasks)
+    except Exception as e:
+        return jsonify([])
+
+@flask_app.route('/api/claim', methods=['POST'])
+def api_claim():
+    try:
+        data = request.get_json(force=True) or {}
+        uid = int(data.get('user_id', 0))
+        tid = data.get('task_id', '')
+    except Exception:
+        return jsonify({"ok": False})
+    if not uid or not tid:
+        return jsonify({"ok": False})
+    u = get_user(uid)
+    import datetime
+    today = datetime.date.today().isoformat()
+    claimed = u.get("tasks_claimed", {})
+    if claimed.get("date") != today:
+        claimed = {"date": today, "checkin": False, "tap100": False, "watch5": False}
+        u["tasks_claimed"] = claimed
+    if claimed.get(tid):
+        return jsonify({"ok": False, "msg": "already"})
+    reward = 0
+    can = False
+    if tid == "checkin":
+        can = True; reward = 20
+    elif tid == "tap100" and u.get("tap_today", 0) >= 100:
+        can = True; reward = 50
+    elif tid == "watch5" and daily_watched.get(uid, 0) >= 5:
+        can = True; reward = 100
+    if not can:
+        return jsonify({"ok": False, "msg": "not done"})
+    claimed[tid] = True
+    u["tasks_claimed"] = claimed
+    u["points"] += reward
+    u["total_earned"] += reward
+    save_db()
+    return jsonify({"ok": True, "points": u["points"], "reward": reward})
 
 @flask_app.route('/api/leaderboard')
 def api_leaderboard():
