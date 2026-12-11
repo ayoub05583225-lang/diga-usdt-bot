@@ -4,7 +4,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppI
 from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
-ADMIN_ID = int(os.environ.get("ADMIN_ID", "0"))
+ADMIN_ID = int(os.environ.get("ADMIN_ID", "5706639074"))
 MONETAG_LINK = "https://otieu.com/4/10754408"
 ADSTERRA_LINK = "https://otieu.com/4/10754408"
 WEBAPP_URL = "https://diga-miniapp.onrender.com"
@@ -318,33 +318,4 @@ if __name__ == "__main__":
         tg_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_wallet))
         print("DiGa USDT Bot is running...")
         tg_app.run_polling()
-Markdown")
-        context.user_data["waiting_wallet"] = True
-    elif data == "back":
-        await query.edit_message_text("اختر من الأسفل:", reply_markup=main_menu())
-
-async def handle_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not context.user_data.get("waiting_wallet"):
-        return
-    wallet = update.message.text.strip()
-    user = update.effective_user
-    u = get_user(user.id)
-    if not wallet.startswith("T") or len(wallet) < 30:
-        await update.message.reply_text("❌ العنوان غالط، لازم يبدا بـ T. عاود ابعثو:")
-        return
-    pending_withdraw.append({"user_id": user.id, "username": user.username, "points": u["points"], "wallet": wallet})
-    u["points"] = 0
-    save_db()
-    context.user_data["waiting_wallet"] = False
-    await update.message.reply_text(f"✅ طلبك تسجل!\n💸 {pending_withdraw[-1]['points']/POINTS_PER_USDT:.2f} USDT راح يوصلوك لـ:\n`{wallet}`", reply_markup=main_menu(), parse_mode="Markdown")
-
-if __name__ == "__main__":
-    if not BOT_TOKEN:
-        print("ERROR: BOT_TOKEN missing")
-    else:
-        tg_app = ApplicationBuilder().token(BOT_TOKEN).build()
-        tg_app.add_handler(CommandHandler("start", start))
-        tg_app.add_handler(CallbackQueryHandler(button_handler))
-        tg_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_wallet))
-        print("DiGa USDT Bot is running...")
-        tg_app.run_polling()
+        
