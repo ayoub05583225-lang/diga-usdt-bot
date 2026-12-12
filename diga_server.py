@@ -1,8 +1,24 @@
 from flask import Flask, request, jsonify, send_from_directory
-from flask_cors import CORS
 import json, os
 app = Flask(__name__)
-CORS(app)
+
+# CORS manual - بدون flask-cors باش ما يطيحش في Python 3.14
+@app.after_request
+def _cors(resp):
+    resp.headers['Access-Control-Allow-Origin'] = '*'
+    resp.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
+    resp.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+    return resp
+
+@app.route('/api/save', methods=['OPTIONS'])
+def _opt_save():
+    return '', 204
+@app.route('/api/withdraw', methods=['OPTIONS'])
+def _opt_wd():
+    return '', 204
+@app.route('/api/referral', methods=['OPTIONS'])
+def _opt_ref():
+    return '', 204
 DB = "diga_db.json"
 def load():
     try:
@@ -79,6 +95,5 @@ def api_user(uid):
     db = load()
     return jsonify(db.get(uid, {}))
 
-print("Routes:", [str(r) for r in app.url_map.iter_rules()])
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT",5000)))
