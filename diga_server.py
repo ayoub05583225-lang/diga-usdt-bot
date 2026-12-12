@@ -47,7 +47,7 @@ def api_save():
     uid = d.get("user_id")
     if not uid: return jsonify({"ok": False}), 400
     db = load()
-    db[uid] = {"user_id": uid, "name": d.get("name","لاعب"), "balance": int(d.get("balance",0)), "energy": int(d.get("energy",100)), "ads": int(d.get("ads",0)), "clicks": int(d.get("clicks",0)), "clickPow": int(d.get("clickPow",1)), "claimed": d.get("claimed",{}), "weekly": int(d.get("weekly",0)), "weekId": d.get("weekId",""), "lastDate": d.get("lastDate",""), "wheelDate": d.get("wheelDate","")}
+    db[uid] = {"user_id": uid, "name": d.get("name","لاعب"), "balance": int(d.get("balance",0)), "energy": int(d.get("energy",100)), "ads": int(d.get("ads",0)), "clicks": int(d.get("clicks",0)), "clickPow": int(d.get("clickPow",1)), "claimed": d.get("claimed",{}), "weekly": int(d.get("weekly",0)), "weekId": d.get("weekId",""), "lastDate": d.get("lastDate",""), "wheelDate": d.get("wheelDate",""), "chestDate": d.get("chestDate",""), "chestStreak": int(d.get("chestStreak",0)), "weeklyPrizeClaimed": d.get("weeklyPrizeClaimed","")}
     save_db(db)
     return jsonify({"ok": True})
 
