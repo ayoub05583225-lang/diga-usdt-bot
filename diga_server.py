@@ -1,126 +1,491 @@
-from flask import Flask, request, jsonify
-import json, os, urllib.request, urllib.error
+import hashlib
+import hmac
+import json
+import os
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from flask import Flask, jsonify, request
 
 app = Flask(__name__)
+
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
+DB_FILE = "diga_db.json"
+WITHDRAWS_FILE = "withdraws.json"
+
+MAX_TAPS_PER_REQUEST = 50
+MIN_TAP_INTERVAL_SEC = 0.4
+MAX_ENERGY_DEFAULT = 100
+ENERGY_REGEN_PER_SEC = 1.0
+REFERRAL_BONUS = 100
+DAILY_AD_REWARD = 25
+DAILY_AD_LIMIT = 25
+MIN_WITHDRAW = 1000
+
+TASKS = {
+    "join_channel": {"title": "الانضمام إلى القناة", "reward": 150},
+    "daily_checkin": {"title": "تسجيل الدخول اليومي", "reward": 100},
+    "watch_ad": {"title": "مشاهدة إعلان اليوم", "reward": DAILY_AD_REWARD},
+}
+
+
 @app.after_request
-def _cors(resp):
-    resp.headers['Access-Control-Allow-Origin'] = '*'
-    resp.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
-    resp.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+def add_cors_headers(resp):
+    resp.headers["Access-Control-Allow-Origin"] = "*"
+    resp.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Telegram-Init-Data"
+    resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     return resp
-@app.route('/api/save', methods=['OPTIONS'])
-def _o1(): return '', 204
-@app.route('/api/withdraw', methods=['OPTIONS'])
-def _o2(): return '', 204
-@app.route('/api/referral', methods=['OPTIONS'])
-def _o3(): return '', 204
 
-SUPABASE_URL = os.environ.get("SUPABASE_URL","").rstrip("/")
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY","")
-DB = "diga_db.json"
 
-def _sb_headers():
-    return {"apikey": SUPABASE_KEY, "Authorization": "Bearer "+SUPABASE_KEY, "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates"}
+@app.route("/<path:_>", methods=["OPTIONS"])
+@app.route("/", methods=["OPTIONS"])
+def options_handler(_=""):
+    return "", 204
 
-def sb_load():
-    if not SUPABASE_URL or not SUPABASE_KEY: return None
-    try:
-        req = urllib.request.Request(SUPABASE_URL+"/rest/v1/users?select=user_id,data", headers={"apikey": SUPABASE_KEY, "Authorization": "Bearer "+SUPABASE_KEY})
-        with urllib.request.urlopen(req, timeout=8) as r:
-            rows = json.loads(r.read().decode())
-        out={}
-        for row in rows:
-            d=row.get("data") or {}
-            if isinstance(d, str):
-                try: d=json.loads(d)
-                except: d={}
-            out[row["user_id"]]=d
-        return out
-    except Exception as e:
-        print("Supabase load error:", e)
+
+def verify_telegram_init_data(init_data: str) -> dict | None:
+    if not init_data:
+        return None
+    if not BOT_TOKEN:
+        # وضع التطوير/الاختبار فقط عندما لا يكون BOT_TOKEN مضبوطاً
+        try:
+            parsed = urllib.parse.parse_qs(init_data, keep_blank_values=True)
+            raw_user = parsed.get("user", [None])[0]
+            if raw_user:
+                u = json.loads(raw_user)
+                if "id" in u:
+                    return u
+        except Exception:
+            return None
         return None
 
-def sb_save_one(uid, data):
-    if not SUPABASE_URL or not SUPABASE_KEY: return False
     try:
-        payload=json.dumps({"user_id": uid, "data": data}).encode()
-        req=urllib.request.Request(SUPABASE_URL+"/rest/v1/users", data=payload, headers=_sb_headers(), method="POST")
-        with urllib.request.urlopen(req, timeout=8) as r:
+        parsed = dict(urllib.parse.parse_qsl(init_data, strict_parsing=True))
+        received_hash = parsed.pop("hash", None)
+        if not received_hash:
+            return None
+
+        auth_date = int(parsed.get("auth_date", "0"))
+        if abs(int(time.time()) - auth_date) > 86400:
+            return None
+
+        data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
+        secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode("utf-8"), hashlib.sha256).digest()
+        calculated_hash = hmac.new(
+            secret_key, data_check_string.encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+
+        if not hmac.compare_digest(calculated_hash, received_hash):
+            return None
+
+        user_raw = parsed.get("user")
+        if not user_raw:
+            return None
+        user_obj = json.loads(user_raw)
+        if "id" not in user_obj:
+            return None
+        return user_obj
+    except Exception:
+        return None
+
+
+def get_authenticated_user() -> dict | None:
+    init_data = request.headers.get("X-Telegram-Init-Data", "")
+    if not init_data and request.is_json:
+        init_data = (request.json or {}).get("initData", "")
+    return verify_telegram_init_data(init_data)
+
+
+def sb_enabled() -> bool:
+    return bool(SUPABASE_URL and SUPABASE_KEY)
+
+
+def sb_headers() -> dict:
+    return {
+        "apikey": SUPABASE_KEY,
+        "Authorization": f"Bearer {SUPABASE_KEY}",
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates",
+    }
+
+
+def sb_get_user(uid: str) -> dict | None:
+    if not sb_enabled():
+        return None
+    try:
+        query = urllib.parse.quote(str(uid))
+        url = f"{SUPABASE_URL}/rest/v1/users?user_id=eq.{query}&select=user_id,data"
+        req = urllib.request.Request(url, headers=sb_headers(), method="GET")
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            rows = json.loads(resp.read().decode("utf-8"))
+        if not rows:
+            return None
+        raw_data = rows[0].get("data") or {}
+        if isinstance(raw_data, str):
+            raw_data = json.loads(raw_data)
+        return normalize_user_record(str(uid), raw_data)
+    except Exception as exc:
+        print("Supabase get user error:", exc)
+        return None
+
+
+def sb_upsert_user(uid: str, record: dict) -> bool:
+    if not sb_enabled():
+        return False
+    try:
+        url = f"{SUPABASE_URL}/rest/v1/users?on_conflict=user_id"
+        payload = json.dumps({"user_id": str(uid), "data": record}).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers=sb_headers(), method="POST")
+        with urllib.request.urlopen(req, timeout=8):
             return True
-    except Exception as e:
-        print("Supabase save error:", e)
+    except Exception as exc:
+        print("Supabase upsert user error:", exc)
         return False
 
-def load():
-    sb = sb_load()
-    if sb is not None: return sb
-    try:
-        with open(DB, encoding="utf-8") as f: return json.load(f)
-    except: return {}
 
-def save_db(d):
-    # save local backup too
+def sb_list_users(limit: int = 200) -> dict[str, dict]:
+    if not sb_enabled():
+        return {}
     try:
-        with open(DB,"w",encoding="utf-8") as f: json.dump(d,f,ensure_ascii=False)
-    except: pass
+        url = f"{SUPABASE_URL}/rest/v1/users?select=user_id,data&limit={int(limit)}"
+        req = urllib.request.Request(url, headers=sb_headers(), method="GET")
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            rows = json.loads(resp.read().decode("utf-8"))
+        out = {}
+        for row in rows:
+            uid = str(row.get("user_id", ""))
+            if not uid:
+                continue
+            raw_data = row.get("data") or {}
+            if isinstance(raw_data, str):
+                try:
+                    raw_data = json.loads(raw_data)
+                except Exception:
+                    raw_data = {}
+            out[uid] = normalize_user_record(uid, raw_data)
+        return out
+    except Exception as exc:
+        print("Supabase list users error:", exc)
+        return {}
+
+
+def sb_insert_withdraw(entry: dict) -> bool:
+    if not sb_enabled():
+        return False
+    try:
+        url = f"{SUPABASE_URL}/rest/v1/withdraws"
+        payload = json.dumps(entry).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers=sb_headers(), method="POST")
+        with urllib.request.urlopen(req, timeout=8):
+            return True
+    except Exception as exc:
+        print("Supabase insert withdraw error:", exc)
+        return False
+
+
+def read_local_db() -> dict[str, dict]:
+    if not os.path.exists(DB_FILE):
+        return {}
+    try:
+        with open(DB_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return {}
+        return {str(k): normalize_user_record(str(k), v) for k, v in data.items()}
+    except Exception:
+        return {}
+
+
+def write_local_db(db: dict[str, dict]) -> None:
+    try:
+        with open(DB_FILE, "w", encoding="utf-8") as f:
+            json.dump(db, f, ensure_ascii=False)
+    except Exception as exc:
+        print("Local DB write error:", exc)
+
+
+def today_key() -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime())
+
+
+def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب") -> dict:
+    d = d or {}
+    now_ts = int(time.time())
+    today = today_key()
+
+    ads_date = str(d.get("adsDate", today))
+    ads_today = int(d.get("adsToday", 0)) if ads_date == today else 0
+
+    checkin_date = str(d.get("lastCheckinDate", ""))
+    claimed = d.get("claimed", {})
+    if not isinstance(claimed, dict):
+        claimed = {}
+
+    return {
+        "user_id": str(uid),
+        "name": str(d.get("name") or name or "لاعب")[:60],
+        "balance": max(0, int(d.get("balance", 0))),
+        "energy": max(0, min(MAX_ENERGY_DEFAULT, int(d.get("energy", MAX_ENERGY_DEFAULT)))),
+        "maxEnergy": MAX_ENERGY_DEFAULT,
+        "clickPow": max(1, int(d.get("clickPow", 1))),
+        "clicks": max(0, int(d.get("clicks", 0))),
+        "adsToday": max(0, ads_today),
+        "adsDate": today,
+        "lastCheckinDate": checkin_date,
+        "claimed": claimed,
+        "referredBy": str(d.get("referredBy", "")),
+        "refCount": max(0, int(d.get("refCount", 0))),
+        "refEarn": max(0, int(d.get("refEarn", 0))),
+        "lastSeen": int(d.get("lastSeen", now_ts)),
+        "lastTapTs": float(d.get("lastTapTs", 0.0)),
+    }
+
+
+def apply_energy_regen(rec: dict) -> dict:
+    now_ts = int(time.time())
+    last_seen = int(rec.get("lastSeen", now_ts))
+    elapsed = max(0, now_ts - last_seen)
+    current_energy = int(rec.get("energy", MAX_ENERGY_DEFAULT))
+    max_energy = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
+
+    if elapsed > 0 and current_energy < max_energy:
+        gained = int(elapsed * ENERGY_REGEN_PER_SEC)
+        rec["energy"] = min(max_energy, current_energy + gained)
+
+    rec["lastSeen"] = now_ts
+    return rec
+
+
+def load_single_user(uid: str, name: str = "لاعب") -> dict:
+    uid = str(uid)
+    rec = sb_get_user(uid)
+    if rec is None:
+        local_db = read_local_db()
+        rec = local_db.get(uid)
+    if rec is None:
+        rec = normalize_user_record(uid, {}, name=name)
+    elif name and name != "لاعب":
+        rec["name"] = str(name)[:60]
+    return apply_energy_regen(rec)
+
+
+def persist_single_user(rec: dict) -> None:
+    uid = str(rec["user_id"])
+    saved_sb = sb_upsert_user(uid, rec)
+    if not saved_sb:
+        local_db = read_local_db()
+        local_db[uid] = rec
+        write_local_db(local_db)
+
 
 @app.route("/")
 def home():
     if os.path.exists("index.html"):
-        with open("index.html",encoding="utf-8") as f: return f.read(),200,{"Content-Type":"text/html; charset=utf-8"}
-    return "<h1>index.html not found</h1>",404
+        with open("index.html", "r", encoding="utf-8") as f:
+            return f.read(), 200, {"Content-Type": "text/html; charset=utf-8"}
+    return "<h1>index.html not found</h1>", 404
+
+
 @app.route("/health")
-def health(): return jsonify({"service":"DiGa","status":"ok","supabase": bool(SUPABASE_URL and SUPABASE_KEY)})
+def health():
+    return jsonify({
+        "service": "DiGa Coin",
+        "status": "ok",
+        "supabase_configured": sb_enabled(),
+        "strict_telegram_auth": bool(BOT_TOKEN),
+    })
 
-@app.route("/api/save", methods=["POST"])
-def api_save():
-    d=request.json or {}
-    uid=d.get("user_id")
-    if not uid: return jsonify({"ok":False}),400
-    rec={"user_id":uid,"name":d.get("name","لاعب"),"balance":int(d.get("balance",0)),"energy":int(d.get("energy",100)),"ads":int(d.get("ads",0)),"clicks":int(d.get("clicks",0)),"clickPow":int(d.get("clickPow",1)),"claimed":d.get("claimed",{}),"weekly":int(d.get("weekly",0)),"weekId":d.get("weekId",""),"lastDate":d.get("lastDate",""),"wheelDate":d.get("wheelDate",""),"chestDate":d.get("chestDate",""),"chestStreak":int(d.get("chestStreak",0)),"weeklyPrizeClaimed":d.get("weeklyPrizeClaimed","")}
-    # try Supabase first
-    if not sb_save_one(uid, rec):
-        db=load(); db[uid]=rec; save_db(db)
+
+@app.route("/api/session", methods=["POST"])
+def api_session():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+    uid = str(tg_user["id"])
+    full_name = " ".join(
+        part for part in [tg_user.get("first_name", ""), tg_user.get("last_name", "")] if part
+    ).strip() or tg_user.get("username") or "لاعب"
+
+    rec = load_single_user(uid, name=full_name)
+    persist_single_user(rec)
+
+    return jsonify({
+        "ok": True,
+        "user": rec,
+        "minWithdraw": MIN_WITHDRAW,
+        "dailyAdLimit": DAILY_AD_LIMIT,
+        "tasks": TASKS,
+    })
+
+
+@app.route("/api/tap", methods=["POST"])
+def api_tap():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+    payload = request.json or {}
+    taps = int(payload.get("taps", 1))
+    if taps < 1 or taps > MAX_TAPS_PER_REQUEST:
+        return jsonify({"ok": False, "error": "invalid_taps"}), 400
+
+    uid = str(tg_user["id"])
+    rec = load_single_user(uid)
+
+    now_ts = time.time()
+    if now_ts - float(rec.get("lastTapTs", 0.0)) < MIN_TAP_INTERVAL_SEC:
+        return jsonify({"ok": False, "error": "too_fast", "user": rec}), 429
+
+    available_energy = int(rec.get("energy", 0))
+    actual_taps = min(taps, available_energy)
+    if actual_taps <= 0:
+        return jsonify({"ok": False, "error": "no_energy", "user": rec}), 400
+
+    earned = actual_taps * int(rec.get("clickPow", 1))
+    rec["energy"] = available_energy - actual_taps
+    rec["clicks"] = int(rec.get("clicks", 0)) + actual_taps
+    rec["balance"] = int(rec.get("balance", 0)) + earned
+    rec["lastTapTs"] = now_ts
+    rec["lastSeen"] = int(now_ts)
+
+    persist_single_user(rec)
+    return jsonify({"ok": True, "earned": earned, "appliedTaps": actual_taps, "user": rec})
+
+
+@app.route("/api/task", methods=["POST"])
+def api_task():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+    payload = request.json or {}
+    task_id = str(payload.get("taskId", "")).strip()
+    if task_id not in TASKS:
+        return jsonify({"ok": False, "error": "unknown_task"}), 400
+
+    uid = str(tg_user["id"])
+    rec = load_single_user(uid)
+    today = today_key()
+
+    if task_id == "daily_checkin":
+        if rec.get("lastCheckinDate") == today:
+            return jsonify({"ok": False, "error": "already_claimed_today", "user": rec}), 400
+        rec["lastCheckinDate"] = today
+        rec["balance"] = int(rec.get("balance", 0)) + TASKS[task_id]["reward"]
+    elif task_id == "watch_ad":
+        if int(rec.get("adsToday", 0)) >= DAILY_AD_LIMIT:
+            return jsonify({"ok": False, "error": "daily_ad_limit_reached", "user": rec}), 400
+        rec["adsToday"] = int(rec.get("adsToday", 0)) + 1
+        rec["adsDate"] = today
+        rec["balance"] = int(rec.get("balance", 0)) + TASKS[task_id]["reward"]
     else:
-        # also local backup
-        try:
-            db=load(); db[uid]=rec; save_db(db)
-        except: pass
-    return jsonify({"ok":True})
+        claimed = rec.get("claimed", {})
+        if claimed.get(task_id):
+            return jsonify({"ok": False, "error": "already_claimed", "user": rec}), 400
+        claimed[task_id] = True
+        rec["claimed"] = claimed
+        rec["balance"] = int(rec.get("balance", 0)) + TASKS[task_id]["reward"]
 
-@app.route("/api/withdraw", methods=["POST"])
-def api_wd():
-    d=request.json or {}
-    try:
-        with open("withdraws.json","a",encoding="utf-8") as f: f.write(json.dumps(d,ensure_ascii=False)+"\n")
-    except: pass
-    return jsonify({"ok":True})
+    persist_single_user(rec)
+    return jsonify({"ok": True, "reward": TASKS[task_id]["reward"], "user": rec})
+
 
 @app.route("/api/referral", methods=["POST"])
-def api_ref():
-    d=request.json or {}
-    ref=d.get("referrer"); new=d.get("new_user")
-    if not ref or not new: return jsonify({"ok":False}),400
-    db=load()
-    if ref in db:
-        db[ref]["refCount"]=db[ref].get("refCount",0)+1
-        db[ref]["refEarn"]=db[ref].get("refEarn",0)+100
-        db[ref]["balance"]=db[ref].get("balance",0)+100
-        sb_save_one(ref, db[ref]); save_db(db)
-    return jsonify({"ok":True})
+def api_referral():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
 
-@app.route("/api/leaderboard_weekly")
-def lbw():
-    db=load(); arr=sorted(db.values(), key=lambda x: x.get("weekly",0), reverse=True)[:10]; return jsonify(arr)
+    payload = request.json or {}
+    referrer_id = str(payload.get("referrerId", "")).strip()
+    new_uid = str(tg_user["id"])
+
+    if not referrer_id or referrer_id == new_uid:
+        return jsonify({"ok": False, "error": "invalid_referrer"}), 400
+
+    new_user_rec = load_single_user(new_uid)
+    if new_user_rec.get("referredBy"):
+        return jsonify({"ok": False, "error": "already_referred", "user": new_user_rec}), 400
+
+    ref_user_rec = load_single_user(referrer_id)
+    if ref_user_rec.get("user_id") != referrer_id:
+        return jsonify({"ok": False, "error": "referrer_not_found"}), 404
+
+    new_user_rec["referredBy"] = referrer_id
+    ref_user_rec["refCount"] = int(ref_user_rec.get("refCount", 0)) + 1
+    ref_user_rec["refEarn"] = int(ref_user_rec.get("refEarn", 0)) + REFERRAL_BONUS
+    ref_user_rec["balance"] = int(ref_user_rec.get("balance", 0)) + REFERRAL_BONUS
+
+    persist_single_user(new_user_rec)
+    persist_single_user(ref_user_rec)
+
+    return jsonify({"ok": True, "bonus": REFERRAL_BONUS, "user": new_user_rec})
+
+
+@app.route("/api/withdraw", methods=["POST"])
+def api_withdraw():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+    payload = request.json or {}
+    wallet = str(payload.get("wallet", "")).strip()
+    amount = int(payload.get("amount", 0))
+
+    if len(wallet) < 6:
+        return jsonify({"ok": False, "error": "invalid_wallet"}), 400
+    if amount < MIN_WITHDRAW:
+        return jsonify({"ok": False, "error": "below_minimum"}), 400
+
+    uid = str(tg_user["id"])
+    rec = load_single_user(uid)
+    if int(rec.get("balance", 0)) < amount:
+        return jsonify({"ok": False, "error": "insufficient_balance"}), 400
+
+    rec["balance"] = int(rec.get("balance", 0)) - amount
+    persist_single_user(rec)
+
+    withdraw_entry = {
+        "user_id": uid,
+        "name": rec.get("name", "لاعب"),
+        "wallet": wallet,
+        "amount": amount,
+        "status": "pending",
+        "created_at": int(time.time()),
+    }
+
+    if not sb_insert_withdraw(withdraw_entry):
+        try:
+            with open(WITHDRAWS_FILE, "a", encoding="utf-8") as f:
+                f.write(json.dumps(withdraw_entry, ensure_ascii=False) + "\n")
+        except Exception as exc:
+            print("Withdraw local save error:", exc)
+
+    return jsonify({"ok": True, "withdraw": withdraw_entry, "user": rec})
+
+
 @app.route("/api/leaderboard")
-def lb():
-    db=load(); arr=sorted(db.values(), key=lambda x: x.get("balance",0), reverse=True)[:20]; return jsonify(arr)
-@app.route("/api/stats")
-def stats():
-    db=load(); return jsonify({"total_users":len(db),"total_balance":sum(int(v.get("balance",0)) for v in db.values()),"total_weekly":sum(int(v.get("weekly",0)) for v in db.values()),"users":list(db.values())[:100]})
-@app.route("/api/user/<uid>")
-def user(uid):
-    db=load(); return jsonify(db.get(uid,{}))
+def api_leaderboard():
+    users_map = sb_list_users(limit=200) if sb_enabled() else read_local_db()
+    top_users = sorted(
+        users_map.values(),
+        key=lambda item: int(item.get("balance", 0)),
+        reverse=True,
+    )[:20]
+    sanitized = [
+        {
+            "user_id": u.get("user_id"),
+            "name": u.get("name", "لاعب"),
+            "balance": int(u.get("balance", 0)),
+        }
+        for u in top_users
+    ]
+    return jsonify({"ok": True, "leaderboard": sanitized})
 
-if __name__=="__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT",5000)))
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
