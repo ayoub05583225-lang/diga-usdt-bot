@@ -39,6 +39,15 @@ TASKS = {
 }
 
 
+def parse_int(value, default=None):
+    try:
+        if isinstance(value, bool) or value is None:
+            return default
+        return int(value)
+    except (ValueError, TypeError):
+        return default
+
+
 def get_upgrade_costs(rec: dict) -> tuple[int, int]:
     cur_pow = int(rec.get("clickPow", 1))
     cur_max_energy = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
@@ -323,6 +332,13 @@ def apply_energy_regen(rec: dict) -> dict:
     return rec
 
 
+def user_exists(uid: str) -> bool:
+    uid = str(uid)
+    if sb_enabled() and sb_get_user(uid) is not None:
+        return True
+    return uid in read_local_db()
+
+
 def load_single_user(uid: str, name: str = "لاعب") -> dict:
     uid = str(uid)
     rec = sb_get_user(uid)
@@ -396,7 +412,7 @@ def api_tap():
         return jsonify({"ok": False, "error": "unauthorized"}), 401
 
     payload = request.json or {}
-    taps = int(payload.get("taps", 1))
+    taps = parse_int(payload.get("taps", 1), default=0)
     if taps < 1 or taps > MAX_TAPS_PER_REQUEST:
         return jsonify({"ok": False, "error": "invalid_taps"}), 400
 
@@ -538,10 +554,10 @@ def api_referral():
     if new_user_rec.get("referredBy"):
         return jsonify({"ok": False, "error": "already_referred", "user": new_user_rec}), 400
 
-    ref_user_rec = load_single_user(referrer_id)
-    if ref_user_rec.get("user_id") != referrer_id:
+    if not user_exists(referrer_id):
         return jsonify({"ok": False, "error": "referrer_not_found"}), 404
 
+    ref_user_rec = load_single_user(referrer_id)
     new_user_rec["referredBy"] = referrer_id
     ref_user_rec["refCount"] = int(ref_user_rec.get("refCount", 0)) + 1
     ref_user_rec["refEarn"] = int(ref_user_rec.get("refEarn", 0)) + REFERRAL_BONUS
@@ -561,7 +577,7 @@ def api_withdraw():
 
     payload = request.json or {}
     wallet = str(payload.get("wallet", "")).strip()
-    amount = int(payload.get("amount", 0))
+    amount = parse_int(payload.get("amount", 0), default=0)
 
     if len(wallet) < 6:
         return jsonify({"ok": False, "error": "invalid_wallet"}), 400
@@ -616,4 +632,3 @@ def api_leaderboard():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
-
