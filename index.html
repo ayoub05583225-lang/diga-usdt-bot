@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <title>DiGa Coin</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
   <style>
     :root {
       --bg: #0a0a0f;
@@ -408,6 +409,8 @@
   </nav>
 
   <script>
+    const ADSGRAM_BLOCK_ID = "YOUR_BLOCK_ID"; // ضع هنا Block ID الخاص بوحدة Reward من AdsGram
+
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) {
       tg.ready();
@@ -432,6 +435,10 @@
     let dailyAdLimit = 25;
     let pendingTaps = 0;
     let tapFlushTimer = null;
+
+    function getTodayKey() {
+      return new Date().toISOString().slice(0, 10);
+    }
 
     function getInitData() {
       if (tg && tg.initData) return tg.initData;
@@ -471,19 +478,38 @@
       document.getElementById("refCountTxt").textContent = state.refCount || 0;
       document.getElementById("refEarnTxt").textContent = state.refEarn || 0;
 
-      const botUsername = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param ? "" : "";
       const refParam = state.user_id ? `?startapp=ref_${state.user_id}` : "";
       document.getElementById("refLinkInput").value = window.location.origin + refParam;
 
-      if (state.claimed && state.claimed.join_channel) {
-        const b = document.getElementById("btnChannel");
-        b.textContent = "مكتملة";
-        b.disabled = true;
+      const checkinBtn = document.getElementById("btnCheckin");
+      const todayKey = getTodayKey();
+      const claimedToday =
+        state.lastCheckinDate === todayKey ||
+        Boolean(state.claimed && state.claimed[`daily_checkin_${todayKey}`]);
+      if (claimedToday) {
+        checkinBtn.textContent = "مكتملة";
+        checkinBtn.disabled = true;
+      } else {
+        checkinBtn.textContent = "استلام";
+        checkinBtn.disabled = false;
       }
-      if (state.adsToday >= dailyAdLimit) {
-        const b = document.getElementById("btnAd");
-        b.textContent = "اكتمل الحد";
-        b.disabled = true;
+
+      const channelBtn = document.getElementById("btnChannel");
+      if (state.claimed && state.claimed.join_channel) {
+        channelBtn.textContent = "مكتملة";
+        channelBtn.disabled = true;
+      } else {
+        channelBtn.textContent = "إتمام";
+        channelBtn.disabled = false;
+      }
+
+      const adBtn = document.getElementById("btnAd");
+      if ((state.adsToday || 0) >= dailyAdLimit) {
+        adBtn.textContent = "اكتمل الحد";
+        adBtn.disabled = true;
+      } else {
+        adBtn.textContent = "مشاهدة";
+        adBtn.disabled = false;
       }
     }
 
@@ -546,6 +572,20 @@
     });
 
     async function completeTask(taskId) {
+      if (taskId === "watch_ad") {
+        if (!window.Adsgram || !ADSGRAM_BLOCK_ID || ADSGRAM_BLOCK_ID === "YOUR_BLOCK_ID") {
+          showToast("أضف Block ID الخاص بـ AdsGram أولاً");
+          return;
+        }
+        try {
+          const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
+          await adController.show();
+        } catch (e) {
+          showToast("لم يكتمل الإعلان أو تعذر تحميله");
+          return;
+        }
+      }
+
       try {
         const res = await fetch("/api/task", {
           method: "POST",
@@ -558,6 +598,9 @@
         const data = await res.json();
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
+          if (taskId === "daily_checkin" && !state.lastCheckinDate) {
+            state.lastCheckinDate = getTodayKey();
+          }
           renderUI();
           showToast(`تمت إضافة +${data.reward} نقطة`);
         } else {
