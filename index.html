@@ -15,8 +15,6 @@
       --text: #ffffff;
       --muted: #9898a8;
       --gold: #ffd700;
-      --gold-dark: #b8860b;
-      --accent: #7c3aed;
     }
 
     * {
@@ -222,6 +220,16 @@
       white-space: nowrap;
     }
 
+    .channel-box {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid rgba(255, 215, 0, 0.25);
+      font-size: 12px;
+    }
+
     input {
       width: 100%;
       padding: 12px 14px;
@@ -360,7 +368,7 @@
         <div class="task-item">
           <div>
             <b>تسجيل الدخول اليومي</b>
-            <div class="muted">+100 نقطة مرة كل يوم</div>
+            <div class="muted" id="checkinDesc">+100 نقطة (تزيد مع الالتزام اليومي)</div>
           </div>
           <button class="btn task-btn" id="btnCheckin" onclick="completeTask('daily_checkin')">استلام</button>
         </div>
@@ -370,6 +378,12 @@
             <div class="muted">+150 نقطة لمرة واحدة</div>
           </div>
           <button class="btn task-btn" id="btnChannel" onclick="completeTask('join_channel')">إتمام</button>
+        </div>
+        <div class="channel-box" id="channelPrompt">
+          <div class="row-between">
+            <span>يجب الانضمام إلى القناة أولاً ثم إعادة التحقق:</span>
+            <button class="btn btn-secondary task-btn" onclick="openChannelLink()">فتح القناة</button>
+          </div>
         </div>
         <div class="task-item">
           <div>
@@ -445,11 +459,15 @@
       adsToday: 0,
       refCount: 0,
       refEarn: 0,
+      referredBy: "",
+      checkinStreak: 0,
       claimed: {},
       lastCheckinDate: ""
     };
 
     let upgradeCosts = { click_power: 250, max_energy: 200 };
+    let channelHandle = "@ayoubhub";
+    let nextCheckinReward = 100;
     let minWithdraw = 1000;
     let dailyAdLimit = 25;
     let pendingTaps = 0;
@@ -461,7 +479,6 @@
 
     function getInitData() {
       if (tg && tg.initData) return tg.initData;
-      // للتجربة المحلية فقط عندما يُفتح الملف خارج تيليغرام بدون BOT_TOKEN
       const devUser = { id: 10001, first_name: "أيوب" };
       return "user=" + encodeURIComponent(JSON.stringify(devUser));
     }
@@ -480,6 +497,20 @@
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
       if (btnEl) btnEl.classList.add("active");
       if (pageId === "leader") loadLeaderboard();
+    }
+
+    function openChannelLink() {
+      const clean = String(channelHandle || "").replace(/^@/, "").replace(/^https?:\/\/t\.me\//, "");
+      if (!clean) {
+        showToast("لم يتم تحديد رابط القناة بعد");
+        return;
+      }
+      const url = `https://t.me/${clean}`;
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(url);
+      } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
     }
 
     function updateUpgradeUI() {
@@ -518,10 +549,15 @@
       document.getElementById("refLinkInput").value = window.location.origin + refParam;
 
       const checkinBtn = document.getElementById("btnCheckin");
+      const checkinDesc = document.getElementById("checkinDesc");
       const todayKey = getTodayKey();
       const claimedToday =
         state.lastCheckinDate === todayKey ||
         Boolean(state.claimed && state.claimed[`daily_checkin_${todayKey}`]);
+
+      const streakLabel = state.checkinStreak ? ` | الالتزام الحالي: ${state.checkinStreak} يوم` : "";
+      checkinDesc.textContent = `+${nextCheckinReward} نقطة اليوم${streakLabel}`;
+
       if (claimedToday) {
         checkinBtn.textContent = "مكتملة";
         checkinBtn.disabled = true;
@@ -531,9 +567,11 @@
       }
 
       const channelBtn = document.getElementById("btnChannel");
+      const channelPrompt = document.getElementById("channelPrompt");
       if (state.claimed && state.claimed.join_channel) {
         channelBtn.textContent = "مكتملة";
         channelBtn.disabled = true;
+        channelPrompt.style.display = "none";
       } else {
         channelBtn.textContent = "إتمام";
         channelBtn.disabled = false;
@@ -666,6 +704,8 @@
           renderUI();
           showToast(`تمت إضافة +${data.reward} نقطة`);
         } else if (data.error === "not_channel_member") {
+          if (data.channel) channelHandle = data.channel;
+          document.getElementById("channelPrompt").style.display = "block";
           showToast(`انضم إلى القناة ${data.channel || ""} أولاً ثم أعد المحاولة`);
         } else {
           showToast("لا يمكن تنفيذ المهمة الآن");
@@ -744,6 +784,13 @@
       }[s]));
     }
 
+    setInterval(() => {
+      if (pendingTaps === 0 && state.energy < state.maxEnergy) {
+        state.energy = Math.min(state.maxEnergy, Number(state.energy || 0) + 1);
+        renderUI();
+      }
+    }, 1000);
+
     async function initSession() {
       try {
         const res = await fetch("/api/session", {
@@ -756,8 +803,10 @@
         const data = await res.json();
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
+          if (data.channel) channelHandle = data.channel;
           if (data.minWithdraw) minWithdraw = data.minWithdraw;
           if (data.dailyAdLimit) dailyAdLimit = data.dailyAdLimit;
+          if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
         }
       } catch (e) {
@@ -765,9 +814,8 @@
       }
       renderUI();
 
-      // معالجة كود الإحالة عند فتح التطبيق من رابط إحالة
       const startParam = tg && tg.initDataUnsafe ? tg.initDataUnsafe.start_param : "";
-      if (startParam && startParam.startsWith("ref_")) {
+      if (startParam && startParam.startsWith("ref_") && !state.referredBy) {
         const referrerId = startParam.replace("ref_", "");
         fetch("/api/referral", {
           method: "POST",
