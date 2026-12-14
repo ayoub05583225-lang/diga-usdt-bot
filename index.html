@@ -500,6 +500,22 @@
           <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnAdSpin" onclick="unlockAdSpin()">لفة بإعلان</button>
         </div>
       </div>
+
+      <div class="card" style="margin-top: 12px;">
+        <div class="row-between" style="margin-bottom: 6px;">
+          <h3 style="margin: 0;">🎁 صندوق المفاجآت اليومي</h3>
+          <span class="muted" id="boxProgressTxt">0 / 30 نقرة</span>
+        </div>
+        <div class="muted" id="boxDescTxt" style="margin-bottom: 10px;">أكمل 30 نقرة اليوم لفتح الصندوق.</div>
+        <button class="btn" id="btnOpenBox" onclick="openMysteryBox()" disabled>غير جاهز بعد</button>
+      </div>
+
+      <div class="card" style="margin-top: 12px;">
+        <h3 style="margin: 0 0 8px;">🏅 الإنجازات</h3>
+        <div id="achievementsList">
+          <div class="muted">جاري تحميل الإنجازات...</div>
+        </div>
+      </div>
     </section>
 
     <!-- الإحالة -->
@@ -573,6 +589,7 @@
       energy: 100,
       maxEnergy: 100,
       clickPow: 1,
+      clicks: 0,
       adsToday: 0,
       refCount: 0,
       refEarn: 0,
@@ -584,6 +601,8 @@
 
     let upgradeCosts = { click_power: 250, max_energy: 200 };
     let spinInfo = { totalLeft: 1, adSpinsEarnedToday: 0, adSpinsLimit: 3 };
+    let boxInfo = { requiredTaps: 30, dailyTaps: 0, ready: false, openedToday: false };
+    let achievementsList = [];
     let channelHandle = "@ayoubhub";
     let nextCheckinReward = 100;
     let minWithdraw = 1000;
@@ -688,6 +707,47 @@
         isSpinning || (spinInfo.adSpinsEarnedToday ?? 0) >= (spinInfo.adSpinsLimit ?? 3);
     }
 
+    function renderBoxAndAchievements() {
+      const cur = Number(boxInfo.dailyTaps ?? 0);
+      const req = Number(boxInfo.requiredTaps ?? 30);
+      document.getElementById("boxProgressTxt").textContent = `${Math.min(cur, req)} / ${req} نقرة`;
+
+      const btnBox = document.getElementById("btnOpenBox");
+      if (boxInfo.openedToday) {
+        document.getElementById("boxDescTxt").textContent = "تم فتح صندوق اليوم، عد غداً لمفاجأة جديدة.";
+        btnBox.textContent = "مفتوح اليوم";
+        btnBox.disabled = true;
+      } else if (boxInfo.ready || cur >= req) {
+        document.getElementById("boxDescTxt").textContent = "الصندوق جاهز للفتح الآن!";
+        btnBox.textContent = "فتح الصندوق";
+        btnBox.disabled = false;
+      } else {
+        document.getElementById("boxDescTxt").textContent = `أكمل ${req} نقرة اليوم لفتح الصندوق.`;
+        btnBox.textContent = "غير جاهز بعد";
+        btnBox.disabled = true;
+      }
+
+      const achContainer = document.getElementById("achievementsList");
+      if (!Array.isArray(achievementsList) || achievementsList.length === 0) {
+        achContainer.innerHTML = '<div class="muted">لا توجد إنجازات متاحة حالياً</div>';
+        return;
+      }
+
+      achContainer.innerHTML = achievementsList.map(ach => {
+        const disabled = ach.claimed || !ach.unlocked;
+        const label = ach.claimed ? "مستلم" : (ach.unlocked ? "استلام" : `${ach.current}/${ach.target}`);
+        return `
+          <div class="task-item">
+            <div>
+              <b>${escapeHtml(ach.title)}</b>
+              <div class="muted">+${ach.reward} نقطة (${ach.current}/${ach.target})</div>
+            </div>
+            <button class="btn task-btn" ${disabled ? "disabled" : ""} onclick="claimAchievement('${ach.id}')">${label}</button>
+          </div>
+        `;
+      }).join("");
+    }
+
     function renderUI() {
       document.getElementById("userBadge").textContent = state.name || "لاعب";
       document.getElementById("balanceTxt").textContent = Number(state.balance || 0).toLocaleString("en-US");
@@ -746,6 +806,7 @@
 
       updateUpgradeUI();
       updateSpinUI();
+      renderBoxAndAchievements();
     }
 
     function spawnFloatingText(x, y, text) {
@@ -777,6 +838,8 @@
         const data = await res.json();
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
+          if (data.mysteryBox) boxInfo = data.mysteryBox;
+          if (data.achievements) achievementsList = data.achievements;
           renderUI();
         } else if (data.user) {
           state = Object.assign({}, state, data.user);
@@ -794,7 +857,19 @@
       }
       const pow = state.clickPow || 1;
       state.energy -= 1;
+      state.clicks = Number(state.clicks || 0) + 1;
       state.balance = Number(state.balance || 0) + pow;
+      boxInfo.dailyTaps = Number(boxInfo.dailyTaps || 0) + 1;
+      if (!boxInfo.openedToday && boxInfo.dailyTaps >= (boxInfo.requiredTaps || 30)) {
+        boxInfo.ready = true;
+      }
+      achievementsList = achievementsList.map(ach => {
+        if (ach.id === "taps_100") {
+          const nextCur = Number(state.clicks || 0);
+          return Object.assign({}, ach, { current: nextCur, unlocked: ach.unlocked || nextCur >= ach.target });
+        }
+        return ach;
+      });
       pendingTaps += 1;
       renderUI();
 
@@ -879,6 +954,62 @@
       }
     }
 
+    async function openMysteryBox() {
+      const btnBox = document.getElementById("btnOpenBox");
+      btnBox.disabled = true;
+      try {
+        const res = await fetch("/api/mystery-box/open", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          }
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.mysteryBox) boxInfo = data.mysteryBox;
+          const label = data.reward ? data.reward.label : "تم فتح الصندوق";
+          document.getElementById("boxDescTxt").textContent = `مفاجأتك: ${label}`;
+          renderUI();
+          showToast(label);
+        } else {
+          if (data.mysteryBox) boxInfo = data.mysteryBox;
+          renderUI();
+          showToast("الصندوق غير جاهز بعد");
+        }
+      } catch (e) {
+        renderUI();
+        showToast("خطأ أثناء فتح الصندوق");
+      }
+    }
+
+    async function claimAchievement(achievementId) {
+      try {
+        const res = await fetch("/api/achievement/claim", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          },
+          body: JSON.stringify({ achievementId })
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.achievements) achievementsList = data.achievements;
+          renderUI();
+          showToast(`تم استلام +${data.reward} نقطة`);
+        } else {
+          if (data.achievements) achievementsList = data.achievements;
+          renderUI();
+          showToast("لا يمكن استلام الإنجاز الآن");
+        }
+      } catch (e) {
+        showToast("خطأ أثناء استلام الإنجاز");
+      }
+    }
+
     async function buyUpgrade(type) {
       try {
         const res = await fetch("/api/upgrade", {
@@ -892,6 +1023,7 @@
         const data = await res.json();
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
+          if (data.achievements) achievementsList = data.achievements;
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
           renderUI();
           showToast("تمت الترقية بنجاح");
@@ -1041,6 +1173,8 @@
           if (data.dailyAdLimit) dailyAdLimit = data.dailyAdLimit;
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
           if (data.spin) spinInfo = data.spin;
+          if (data.mysteryBox) boxInfo = data.mysteryBox;
+          if (data.achievements) achievementsList = data.achievements;
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
         }
       } catch (e) {
