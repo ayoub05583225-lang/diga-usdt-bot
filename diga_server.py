@@ -26,6 +26,10 @@ DAILY_AD_REWARD = 25
 DAILY_AD_LIMIT = 25
 MIN_WITHDRAW = 1000
 
+DAILY_CHECKIN_BASE = 100
+DAILY_CHECKIN_STEP = 25
+DAILY_CHECKIN_MAX = 250
+
 UPGRADE_BASE_COST_POWER = 250
 UPGRADE_BASE_COST_ENERGY = 200
 ENERGY_STEP_UPGRADE = 50
@@ -34,7 +38,7 @@ MAX_ENERGY_CAP = 1000
 
 TASKS = {
     "join_channel": {"title": "الانضمام إلى القناة", "reward": 150},
-    "daily_checkin": {"title": "تسجيل الدخول اليومي", "reward": 100},
+    "daily_checkin": {"title": "تسجيل الدخول اليومي", "reward": DAILY_CHECKIN_BASE},
     "watch_ad": {"title": "مشاهدة إعلان اليوم", "reward": DAILY_AD_REWARD},
 }
 
@@ -46,6 +50,11 @@ def parse_int(value, default=None):
         return int(value)
     except (ValueError, TypeError):
         return default
+
+
+def calc_checkin_reward(streak: int) -> int:
+    s = max(1, int(streak))
+    return min(DAILY_CHECKIN_MAX, DAILY_CHECKIN_BASE + (s - 1) * DAILY_CHECKIN_STEP)
 
 
 def get_upgrade_costs(rec: dict) -> tuple[int, int]:
@@ -76,7 +85,6 @@ def verify_telegram_init_data(init_data: str) -> dict | None:
     if not init_data:
         return None
     if not BOT_TOKEN:
-        # وضع التطوير/الاختبار فقط عندما لا يكون BOT_TOKEN مضبوطاً
         try:
             parsed = urllib.parse.parse_qs(init_data, keep_blank_values=True)
             raw_user = parsed.get("user", [None])[0]
@@ -281,6 +289,10 @@ def today_key() -> str:
     return time.strftime("%Y-%m-%d", time.gmtime())
 
 
+def yesterday_key() -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() - 86400))
+
+
 def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب") -> dict:
     d = d or {}
     now_ts = int(time.time())
@@ -290,6 +302,7 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
     ads_today = int(d.get("adsToday", 0)) if ads_date == today else 0
 
     checkin_date = str(d.get("lastCheckinDate", ""))
+    checkin_streak = max(0, int(d.get("checkinStreak", 0)))
     claimed = d.get("claimed", {})
     if not isinstance(claimed, dict):
         claimed = {}
@@ -308,6 +321,7 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
         "adsToday": max(0, ads_today),
         "adsDate": today,
         "lastCheckinDate": checkin_date,
+        "checkinStreak": checkin_streak,
         "claimed": claimed,
         "referredBy": str(d.get("referredBy", "")),
         "refCount": max(0, int(d.get("refCount", 0))),
@@ -394,12 +408,15 @@ def api_session():
     rec = load_single_user(uid, name=full_name)
     persist_single_user(rec)
     cost_power, cost_energy = get_upgrade_costs(rec)
+    next_streak = (int(rec.get("checkinStreak", 0)) + 1) if rec.get("lastCheckinDate") == yesterday_key() else 1
 
     return jsonify({
         "ok": True,
         "user": rec,
+        "channel": CHANNEL_USERNAME,
         "minWithdraw": MIN_WITHDRAW,
         "dailyAdLimit": DAILY_AD_LIMIT,
+        "nextCheckinReward": calc_checkin_reward(next_streak),
         "tasks": TASKS,
         "upgradeCosts": {"click_power": cost_power, "max_energy": cost_energy},
     })
@@ -453,18 +470,22 @@ def api_task():
     uid = str(tg_user["id"])
     rec = load_single_user(uid)
     today = today_key()
+    reward = TASKS[task_id]["reward"]
 
     if task_id == "daily_checkin":
         if rec.get("lastCheckinDate") == today:
             return jsonify({"ok": False, "error": "already_claimed_today", "user": rec}), 400
+        streak = (int(rec.get("checkinStreak", 0)) + 1) if rec.get("lastCheckinDate") == yesterday_key() else 1
+        reward = calc_checkin_reward(streak)
+        rec["checkinStreak"] = streak
         rec["lastCheckinDate"] = today
-        rec["balance"] = int(rec.get("balance", 0)) + TASKS[task_id]["reward"]
+        rec["balance"] = int(rec.get("balance", 0)) + reward
     elif task_id == "watch_ad":
         if int(rec.get("adsToday", 0)) >= DAILY_AD_LIMIT:
             return jsonify({"ok": False, "error": "daily_ad_limit_reached", "user": rec}), 400
         rec["adsToday"] = int(rec.get("adsToday", 0)) + 1
         rec["adsDate"] = today
-        rec["balance"] = int(rec.get("balance", 0)) + TASKS[task_id]["reward"]
+        rec["balance"] = int(rec.get("balance", 0)) + reward
     elif task_id == "join_channel":
         claimed = rec.get("claimed", {})
         if claimed.get(task_id):
@@ -481,17 +502,17 @@ def api_task():
 
         claimed[task_id] = True
         rec["claimed"] = claimed
-        rec["balance"] = int(rec.get("balance", 0)) + TASKS[task_id]["reward"]
+        rec["balance"] = int(rec.get("balance", 0)) + reward
     else:
         claimed = rec.get("claimed", {})
         if claimed.get(task_id):
             return jsonify({"ok": False, "error": "already_claimed", "user": rec}), 400
         claimed[task_id] = True
         rec["claimed"] = claimed
-        rec["balance"] = int(rec.get("balance", 0)) + TASKS[task_id]["reward"]
+        rec["balance"] = int(rec.get("balance", 0)) + reward
 
     persist_single_user(rec)
-    return jsonify({"ok": True, "reward": TASKS[task_id]["reward"], "user": rec})
+    return jsonify({"ok": True, "reward": reward, "user": rec})
 
 
 @app.route("/api/upgrade", methods=["POST"])
