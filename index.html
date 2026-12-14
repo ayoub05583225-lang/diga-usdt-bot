@@ -409,7 +409,7 @@
   </nav>
 
   <script>
-    const ADSGRAM_BLOCK_ID = "YOUR_BLOCK_ID"; // ضع هنا Block ID الخاص بوحدة Reward من AdsGram
+    const ADSGRAM_BLOCK_ID = "65466";
 
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) {
@@ -573,8 +573,8 @@
 
     async function completeTask(taskId) {
       if (taskId === "watch_ad") {
-        if (!window.Adsgram || !ADSGRAM_BLOCK_ID || ADSGRAM_BLOCK_ID === "YOUR_BLOCK_ID") {
-          showToast("أضف Block ID الخاص بـ AdsGram أولاً");
+        if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
+          showToast("تعذر تحميل خدمة الإعلانات");
           return;
         }
         try {
