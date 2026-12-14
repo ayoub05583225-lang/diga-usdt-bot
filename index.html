@@ -230,6 +230,92 @@
       font-size: 12px;
     }
 
+    /* عجلة الحظ ذات 8 قطاعات */
+    .wheel-stage {
+      position: relative;
+      width: 256px;
+      height: 256px;
+      margin: 12px auto 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .wheel-pointer {
+      position: absolute;
+      top: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 13px solid transparent;
+      border-right: 13px solid transparent;
+      border-top: 24px solid var(--gold);
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.85));
+      z-index: 12;
+    }
+
+    .wheel-rim {
+      position: relative;
+      width: 244px;
+      height: 244px;
+      border-radius: 50%;
+      padding: 6px;
+      background: linear-gradient(145deg, #ffe680, #b8860b);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+    }
+
+    .wheel-disc {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      overflow: hidden;
+      background: conic-gradient(
+        #7c3aed 0deg 45deg,
+        #0ea5e9 45deg 90deg,
+        #10b981 90deg 135deg,
+        #f59e0b 135deg 180deg,
+        #ef4444 180deg 225deg,
+        #ec4899 225deg 270deg,
+        #6366f1 270deg 315deg,
+        #14b8a6 315deg 360deg
+      );
+      transition: transform 3.8s cubic-bezier(0.16, 0.88, 0.22, 1);
+      will-change: transform;
+    }
+
+    .wheel-label {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform-origin: 0 0;
+      font-size: 11px;
+      font-weight: 800;
+      color: #ffffff;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .wheel-hub {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: #14141c;
+      border: 3px solid var(--gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      z-index: 8;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+    }
+
     input {
       width: 100%;
       padding: 12px 14px;
@@ -396,10 +482,19 @@
 
       <div class="card" style="margin-top: 12px;">
         <div class="row-between" style="margin-bottom: 6px;">
-          <h3 style="margin: 0;">🎡 عجلة الحظ اليومية</h3>
+          <h3 style="margin: 0;">🎡 عجلة الحظ (8 خانات)</h3>
           <span class="muted">اللفات المتاحة: <b id="spinLeftTxt" style="color: var(--gold);">1</b></span>
         </div>
-        <div class="muted" id="spinResultTxt" style="margin-bottom: 10px;">جرب حظك اليوم لربح نقاط أو شحن كامل للطاقة.</div>
+        <div class="muted" id="spinResultTxt" style="margin-bottom: 6px;">لف العجلة واكسب نقاطاً أو شحن طاقة.</div>
+
+        <div class="wheel-stage">
+          <div class="wheel-pointer"></div>
+          <div class="wheel-rim">
+            <div class="wheel-disc" id="wheelDisc"></div>
+            <div class="wheel-hub">🎡</div>
+          </div>
+        </div>
+
         <div class="row-between">
           <button class="btn task-btn" style="flex: 1;" id="btnSpin" onclick="spinWheel()">لف العجلة</button>
           <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnAdSpin" onclick="unlockAdSpin()">لفة بإعلان</button>
@@ -454,6 +549,16 @@
 
   <script>
     const ADSGRAM_BLOCK_ID = "65466";
+    const WHEEL_SLICES = [
+      { id: "coins_25", label: "+25" },
+      { id: "coins_50", label: "+50" },
+      { id: "coins_100", label: "+100" },
+      { id: "coins_200", label: "+200" },
+      { id: "coins_350", label: "+350" },
+      { id: "refill_energy", label: "طاقة ⚡" },
+      { id: "coins_15", label: "+15" },
+      { id: "try_again", label: "حظ أوفر" }
+    ];
 
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) {
@@ -485,6 +590,39 @@
     let dailyAdLimit = 25;
     let pendingTaps = 0;
     let tapFlushTimer = null;
+    let currentWheelAngle = 0;
+    let isSpinning = false;
+
+    function buildWheelLabels() {
+      const disc = document.getElementById("wheelDisc");
+      if (!disc) return;
+      disc.querySelectorAll(".wheel-label").forEach(el => el.remove());
+      const sliceDeg = 360 / WHEEL_SLICES.length;
+      WHEEL_SLICES.forEach((slice, idx) => {
+        const angle = idx * sliceDeg + sliceDeg / 2;
+        const lbl = document.createElement("div");
+        lbl.className = "wheel-label";
+        lbl.style.transform = `rotate(${angle}deg) translate(-50%, -98px)`;
+        lbl.textContent = slice.label;
+        disc.appendChild(lbl);
+      });
+    }
+
+    function spinWheelToPrize(prize) {
+      const disc = document.getElementById("wheelDisc");
+      const sliceDeg = 360 / WHEEL_SLICES.length;
+      let idx = WHEEL_SLICES.findIndex(s => prize && s.id === prize.id);
+      if (idx < 0) idx = 0;
+
+      const sliceCenterDeg = idx * sliceDeg + sliceDeg / 2;
+      const desiredMod = (360 - sliceCenterDeg) % 360;
+      const currentMod = ((currentWheelAngle % 360) + 360) % 360;
+      let delta = (desiredMod - currentMod + 360) % 360;
+      if (delta < 20) delta += 360;
+
+      currentWheelAngle += 360 * 5 + delta;
+      disc.style.transform = `rotate(${currentWheelAngle}deg)`;
+    }
 
     function getTodayKey() {
       return new Date().toISOString().slice(0, 10);
@@ -545,9 +683,9 @@
 
     function updateSpinUI() {
       document.getElementById("spinLeftTxt").textContent = spinInfo.totalLeft ?? 0;
-      document.getElementById("btnSpin").disabled = (spinInfo.totalLeft ?? 0) <= 0;
+      document.getElementById("btnSpin").disabled = isSpinning || (spinInfo.totalLeft ?? 0) <= 0;
       document.getElementById("btnAdSpin").disabled =
-        (spinInfo.adSpinsEarnedToday ?? 0) >= (spinInfo.adSpinsLimit ?? 3);
+        isSpinning || (spinInfo.adSpinsEarnedToday ?? 0) >= (spinInfo.adSpinsLimit ?? 3);
     }
 
     function renderUI() {
@@ -669,8 +807,9 @@
     });
 
     async function spinWheel() {
-      const btn = document.getElementById("btnSpin");
-      btn.disabled = true;
+      if (isSpinning) return;
+      isSpinning = true;
+      updateSpinUI();
       try {
         const res = await fetch("/api/spin", {
           method: "POST",
@@ -681,20 +820,27 @@
         });
         const data = await res.json();
         if (data.ok && data.user) {
-          state = Object.assign({}, state, data.user);
           if (data.spin) spinInfo = data.spin;
           const label = data.prize ? data.prize.label : "تمت اللفة";
-          document.getElementById("spinResultTxt").textContent = `النتيجة: ${label}`;
-          renderUI();
-          showToast(label);
+          document.getElementById("spinResultTxt").textContent = "جاري دوران العجلة...";
+          spinWheelToPrize(data.prize);
+          setTimeout(() => {
+            state = Object.assign({}, state, data.user);
+            document.getElementById("spinResultTxt").textContent = `النتيجة: ${label}`;
+            isSpinning = false;
+            renderUI();
+            showToast(label);
+          }, 3850);
         } else {
           if (data.spin) spinInfo = data.spin;
+          isSpinning = false;
           renderUI();
           showToast("لا توجد لفات متاحة حالياً");
         }
       } catch (e) {
-        showToast("خطأ أثناء لف العجلة");
+        isSpinning = false;
         renderUI();
+        showToast("خطأ أثناء لف العجلة");
       }
     }
 
@@ -878,6 +1024,7 @@
     }, 1000);
 
     async function initSession() {
+      buildWheelLabels();
       try {
         const res = await fetch("/api/session", {
           method: "POST",
