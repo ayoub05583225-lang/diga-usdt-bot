@@ -40,12 +40,28 @@ MAX_ENERGY_CAP = 1000
 DAILY_FREE_SPINS = 1
 DAILY_AD_SPINS_LIMIT = 3
 
+MYSTERY_BOX_REQUIRED_TAPS = 30
+MYSTERY_BOX_REWARDS = [
+    {"id": "box_40", "label": "+40 نقطة", "type": "coins", "amount": 40, "weight": 45},
+    {"id": "box_90", "label": "+90 نقطة", "type": "coins", "amount": 90, "weight": 25},
+    {"id": "box_energy", "label": "شحن كامل للطاقة ⚡", "type": "energy", "amount": 0, "weight": 30},
+]
+
+ACHIEVEMENTS = {
+    "taps_100": {"title": "أول 100 نقرة", "reward": 150, "target": 100},
+    "power_5": {"title": "قوة نقرة 5", "reward": 200, "target": 5},
+    "first_ref": {"title": "أول إحالة ناجحة", "reward": 250, "target": 1},
+}
+
 SPIN_PRIZES = [
-    {"id": "coins_50", "label": "+50 نقطة", "type": "coins", "amount": 50, "weight": 35},
-    {"id": "coins_150", "label": "+150 نقطة", "type": "coins", "amount": 150, "weight": 20},
-    {"id": "coins_300", "label": "+300 نقطة", "type": "coins", "amount": 300, "weight": 10},
-    {"id": "refill_energy", "label": "شحن كامل للطاقة ⚡", "type": "energy", "amount": 0, "weight": 20},
-    {"id": "try_again", "label": "حظ أوفر المرة القادمة", "type": "none", "amount": 0, "weight": 15},
+    {"id": "coins_25", "label": "+25 نقطة", "type": "coins", "amount": 25, "weight": 20},
+    {"id": "coins_50", "label": "+50 نقطة", "type": "coins", "amount": 50, "weight": 20},
+    {"id": "coins_100", "label": "+100 نقطة", "type": "coins", "amount": 100, "weight": 12},
+    {"id": "coins_200", "label": "+200 نقطة", "type": "coins", "amount": 200, "weight": 6},
+    {"id": "coins_350", "label": "+350 نقطة", "type": "coins", "amount": 350, "weight": 3},
+    {"id": "refill_energy", "label": "شحن طاقة ⚡", "type": "energy", "amount": 0, "weight": 12},
+    {"id": "coins_15", "label": "+15 نقطة", "type": "coins", "amount": 15, "weight": 8},
+    {"id": "try_again", "label": "حظ أوفر", "type": "none", "amount": 0, "weight": 7},
 ]
 
 TASKS = {
@@ -95,16 +111,47 @@ def get_spin_state(rec: dict) -> dict:
         "adSpinsEarnedToday": ad_spins_earned,
         "adSpinsLimit": DAILY_AD_SPINS_LIMIT,
     }
-SPIN_PRIZES = [
-    {"id": "coins_25", "label": "+25 نقطة", "type": "coins", "amount": 25, "weight": 20},
-    {"id": "coins_50", "label": "+50 نقطة", "type": "coins", "amount": 50, "weight": 20},
-    {"id": "coins_100", "label": "+100 نقطة", "type": "coins", "amount": 100, "weight": 12},
-    {"id": "coins_200", "label": "+200 نقطة", "type": "coins", "amount": 200, "weight": 6},
-    {"id": "coins_350", "label": "+350 نقطة", "type": "coins", "amount": 350, "weight": 3},
-    {"id": "refill_energy", "label": "شحن طاقة ⚡", "type": "energy", "amount": 0, "weight": 12},
-    {"id": "coins_15", "label": "+15 نقطة", "type": "coins", "amount": 15, "weight": 8},
-    {"id": "try_again", "label": "حظ أوفر", "type": "none", "amount": 0, "weight": 7},
-]
+
+
+def get_mystery_box_state(rec: dict) -> dict:
+    today = today_key()
+    same_day = str(rec.get("boxDate", today)) == today
+    daily_taps = int(rec.get("dailyTaps", 0)) if same_day else 0
+    opened = bool(rec.get("boxOpenedToday", False)) if same_day else False
+    return {
+        "requiredTaps": MYSTERY_BOX_REQUIRED_TAPS,
+        "dailyTaps": daily_taps,
+        "ready": (not opened) and (daily_taps >= MYSTERY_BOX_REQUIRED_TAPS),
+        "openedToday": opened,
+    }
+
+
+def get_achievements_state(rec: dict) -> list[dict]:
+    claimed_ach = rec.get("claimedAchievements") or {}
+    clicks = int(rec.get("clicks", 0))
+    click_pow = int(rec.get("clickPow", 1))
+    ref_count = int(rec.get("refCount", 0))
+
+    progress_map = {
+        "taps_100": clicks,
+        "power_5": click_pow,
+        "first_ref": ref_count,
+    }
+
+    result = []
+    for ach_id, cfg in ACHIEVEMENTS.items():
+        cur = progress_map.get(ach_id, 0)
+        is_claimed = bool(claimed_ach.get(ach_id))
+        result.append({
+            "id": ach_id,
+            "title": cfg["title"],
+            "reward": cfg["reward"],
+            "current": cur,
+            "target": cfg["target"],
+            "unlocked": cur >= cfg["target"],
+            "claimed": is_claimed,
+        })
+    return result
 
 
 def pick_spin_prize() -> dict:
@@ -361,6 +408,9 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
     spins_date = str(d.get("spinsDate", today))
     same_spin_day = spins_date == today
 
+    box_date = str(d.get("boxDate", today))
+    same_box_day = box_date == today
+
     max_energy = max(MAX_ENERGY_DEFAULT, min(MAX_ENERGY_CAP, int(d.get("maxEnergy", MAX_ENERGY_DEFAULT))))
     energy = max(0, min(max_energy, int(d.get("energy", max_energy))))
 
@@ -381,6 +431,10 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
         "freeSpinsUsedToday": max(0, int(d.get("freeSpinsUsedToday", 0))) if same_spin_day else 0,
         "adSpinsEarnedToday": max(0, int(d.get("adSpinsEarnedToday", 0))) if same_spin_day else 0,
         "adSpinsUsedToday": max(0, int(d.get("adSpinsUsedToday", 0))) if same_spin_day else 0,
+        "dailyTaps": max(0, int(d.get("dailyTaps", 0))) if same_box_day else 0,
+        "boxDate": today,
+        "boxOpenedToday": bool(d.get("boxOpenedToday", False)) if same_box_day else False,
+        "claimedAchievements": d.get("claimedAchievements") if isinstance(d.get("claimedAchievements"), dict) else {},
         "referredBy": str(d.get("referredBy", "")),
         "refCount": max(0, int(d.get("refCount", 0))),
         "refEarn": max(0, int(d.get("refEarn", 0))),
@@ -476,6 +530,8 @@ def api_session():
         "dailyAdLimit": DAILY_AD_LIMIT,
         "nextCheckinReward": calc_checkin_reward(next_streak),
         "spin": get_spin_state(rec),
+        "mysteryBox": get_mystery_box_state(rec),
+        "achievements": get_achievements_state(rec),
         "tasks": TASKS,
         "upgradeCosts": {"click_power": cost_power, "max_energy": cost_energy},
     })
@@ -507,12 +563,21 @@ def api_tap():
     earned = actual_taps * int(rec.get("clickPow", 1))
     rec["energy"] = available_energy - actual_taps
     rec["clicks"] = int(rec.get("clicks", 0)) + actual_taps
+    rec["boxDate"] = today_key()
+    rec["dailyTaps"] = int(rec.get("dailyTaps", 0)) + actual_taps
     rec["balance"] = int(rec.get("balance", 0)) + earned
     rec["lastTapTs"] = now_ts
     rec["lastSeen"] = int(now_ts)
 
     persist_single_user(rec)
-    return jsonify({"ok": True, "earned": earned, "appliedTaps": actual_taps, "user": rec})
+    return jsonify({
+        "ok": True,
+        "earned": earned,
+        "appliedTaps": actual_taps,
+        "user": rec,
+        "mysteryBox": get_mystery_box_state(rec),
+        "achievements": get_achievements_state(rec),
+    })
 
 
 @app.route("/api/task", methods=["POST"])
@@ -631,6 +696,88 @@ def api_spin():
     })
 
 
+@app.route("/api/mystery-box/open", methods=["POST"])
+def api_open_mystery_box():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+    uid = str(tg_user["id"])
+    rec = load_single_user(uid)
+    today = today_key()
+    rec["boxDate"] = today
+    daily_taps = int(rec.get("dailyTaps", 0))
+
+    if rec.get("boxOpenedToday"):
+        return jsonify({"ok": False, "error": "already_opened_today", "mysteryBox": get_mystery_box_state(rec)}), 400
+    if daily_taps < MYSTERY_BOX_REQUIRED_TAPS:
+        return jsonify({"ok": False, "error": "not_enough_taps", "mysteryBox": get_mystery_box_state(rec)}), 400
+
+    total_w = sum(item["weight"] for item in MYSTERY_BOX_REWARDS)
+    r = random.uniform(0, total_w)
+    upto = 0.0
+    chosen = MYSTERY_BOX_REWARDS[0]
+    for item in MYSTERY_BOX_REWARDS:
+        upto += item["weight"]
+        if r <= upto:
+            chosen = item
+            break
+
+    if chosen["type"] == "coins":
+        rec["balance"] = int(rec.get("balance", 0)) + int(chosen["amount"])
+    elif chosen["type"] == "energy":
+        rec["energy"] = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
+
+    rec["boxOpenedToday"] = True
+    persist_single_user(rec)
+
+    return jsonify({
+        "ok": True,
+        "reward": chosen,
+        "user": rec,
+        "mysteryBox": get_mystery_box_state(rec),
+    })
+
+
+@app.route("/api/achievement/claim", methods=["POST"])
+def api_claim_achievement():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+    payload = request.json or {}
+    ach_id = str(payload.get("achievementId", "")).strip()
+    if ach_id not in ACHIEVEMENTS:
+        return jsonify({"ok": False, "error": "unknown_achievement"}), 400
+
+    uid = str(tg_user["id"])
+    rec = load_single_user(uid)
+    claimed_ach = rec.get("claimedAchievements")
+    if not isinstance(claimed_ach, dict):
+        claimed_ach = {}
+
+    if claimed_ach.get(ach_id):
+        return jsonify({"ok": False, "error": "already_claimed", "achievements": get_achievements_state(rec)}), 400
+
+    items = {item["id"]: item for item in get_achievements_state(rec)}
+    target_item = items.get(ach_id)
+    if not target_item or not target_item.get("unlocked"):
+        return jsonify({"ok": False, "error": "not_unlocked", "achievements": get_achievements_state(rec)}), 400
+
+    reward = int(ACHIEVEMENTS[ach_id]["reward"])
+    claimed_ach[ach_id] = True
+    rec["claimedAchievements"] = claimed_ach
+    rec["balance"] = int(rec.get("balance", 0)) + reward
+    persist_single_user(rec)
+
+    return jsonify({
+        "ok": True,
+        "reward": reward,
+        "user": rec,
+        "achievements": get_achievements_state(rec),
+    })
+
+
 @app.route("/api/upgrade", methods=["POST"])
 def api_upgrade():
     tg_user = get_authenticated_user()
@@ -670,6 +817,7 @@ def api_upgrade():
     return jsonify({
         "ok": True,
         "user": rec,
+        "achievements": get_achievements_state(rec),
         "upgradeCosts": {"click_power": new_cost_power, "max_energy": new_cost_energy},
     })
 
