@@ -95,6 +95,16 @@ def get_spin_state(rec: dict) -> dict:
         "adSpinsEarnedToday": ad_spins_earned,
         "adSpinsLimit": DAILY_AD_SPINS_LIMIT,
     }
+SPIN_PRIZES = [
+    {"id": "coins_25", "label": "+25 نقطة", "type": "coins", "amount": 25, "weight": 20},
+    {"id": "coins_50", "label": "+50 نقطة", "type": "coins", "amount": 50, "weight": 20},
+    {"id": "coins_100", "label": "+100 نقطة", "type": "coins", "amount": 100, "weight": 12},
+    {"id": "coins_200", "label": "+200 نقطة", "type": "coins", "amount": 200, "weight": 6},
+    {"id": "coins_350", "label": "+350 نقطة", "type": "coins", "amount": 350, "weight": 3},
+    {"id": "refill_energy", "label": "شحن طاقة ⚡", "type": "energy", "amount": 0, "weight": 12},
+    {"id": "coins_15", "label": "+15 نقطة", "type": "coins", "amount": 15, "weight": 8},
+    {"id": "try_again", "label": "حظ أوفر", "type": "none", "amount": 0, "weight": 7},
+]
 
 
 def pick_spin_prize() -> dict:
