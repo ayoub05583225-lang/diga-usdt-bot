@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import os
+import random
 import time
 import urllib.error
 import urllib.parse
@@ -36,6 +37,17 @@ ENERGY_STEP_UPGRADE = 50
 MAX_CLICK_POW = 20
 MAX_ENERGY_CAP = 1000
 
+DAILY_FREE_SPINS = 1
+DAILY_AD_SPINS_LIMIT = 3
+
+SPIN_PRIZES = [
+    {"id": "coins_50", "label": "+50 نقطة", "type": "coins", "amount": 50, "weight": 35},
+    {"id": "coins_150", "label": "+150 نقطة", "type": "coins", "amount": 150, "weight": 20},
+    {"id": "coins_300", "label": "+300 نقطة", "type": "coins", "amount": 300, "weight": 10},
+    {"id": "refill_energy", "label": "شحن كامل للطاقة ⚡", "type": "energy", "amount": 0, "weight": 20},
+    {"id": "try_again", "label": "حظ أوفر المرة القادمة", "type": "none", "amount": 0, "weight": 15},
+]
+
 TASKS = {
     "join_channel": {"title": "الانضمام إلى القناة", "reward": 150},
     "daily_checkin": {"title": "تسجيل الدخول اليومي", "reward": DAILY_CHECKIN_BASE},
@@ -65,6 +77,35 @@ def get_upgrade_costs(rec: dict) -> tuple[int, int]:
     cost_power = int(UPGRADE_BASE_COST_POWER * (1.6 ** power_level))
     cost_energy = int(UPGRADE_BASE_COST_ENERGY * (1.5 ** energy_level))
     return cost_power, cost_energy
+
+
+def get_spin_state(rec: dict) -> dict:
+    today = today_key()
+    spins_date = str(rec.get("spinsDate", today))
+    free_used = int(rec.get("freeSpinsUsedToday", 0)) if spins_date == today else 0
+    ad_spins_earned = int(rec.get("adSpinsEarnedToday", 0)) if spins_date == today else 0
+    ad_spins_used = int(rec.get("adSpinsUsedToday", 0)) if spins_date == today else 0
+    free_left = max(0, DAILY_FREE_SPINS - free_used)
+    ad_left = max(0, ad_spins_earned - ad_spins_used)
+    return {
+        "spinsDate": today,
+        "freeLeft": free_left,
+        "adSpinsLeft": ad_left,
+        "totalLeft": free_left + ad_left,
+        "adSpinsEarnedToday": ad_spins_earned,
+        "adSpinsLimit": DAILY_AD_SPINS_LIMIT,
+    }
+
+
+def pick_spin_prize() -> dict:
+    total_w = sum(item["weight"] for item in SPIN_PRIZES)
+    r = random.uniform(0, total_w)
+    upto = 0.0
+    for item in SPIN_PRIZES:
+        upto += item["weight"]
+        if r <= upto:
+            return item
+    return SPIN_PRIZES[0]
 
 
 @app.after_request
@@ -307,6 +348,9 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
     if not isinstance(claimed, dict):
         claimed = {}
 
+    spins_date = str(d.get("spinsDate", today))
+    same_spin_day = spins_date == today
+
     max_energy = max(MAX_ENERGY_DEFAULT, min(MAX_ENERGY_CAP, int(d.get("maxEnergy", MAX_ENERGY_DEFAULT))))
     energy = max(0, min(max_energy, int(d.get("energy", max_energy))))
 
@@ -323,6 +367,10 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
         "lastCheckinDate": checkin_date,
         "checkinStreak": checkin_streak,
         "claimed": claimed,
+        "spinsDate": today,
+        "freeSpinsUsedToday": max(0, int(d.get("freeSpinsUsedToday", 0))) if same_spin_day else 0,
+        "adSpinsEarnedToday": max(0, int(d.get("adSpinsEarnedToday", 0))) if same_spin_day else 0,
+        "adSpinsUsedToday": max(0, int(d.get("adSpinsUsedToday", 0))) if same_spin_day else 0,
         "referredBy": str(d.get("referredBy", "")),
         "refCount": max(0, int(d.get("refCount", 0))),
         "refEarn": max(0, int(d.get("refEarn", 0))),
@@ -417,6 +465,7 @@ def api_session():
         "minWithdraw": MIN_WITHDRAW,
         "dailyAdLimit": DAILY_AD_LIMIT,
         "nextCheckinReward": calc_checkin_reward(next_streak),
+        "spin": get_spin_state(rec),
         "tasks": TASKS,
         "upgradeCosts": {"click_power": cost_power, "max_energy": cost_energy},
     })
@@ -513,6 +562,63 @@ def api_task():
 
     persist_single_user(rec)
     return jsonify({"ok": True, "reward": reward, "user": rec})
+
+
+@app.route("/api/spin/grant-ad", methods=["POST"])
+def api_spin_grant_ad():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+    uid = str(tg_user["id"])
+    rec = load_single_user(uid)
+    today = today_key()
+    rec["spinsDate"] = today
+
+    earned_today = int(rec.get("adSpinsEarnedToday", 0))
+    if earned_today >= DAILY_AD_SPINS_LIMIT:
+        return jsonify({"ok": False, "error": "ad_spin_limit_reached", "spin": get_spin_state(rec)}), 400
+
+    rec["adSpinsEarnedToday"] = earned_today + 1
+    persist_single_user(rec)
+    return jsonify({"ok": True, "user": rec, "spin": get_spin_state(rec)})
+
+
+@app.route("/api/spin", methods=["POST"])
+def api_spin():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+    uid = str(tg_user["id"])
+    rec = load_single_user(uid)
+    today = today_key()
+    rec["spinsDate"] = today
+
+    free_used = int(rec.get("freeSpinsUsedToday", 0))
+    ad_earned = int(rec.get("adSpinsEarnedToday", 0))
+    ad_used = int(rec.get("adSpinsUsedToday", 0))
+
+    if free_used < DAILY_FREE_SPINS:
+        rec["freeSpinsUsedToday"] = free_used + 1
+    elif ad_used < ad_earned:
+        rec["adSpinsUsedToday"] = ad_used + 1
+    else:
+        return jsonify({"ok": False, "error": "no_spins_left", "user": rec, "spin": get_spin_state(rec)}), 400
+
+    prize = pick_spin_prize()
+    if prize["type"] == "coins":
+        rec["balance"] = int(rec.get("balance", 0)) + int(prize["amount"])
+    elif prize["type"] == "energy":
+        rec["energy"] = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
+
+    persist_single_user(rec)
+    return jsonify({
+        "ok": True,
+        "prize": prize,
+        "user": rec,
+        "spin": get_spin_state(rec),
+    })
 
 
 @app.route("/api/upgrade", methods=["POST"])
