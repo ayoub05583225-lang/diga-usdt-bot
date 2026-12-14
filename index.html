@@ -130,8 +130,8 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      padding: 22px 0 12px;
-      min-height: 210px;
+      padding: 20px 0 12px;
+      min-height: 205px;
     }
 
     .coin-btn {
@@ -333,6 +333,24 @@
       </div>
 
       <p class="muted" style="text-align: center;">اضغط على العملة لجمع النقاط واستهلاك الطاقة</p>
+
+      <div class="card" style="margin-top: 12px;">
+        <h3 style="margin: 0 0 8px;">الترقيات</h3>
+        <div class="task-item">
+          <div>
+            <b>قوة النقرة</b>
+            <div class="muted">الحالية: +<span id="upgPowCur">1</span> | التكلفة: <b id="upgPowCost" style="color:#fff">250</b></div>
+          </div>
+          <button class="btn task-btn" id="btnUpgPow" onclick="buyUpgrade('click_power')">ترقية</button>
+        </div>
+        <div class="task-item">
+          <div>
+            <b>سعة الطاقة</b>
+            <div class="muted">الحالية: <span id="upgEngCur">100</span> | التكلفة: <b id="upgEngCost" style="color:#fff">200</b></div>
+          </div>
+          <button class="btn task-btn" id="btnUpgEng" onclick="buyUpgrade('max_energy')">ترقية</button>
+        </div>
+      </div>
     </section>
 
     <!-- المهام -->
@@ -431,6 +449,7 @@
       lastCheckinDate: ""
     };
 
+    let upgradeCosts = { click_power: 250, max_energy: 200 };
     let minWithdraw = 1000;
     let dailyAdLimit = 25;
     let pendingTaps = 0;
@@ -461,6 +480,23 @@
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
       if (btnEl) btnEl.classList.add("active");
       if (pageId === "leader") loadLeaderboard();
+    }
+
+    function updateUpgradeUI() {
+      const curPow = state.clickPow || 1;
+      const curMaxEng = state.maxEnergy || 100;
+      document.getElementById("upgPowCur").textContent = curPow;
+      document.getElementById("upgPowCost").textContent = upgradeCosts.click_power;
+      document.getElementById("upgEngCur").textContent = curMaxEng;
+      document.getElementById("upgEngCost").textContent = upgradeCosts.max_energy;
+
+      const btnPow = document.getElementById("btnUpgPow");
+      btnPow.disabled = curPow >= 20 || Number(state.balance || 0) < upgradeCosts.click_power;
+      btnPow.textContent = curPow >= 20 ? "الحد الأقصى" : "ترقية";
+
+      const btnEng = document.getElementById("btnUpgEng");
+      btnEng.disabled = curMaxEng >= 1000 || Number(state.balance || 0) < upgradeCosts.max_energy;
+      btnEng.textContent = curMaxEng >= 1000 ? "الحد الأقصى" : "ترقية";
     }
 
     function renderUI() {
@@ -511,6 +547,8 @@
         adBtn.textContent = "مشاهدة";
         adBtn.disabled = false;
       }
+
+      updateUpgradeUI();
     }
 
     function spawnFloatingText(x, y, text) {
@@ -571,6 +609,30 @@
       tapFlushTimer = setTimeout(flushTaps, 350);
     });
 
+    async function buyUpgrade(type) {
+      try {
+        const res = await fetch("/api/upgrade", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          },
+          body: JSON.stringify({ type })
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
+          renderUI();
+          showToast("تمت الترقية بنجاح");
+        } else {
+          showToast("رصيدك غير كافٍ أو وصلت للحد الأقصى");
+        }
+      } catch (e) {
+        showToast("خطأ أثناء تنفيذ الترقية");
+      }
+    }
+
     async function completeTask(taskId) {
       if (taskId === "watch_ad") {
         if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
@@ -603,6 +665,8 @@
           }
           renderUI();
           showToast(`تمت إضافة +${data.reward} نقطة`);
+        } else if (data.error === "not_channel_member") {
+          showToast(`انضم إلى القناة ${data.channel || ""} أولاً ثم أعد المحاولة`);
         } else {
           showToast("لا يمكن تنفيذ المهمة الآن");
         }
@@ -694,6 +758,7 @@
           state = Object.assign({}, state, data.user);
           if (data.minWithdraw) minWithdraw = data.minWithdraw;
           if (data.dailyAdLimit) dailyAdLimit = data.dailyAdLimit;
+          if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
         }
       } catch (e) {
         showToast("تعذر تحميل بيانات الحساب");
