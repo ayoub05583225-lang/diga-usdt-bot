@@ -10,7 +10,7 @@ from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "9198986919:AAG1K9L4dUlsQI5mh2aZ6ek5_xdwwTML6o0").strip()
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 CHANNEL_USERNAME = os.environ.get("CHANNEL_USERNAME", "@ayoubhub").strip()
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
@@ -26,11 +26,27 @@ DAILY_AD_REWARD = 25
 DAILY_AD_LIMIT = 25
 MIN_WITHDRAW = 1000
 
+UPGRADE_BASE_COST_POWER = 250
+UPGRADE_BASE_COST_ENERGY = 200
+ENERGY_STEP_UPGRADE = 50
+MAX_CLICK_POW = 20
+MAX_ENERGY_CAP = 1000
+
 TASKS = {
     "join_channel": {"title": "الانضمام إلى القناة", "reward": 150},
     "daily_checkin": {"title": "تسجيل الدخول اليومي", "reward": 100},
     "watch_ad": {"title": "مشاهدة إعلان اليوم", "reward": DAILY_AD_REWARD},
 }
+
+
+def get_upgrade_costs(rec: dict) -> tuple[int, int]:
+    cur_pow = int(rec.get("clickPow", 1))
+    cur_max_energy = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
+    power_level = max(0, cur_pow - 1)
+    energy_level = max(0, (cur_max_energy - MAX_ENERGY_DEFAULT) // ENERGY_STEP_UPGRADE)
+    cost_power = int(UPGRADE_BASE_COST_POWER * (1.6 ** power_level))
+    cost_energy = int(UPGRADE_BASE_COST_ENERGY * (1.5 ** energy_level))
+    return cost_power, cost_energy
 
 
 @app.after_request
@@ -269,13 +285,16 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
     if not isinstance(claimed, dict):
         claimed = {}
 
+    max_energy = max(MAX_ENERGY_DEFAULT, min(MAX_ENERGY_CAP, int(d.get("maxEnergy", MAX_ENERGY_DEFAULT))))
+    energy = max(0, min(max_energy, int(d.get("energy", max_energy))))
+
     return {
         "user_id": str(uid),
         "name": str(d.get("name") or name or "لاعب")[:60],
         "balance": max(0, int(d.get("balance", 0))),
-        "energy": max(0, min(MAX_ENERGY_DEFAULT, int(d.get("energy", MAX_ENERGY_DEFAULT)))),
-        "maxEnergy": MAX_ENERGY_DEFAULT,
-        "clickPow": max(1, int(d.get("clickPow", 1))),
+        "energy": energy,
+        "maxEnergy": max_energy,
+        "clickPow": max(1, min(MAX_CLICK_POW, int(d.get("clickPow", 1)))),
         "clicks": max(0, int(d.get("clicks", 0))),
         "adsToday": max(0, ads_today),
         "adsDate": today,
@@ -358,6 +377,7 @@ def api_session():
 
     rec = load_single_user(uid, name=full_name)
     persist_single_user(rec)
+    cost_power, cost_energy = get_upgrade_costs(rec)
 
     return jsonify({
         "ok": True,
@@ -365,6 +385,7 @@ def api_session():
         "minWithdraw": MIN_WITHDRAW,
         "dailyAdLimit": DAILY_AD_LIMIT,
         "tasks": TASKS,
+        "upgradeCosts": {"click_power": cost_power, "max_energy": cost_energy},
     })
 
 
@@ -455,6 +476,49 @@ def api_task():
 
     persist_single_user(rec)
     return jsonify({"ok": True, "reward": TASKS[task_id]["reward"], "user": rec})
+
+
+@app.route("/api/upgrade", methods=["POST"])
+def api_upgrade():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+    payload = request.json or {}
+    upgrade_type = str(payload.get("type", "")).strip()
+    if upgrade_type not in ("click_power", "max_energy"):
+        return jsonify({"ok": False, "error": "invalid_upgrade_type"}), 400
+
+    uid = str(tg_user["id"])
+    rec = load_single_user(uid)
+    cost_power, cost_energy = get_upgrade_costs(rec)
+    balance = int(rec.get("balance", 0))
+
+    if upgrade_type == "click_power":
+        cur_pow = int(rec.get("clickPow", 1))
+        if cur_pow >= MAX_CLICK_POW:
+            return jsonify({"ok": False, "error": "max_level_reached", "user": rec}), 400
+        if balance < cost_power:
+            return jsonify({"ok": False, "error": "insufficient_balance", "user": rec}), 400
+        rec["balance"] = balance - cost_power
+        rec["clickPow"] = cur_pow + 1
+    else:
+        cur_max = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
+        if cur_max >= MAX_ENERGY_CAP:
+            return jsonify({"ok": False, "error": "max_level_reached", "user": rec}), 400
+        if balance < cost_energy:
+            return jsonify({"ok": False, "error": "insufficient_balance", "user": rec}), 400
+        rec["balance"] = balance - cost_energy
+        rec["maxEnergy"] = min(MAX_ENERGY_CAP, cur_max + ENERGY_STEP_UPGRADE)
+        rec["energy"] = min(rec["maxEnergy"], int(rec.get("energy", 0)) + ENERGY_STEP_UPGRADE)
+
+    persist_single_user(rec)
+    new_cost_power, new_cost_energy = get_upgrade_costs(rec)
+    return jsonify({
+        "ok": True,
+        "user": rec,
+        "upgradeCosts": {"click_power": new_cost_power, "max_energy": new_cost_energy},
+    })
 
 
 @app.route("/api/referral", methods=["POST"])
@@ -552,3 +616,4 @@ def api_leaderboard():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
+@https://t.me/ayoubhub
