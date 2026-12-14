@@ -10,7 +10,8 @@ from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "9198986919:AAG1K9L4dUlsQI5mh2aZ6ek5_xdwwTML6o0").strip()
+CHANNEL_USERNAME = os.environ.get("CHANNEL_USERNAME", "@ayoubhub").strip()
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 DB_FILE = "diga_db.json"
@@ -97,6 +98,50 @@ def get_authenticated_user() -> dict | None:
     if not init_data and request.is_json:
         init_data = (request.json or {}).get("initData", "")
     return verify_telegram_init_data(init_data)
+
+
+def normalize_chat_id(channel: str) -> str:
+    c = (channel or "").strip()
+    if not c:
+        return ""
+    if c.startswith("https://t.me/"):
+        c = c.replace("https://t.me/", "", 1).split("/")[0].split("?")[0]
+    elif c.startswith("http://t.me/"):
+        c = c.replace("http://t.me/", "", 1).split("/")[0].split("?")[0]
+    elif c.startswith("t.me/"):
+        c = c.replace("t.me/", "", 1).split("/")[0].split("?")[0]
+    if c and not c.startswith("@") and not c.lstrip("-").isdigit():
+        c = "@" + c
+    return c
+
+
+def is_user_channel_member(user_id: str) -> tuple[bool, str]:
+    chat_id = normalize_chat_id(CHANNEL_USERNAME)
+    if not chat_id:
+        return False, "channel_not_configured"
+    if not BOT_TOKEN:
+        return False, "bot_token_missing"
+
+    try:
+        params = urllib.parse.urlencode({"chat_id": chat_id, "user_id": str(user_id)})
+        url = f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?{params}"
+        req = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+
+        if not data.get("ok"):
+            return False, "telegram_api_error"
+
+        status = (data.get("result") or {}).get("status", "")
+        if status in ("member", "administrator", "creator"):
+            return True, "ok"
+        return False, "not_channel_member"
+    except urllib.error.HTTPError as exc:
+        print("Telegram getChatMember HTTP error:", exc.code)
+        return False, "channel_check_failed"
+    except Exception as exc:
+        print("Telegram getChatMember error:", exc)
+        return False, "channel_check_failed"
 
 
 def sb_enabled() -> bool:
@@ -296,6 +341,7 @@ def health():
         "status": "ok",
         "supabase_configured": sb_enabled(),
         "strict_telegram_auth": bool(BOT_TOKEN),
+        "channel_configured": bool(normalize_chat_id(CHANNEL_USERNAME)),
     })
 
 
@@ -381,6 +427,23 @@ def api_task():
             return jsonify({"ok": False, "error": "daily_ad_limit_reached", "user": rec}), 400
         rec["adsToday"] = int(rec.get("adsToday", 0)) + 1
         rec["adsDate"] = today
+        rec["balance"] = int(rec.get("balance", 0)) + TASKS[task_id]["reward"]
+    elif task_id == "join_channel":
+        claimed = rec.get("claimed", {})
+        if claimed.get(task_id):
+            return jsonify({"ok": False, "error": "already_claimed", "user": rec}), 400
+
+        joined, reason = is_user_channel_member(uid)
+        if not joined:
+            return jsonify({
+                "ok": False,
+                "error": reason,
+                "channel": CHANNEL_USERNAME,
+                "user": rec,
+            }), 400
+
+        claimed[task_id] = True
+        rec["claimed"] = claimed
         rec["balance"] = int(rec.get("balance", 0)) + TASKS[task_id]["reward"]
     else:
         claimed = rec.get("claimed", {})
