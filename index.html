@@ -393,6 +393,18 @@
           <button class="btn task-btn" id="btnAd" onclick="completeTask('watch_ad')">مشاهدة</button>
         </div>
       </div>
+
+      <div class="card" style="margin-top: 12px;">
+        <div class="row-between" style="margin-bottom: 6px;">
+          <h3 style="margin: 0;">🎡 عجلة الحظ اليومية</h3>
+          <span class="muted">اللفات المتاحة: <b id="spinLeftTxt" style="color: var(--gold);">1</b></span>
+        </div>
+        <div class="muted" id="spinResultTxt" style="margin-bottom: 10px;">جرب حظك اليوم لربح نقاط أو شحن كامل للطاقة.</div>
+        <div class="row-between">
+          <button class="btn task-btn" style="flex: 1;" id="btnSpin" onclick="spinWheel()">لف العجلة</button>
+          <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnAdSpin" onclick="unlockAdSpin()">لفة بإعلان</button>
+        </div>
+      </div>
     </section>
 
     <!-- الإحالة -->
@@ -466,6 +478,7 @@
     };
 
     let upgradeCosts = { click_power: 250, max_energy: 200 };
+    let spinInfo = { totalLeft: 1, adSpinsEarnedToday: 0, adSpinsLimit: 3 };
     let channelHandle = "@ayoubhub";
     let nextCheckinReward = 100;
     let minWithdraw = 1000;
@@ -530,6 +543,13 @@
       btnEng.textContent = curMaxEng >= 1000 ? "الحد الأقصى" : "ترقية";
     }
 
+    function updateSpinUI() {
+      document.getElementById("spinLeftTxt").textContent = spinInfo.totalLeft ?? 0;
+      document.getElementById("btnSpin").disabled = (spinInfo.totalLeft ?? 0) <= 0;
+      document.getElementById("btnAdSpin").disabled =
+        (spinInfo.adSpinsEarnedToday ?? 0) >= (spinInfo.adSpinsLimit ?? 3);
+    }
+
     function renderUI() {
       document.getElementById("userBadge").textContent = state.name || "لاعب";
       document.getElementById("balanceTxt").textContent = Number(state.balance || 0).toLocaleString("en-US");
@@ -587,6 +607,7 @@
       }
 
       updateUpgradeUI();
+      updateSpinUI();
     }
 
     function spawnFloatingText(x, y, text) {
@@ -646,6 +667,71 @@
       clearTimeout(tapFlushTimer);
       tapFlushTimer = setTimeout(flushTaps, 350);
     });
+
+    async function spinWheel() {
+      const btn = document.getElementById("btnSpin");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/spin", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          }
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.spin) spinInfo = data.spin;
+          const label = data.prize ? data.prize.label : "تمت اللفة";
+          document.getElementById("spinResultTxt").textContent = `النتيجة: ${label}`;
+          renderUI();
+          showToast(label);
+        } else {
+          if (data.spin) spinInfo = data.spin;
+          renderUI();
+          showToast("لا توجد لفات متاحة حالياً");
+        }
+      } catch (e) {
+        showToast("خطأ أثناء لف العجلة");
+        renderUI();
+      }
+    }
+
+    async function unlockAdSpin() {
+      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
+        showToast("تعذر تحميل خدمة الإعلانات");
+        return;
+      }
+      try {
+        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
+        await adController.show();
+      } catch (e) {
+        showToast("لم يكتمل الإعلان أو الوحدة قيد المراجعة");
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/spin/grant-ad", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          }
+        });
+        const data = await res.json();
+        if (data.ok) {
+          if (data.user) state = Object.assign({}, state, data.user);
+          if (data.spin) spinInfo = data.spin;
+          renderUI();
+          showToast("تمت إضافة لفة إضافية");
+        } else {
+          showToast("وصلت للحد الأقصى للفات الإعلان اليوم");
+        }
+      } catch (e) {
+        showToast("تعذر إضافة اللفة الإضافية");
+      }
+    }
 
     async function buyUpgrade(type) {
       try {
@@ -807,6 +893,7 @@
           if (data.minWithdraw) minWithdraw = data.minWithdraw;
           if (data.dailyAdLimit) dailyAdLimit = data.dailyAdLimit;
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
+          if (data.spin) spinInfo = data.spin;
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
         }
       } catch (e) {
