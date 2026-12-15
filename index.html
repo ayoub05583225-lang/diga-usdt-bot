@@ -712,6 +712,7 @@
   <script>
     const ADSGRAM_BLOCK_ID = "65466";
     const ENERGY_REGEN_INTERVAL_MS = 5000;
+    const DAILY_TOP_TAP_ACH_IDS = ["taps_100", "taps_500", "taps_1500"];
     const WHEEL_SLICES = [
       { id: "coins_25", label: "+25" },
       { id: "coins_50", label: "+50" },
@@ -1173,7 +1174,19 @@
         return;
       }
 
-      achContainer.innerHTML = achievementsList.map(ach => {
+      const visibleAchs = achievementsList.filter(ach => {
+        if (DAILY_TOP_TAP_ACH_IDS.includes(ach.id) && ach.claimed) {
+          return false;
+        }
+        return true;
+      });
+
+      if (visibleAchs.length === 0) {
+        achContainer.innerHTML = '<div class="muted">أتممت جميع الإنجازات المتاحة اليوم، عد غداً للمزيد!</div>';
+        return;
+      }
+
+      achContainer.innerHTML = visibleAchs.map(ach => {
         const disabled = ach.claimed || !ach.unlocked || isBusy("ach_" + ach.id);
         const label = ach.claimed ? "مستلم" : (ach.unlocked ? "استلام" : `${ach.current}/${ach.target}`);
         return `
@@ -1374,7 +1387,7 @@
         boxInfo.ready = true;
       }
       achievementsList = achievementsList.map(ach => {
-        if (ach.id === "taps_100" || ach.id === "taps_500" || ach.id === "taps_1500") {
+        if (DAILY_TOP_TAP_ACH_IDS.includes(ach.id)) {
           const nextCur = Number(state.clicks || 0);
           return Object.assign({}, ach, { current: nextCur, unlocked: ach.unlocked || nextCur >= ach.target });
         }
