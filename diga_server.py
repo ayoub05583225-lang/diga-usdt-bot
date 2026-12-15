@@ -15,6 +15,8 @@ DB_FILE = os.environ.get("DB_FILE", "diga_db.json")
 WITHDRAWS_FILE = os.environ.get("WITHDRAWS_FILE", "withdraws.json")
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
+USERS_TABLE = os.environ.get("SUPABASE_USERS_TABLE", "users").strip() or "users"
+WITHDRAWS_TABLE = os.environ.get("SUPABASE_WITHDRAWS_TABLE", "diga_withdraws").strip() or "diga_withdraws"
 CHANNEL_USERNAME = os.environ.get("CHANNEL_USERNAME", "@ayoubhub").strip()
 
 MIN_WITHDRAW = int(os.environ.get("MIN_WITHDRAW", "25000"))
@@ -138,9 +140,9 @@ def load_all_users():
     if not supabase_enabled():
         return local_users
 
-    ok, rows = supabase_request("GET", "diga_users", params={"select": "user_id,data", "limit": "5000"})
+    ok, rows = supabase_request("GET", USERS_TABLE, params={"select": "user_id,data", "limit": "5000"})
     if not ok or not isinstance(rows, list):
-        print("[Sync Warning] Falling back to local users cache due to Supabase read failure.")
+        print(f"[Sync Warning] Falling back to local users cache due to {USERS_TABLE} read failure.")
         return local_users
 
     merged = dict(local_users)
@@ -148,8 +150,10 @@ def load_all_users():
         uid = str(row.get("user_id") or "")
         u_data = row.get("data")
         if uid and isinstance(u_data, dict):
-            u_data.setdefault("user_id", uid)
-            merged[uid] = u_data
+            existing = dict(merged.get(uid) or {})
+            existing.update(u_data)
+            existing["user_id"] = uid
+            merged[uid] = existing
 
     if merged:
         write_local_json(DB_FILE, merged)
@@ -161,7 +165,7 @@ def load_single_user_from_cloud(user_id):
         return None
     ok, rows = supabase_request(
         "GET",
-        "diga_users",
+        USERS_TABLE,
         params={"select": "user_id,data", "user_id": f"eq.{user_id}", "limit": "1"},
     )
     if ok and isinstance(rows, list) and len(rows) > 0:
@@ -189,8 +193,8 @@ def save_user(user_obj, all_users_cache=None):
     if supabase_enabled():
         ok, _ = supabase_request(
             "POST",
-            "diga_users",
-            payload=[{"user_id": uid, "data": user_obj, "updated_at": datetime.now(timezone.utc).isoformat()}],
+            USERS_TABLE,
+            payload=[{"user_id": uid, "data": user_obj}],
         )
         if not ok:
             print(f"[Sync Warning] User {uid} saved locally; cloud upsert will retry on next sync.")
@@ -205,7 +209,7 @@ def load_withdraws():
 
     ok, rows = supabase_request(
         "GET",
-        "diga_withdraws",
+        WITHDRAWS_TABLE,
         params={"select": "id,data", "order": "created_at.desc", "limit": "500"},
     )
     if not ok or not isinstance(rows, list):
@@ -252,7 +256,7 @@ def save_withdraw_item(withdraw_item, all_withdraws_cache=None):
     if supabase_enabled():
         ok, _ = supabase_request(
             "POST",
-            "diga_withdraws",
+            WITHDRAWS_TABLE,
             payload={
                 "id": wid,
                 "user_id": str(withdraw_item.get("user_id") or ""),
@@ -388,10 +392,13 @@ def normalize_user_state(u, name_hint=None):
 
 def get_or_create_user(users, user_id, name="لاعب", allow_create=True):
     uid = str(user_id)
-    if uid not in users and supabase_enabled():
+    if supabase_enabled():
         cloud_u = load_single_user_from_cloud(uid)
         if isinstance(cloud_u, dict):
-            users[uid] = cloud_u
+            existing = dict(users.get(uid) or {})
+            existing.update(cloud_u)
+            existing["user_id"] = uid
+            users[uid] = existing
 
     if uid not in users:
         if not allow_create:
@@ -1069,7 +1076,7 @@ def run_server():
     print(
         f"[DiGa Server] Starting on port {PORT} | "
         f"Supabase={'ON' if supabase_enabled() else 'OFF'} | "
-        f"Users={len(users)} | Withdraws={len(withdraws)}"
+        f"Table={USERS_TABLE} | Users={len(users)} | Withdraws={len(withdraws)}"
     )
     server = ThreadingHTTPServer(("0.0.0.0", PORT), GameHandler)
     server.serve_forever()
