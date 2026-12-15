@@ -315,7 +315,7 @@
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
     }
 
-    input {
+    input, select {
       width: 100%;
       padding: 12px 14px;
       border-radius: 12px;
@@ -325,6 +325,15 @@
       font-size: 14px;
       margin: 8px 0 10px;
       outline: none;
+    }
+
+    .convert-box {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid rgba(255, 215, 0, 0.22);
+      margin-bottom: 10px;
+      font-size: 12px;
     }
 
     .leader-row {
@@ -401,11 +410,11 @@
       <div class="card">
         <div class="row-between">
           <b>الرصيد الحالي</b>
-          <span class="muted">الصندوق اليومي: <b id="homeBoxCounterTxt" style="color:var(--gold)">0 / 30</b></span>
+          <span class="muted">قيمة USDT: <b id="homeUsdtValueTxt" style="color:var(--gold)">0.000 USDT</b></span>
         </div>
         <div class="balance-box">
           <div class="balance-value" id="balanceTxt">0</div>
-          <div class="muted">نقطة</div>
+          <div class="muted">نقطة (الصندوق اليومي: <b id="homeBoxCounterTxt" style="color:#fff">0 / 30</b>)</div>
         </div>
         <div class="row-between">
           <span>⚡ الطاقة</span>
@@ -543,10 +552,28 @@
 
     <section class="page" id="page-withdraw">
       <div class="card">
-        <h3 style="margin: 0 0 6px;">طلب سحب</h3>
+        <h3 style="margin: 0 0 6px;">تحويل النقاط وطلب السحب</h3>
         <p class="muted" style="margin: 0 0 10px;">الحد الأدنى: <span id="withdrawMinLabel">2500</span> نقطة | <b id="minAdsWithdrawLabel" style="color:#fff">5</b> إعلانات | <b id="minRefsWithdrawLabel" style="color:#fff">1</b> إحالة</p>
-        <input type="text" id="walletInput" placeholder="عنوان المحفظة أو المعرف">
-        <input type="number" id="amountInput" placeholder="المبلغ المطلوب سحبه">
+
+        <div class="convert-box">
+          <div class="row-between">
+            <span class="muted">سعر التحويل:</span>
+            <b id="rateInfoTxt" style="color:var(--gold)">1000 نقطة = 0.05 USDT</b>
+          </div>
+          <div class="row-between" style="margin-top: 6px;">
+            <span class="muted">قيمة المبلغ المدخل:</span>
+            <b id="calcPreviewTxt" style="color:#fff">0.000 USDT</b>
+          </div>
+        </div>
+
+        <label class="muted" for="methodSelect">طريقة السحب</label>
+        <select id="methodSelect" onchange="updateWithdrawMethodUI()">
+          <option value="binance">Binance (USDT / Pay ID / محفظة)</option>
+          <option value="ccp">CCP (بريد الجزائر — رقم الحساب + المفتاح)</option>
+        </select>
+
+        <input type="text" id="walletInput" placeholder="أدخل Binance ID أو عنوان محفظة USDT">
+        <input type="number" id="amountInput" placeholder="المبلغ المطلوب سحبه بالنقاط (مثال: 2500)" oninput="updateWithdrawPreview()">
         <button class="btn" id="withdrawBtn" onclick="submitWithdraw()">إرسال طلب السحب</button>
       </div>
 
@@ -632,6 +659,8 @@
     let minRefsForWithdraw = 1;
     let dailyAdLimit = 25;
     let dailyEnergyAdLimit = 5;
+    let usdtPer1000Points = 0.05;
+    let dzdPerUsdt = 240;
     let pendingTaps = 0;
     let tapFlushTimer = null;
     let isFlushingTaps = false;
@@ -639,6 +668,45 @@
     let currentWheelAngle = 0;
     let isSpinning = false;
     let busyActions = {};
+
+    function pointsToUsdt(pts) {
+      return (Number(pts || 0) / 1000) * Number(usdtPer1000Points || 0.05);
+    }
+
+    function usdtToDzd(usdt) {
+      return Number(usdt || 0) * Number(dzdPerUsdt || 240);
+    }
+
+    function updateWithdrawMethodUI() {
+      const method = document.getElementById("methodSelect")?.value || "binance";
+      const walletInput = document.getElementById("walletInput");
+      if (!walletInput) return;
+      if (method === "ccp") {
+        walletInput.placeholder = "رقم CCP والمفتاح (مثال: 0012345678 مفتاح 99)";
+      } else {
+        walletInput.placeholder = "أدخل Binance Pay ID أو عنوان محفظة USDT";
+      }
+      updateWithdrawPreview();
+    }
+
+    function updateWithdrawPreview() {
+      const rateEl = document.getElementById("rateInfoTxt");
+      if (rateEl) {
+        rateEl.textContent = `1000 نقطة = ${Number(usdtPer1000Points).toFixed(3)} USDT`;
+      }
+      const amtInput = document.getElementById("amountInput");
+      const previewEl = document.getElementById("calcPreviewTxt");
+      if (!amtInput || !previewEl) return;
+      const pts = Math.max(0, parseInt(amtInput.value || "0", 10) || 0);
+      const usdtVal = pointsToUsdt(pts);
+      const method = document.getElementById("methodSelect")?.value || "binance";
+      if (method === "ccp") {
+        const dzdVal = usdtToDzd(usdtVal);
+        previewEl.textContent = `${usdtVal.toFixed(3)} USDT (~${dzdVal.toFixed(0)} د.ج)`;
+      } else {
+        previewEl.textContent = `${usdtVal.toFixed(3)} USDT`;
+      }
+    }
 
     function setBusy(key, val) {
       busyActions[key] = Boolean(val);
@@ -758,7 +826,10 @@
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
       if (btnEl) btnEl.classList.add("active");
       if (pageId === "leader") loadLeaderboard();
-      if (pageId === "withdraw") loadWithdrawHistory();
+      if (pageId === "withdraw") {
+        updateWithdrawMethodUI();
+        loadWithdrawHistory();
+      }
     }
 
     function openChannelLink() {
@@ -795,6 +866,10 @@
       return "قيد المراجعة ⏳";
     }
 
+    function getWithdrawMethodLabel(method) {
+      return method === "ccp" ? "CCP" : "Binance";
+    }
+
     function renderWithdrawHistory() {
       const container = document.getElementById("withdrawHistoryList");
       if (!container) return;
@@ -802,15 +877,20 @@
         container.innerHTML = '<div class="muted">لا توجد طلبات سحب بعد</div>';
         return;
       }
-      container.innerHTML = withdrawHistory.map(item => `
-        <div class="leader-row">
-          <div>
-            <b>${Number(item.amount || 0).toLocaleString("en-US")} نقطة</b>
-            <div class="muted">${escapeHtml(item.wallet || "")}</div>
+      container.innerHTML = withdrawHistory.map(item => {
+        const pts = Number(item.amount || 0);
+        const usdtVal = typeof item.usdt_amount === "number" ? item.usdt_amount : pointsToUsdt(pts);
+        const methodLbl = getWithdrawMethodLabel(item.method);
+        return `
+          <div class="leader-row">
+            <div>
+              <b>${pts.toLocaleString("en-US")} نقطة (${Number(usdtVal).toFixed(3)} USDT)</b>
+              <div class="muted">[${escapeHtml(methodLbl)}] ${escapeHtml(item.wallet || "")}</div>
+            </div>
+            <span class="muted" style="color:#fff;">${getWithdrawStatusLabel(item.status)}</span>
           </div>
-          <span class="muted" style="color:#fff;">${getWithdrawStatusLabel(item.status)}</span>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
     async function loadWithdrawHistory() {
@@ -915,8 +995,13 @@
     }
 
     function renderUI() {
+      const bal = Number(getDisplayBalance());
       document.getElementById("userBadge").textContent = state.name || "لاعب";
-      document.getElementById("balanceTxt").textContent = Number(getDisplayBalance()).toLocaleString("en-US");
+      document.getElementById("balanceTxt").textContent = bal.toLocaleString("en-US");
+      const homeUsdtEl = document.getElementById("homeUsdtValueTxt");
+      if (homeUsdtEl) {
+        homeUsdtEl.textContent = `${pointsToUsdt(bal).toFixed(3)} USDT`;
+      }
       const safeMaxEnergy = Math.max(1, Number(state.maxEnergy || 100));
       const safeEnergy = Math.max(0, Math.min(safeMaxEnergy, Number(state.energy ?? safeMaxEnergy)));
       document.getElementById("energyTxt").textContent = `${safeEnergy} / ${safeMaxEnergy}`;
@@ -988,6 +1073,7 @@
       }
 
       updateDailyCountdown();
+      updateWithdrawPreview();
       updateUpgradeUI();
       updateSpinUI();
       renderBoxAndAchievements();
@@ -1440,10 +1526,11 @@
 
     async function submitWithdraw() {
       if (isBusy("withdraw")) return;
+      const method = document.getElementById("methodSelect")?.value || "binance";
       const wallet = document.getElementById("walletInput").value.trim();
       const amount = parseInt(document.getElementById("amountInput").value, 10);
       if (!wallet || isNaN(amount) || amount < minWithdraw) {
-        showToast(`تحقق من المحفظة والحد الأدنى (${minWithdraw})`);
+        showToast(`تحقق من بيانات الحساب والحد الأدنى (${minWithdraw})`);
         return;
       }
       if ((state.totalAdsWatched || 0) < minAdsForWithdraw) {
@@ -1466,7 +1553,7 @@
             "Content-Type": "application/json",
             "X-Telegram-Init-Data": getInitData()
           },
-          body: JSON.stringify({ wallet, amount })
+          body: JSON.stringify({ method, wallet, amount })
         });
         const data = await res.json();
         if (data.ok && data.user) {
@@ -1481,6 +1568,8 @@
           showToast(`يجب مشاهدة ${data.requiredAds || minAdsForWithdraw} إعلانات على الأقل`);
         } else if (data.error === "refs_requirement_not_met") {
           showToast(`يجب إتمام ${data.requiredRefs || minRefsForWithdraw} إحالة على الأقل`);
+        } else if (data.error === "invalid_method") {
+          showToast("اختر طريقة سحب صحيحة (Binance أو CCP)");
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
           showToast("تعذر إتمام طلب السحب، راجع رصيدك");
@@ -1534,6 +1623,7 @@
     async function initSession() {
       buildWheelLabels();
       updateDailyCountdown();
+      updateWithdrawMethodUI();
       const initData = getInitData();
       if (!initData) {
         document.getElementById("userBadge").textContent = "خارج تيليغرام";
@@ -1559,6 +1649,8 @@
           if (typeof data.minRefsForWithdraw === "number") minRefsForWithdraw = data.minRefsForWithdraw;
           if (data.dailyAdLimit) dailyAdLimit = data.dailyAdLimit;
           if (typeof data.dailyEnergyAdLimit === "number") dailyEnergyAdLimit = data.dailyEnergyAdLimit;
+          if (typeof data.usdtPer1000Points === "number") usdtPer1000Points = data.usdtPer1000Points;
+          if (typeof data.dzdPerUsdt === "number") dzdPerUsdt = data.dzdPerUsdt;
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
           if (data.spin) spinInfo = data.spin;
           if (data.mysteryBox) boxInfo = data.mysteryBox;
