@@ -35,15 +35,15 @@ DAILY_CHALLENGE_REWARD = 75
 DAILY_TOP_TAP_ACH_IDS = {"taps_100", "taps_500", "taps_1500"}
 
 GAME_AD_ROUNDS_LIMIT = 3
-HIGHLOW_REWARD = 25
 ARCADE_REWARD_PER_STAR = 5
-ARCADE_MAX_REWARD = 40
+ARCADE_MAX_REWARD = 45
 
 CARD_PRIZES = [
-    {"coins": 15, "energy_full": False, "symbol": "🪙", "msg": "+15 نقطة من بطاقة الحظ"},
-    {"coins": 30, "energy_full": False, "symbol": "💎", "msg": "+30 نقطة من بطاقة الحظ"},
-    {"coins": 60, "energy_full": False, "symbol": "👑", "msg": "+60 نقطة من بطاقة الحظ"},
-    {"coins": 0, "energy_full": True, "symbol": "⚡", "msg": "تم شحن الطاقة بالكامل من البطاقة"},
+    {"coins": 15, "energy_full": False, "wins_streak": True, "symbol": "🪙", "shortLabel": "+15", "msg": "+15 نقطة"},
+    {"coins": 30, "energy_full": False, "wins_streak": True, "symbol": "💎", "shortLabel": "+30", "msg": "+30 نقطة"},
+    {"coins": 55, "energy_full": False, "wins_streak": True, "symbol": "👑", "shortLabel": "+55", "msg": "+55 نقطة"},
+    {"coins": 0, "energy_full": True, "wins_streak": True, "symbol": "⚡", "shortLabel": "طاقة", "msg": "شحن طاقة كامل"},
+    {"coins": 0, "energy_full": False, "wins_streak": False, "symbol": "💨", "shortLabel": "فارغة", "msg": "بطاقة فارغة (تصفير السلسلة)"},
 ]
 
 WHEEL_PRIZES = [
@@ -54,7 +54,7 @@ WHEEL_PRIZES = [
     {"id": "coins_350", "label": "+350 نقطة", "coins": 350, "energy_full": False, "weight": 2},
     {"id": "refill_energy", "label": "شحن الطاقة بالكامل ⚡", "coins": 0, "energy_full": True, "weight": 14},
     {"id": "coins_15", "label": "+15 نقطة", "coins": 15, "energy_full": False, "weight": 16},
-    {"id": "try_again", "label": "حظ أوفر في اللفة القادمة", "coins": 0, "energy_full": False, "weight": 10},
+    {"id: "try_again", "label": "حظ أوفر في اللفة القادمة", "coins": 0, "energy_full": False, "weight": 10},
 ]
 
 UPGRADE_BASE_COSTS = {
@@ -281,14 +281,6 @@ def save_withdraw_item(withdraw_item, all_withdraws_cache=None):
     return True
 
 
-def random_hl_number(exclude=None):
-    for _ in range(10):
-        n = 1 + (int.from_bytes(os.urandom(2), "big") % 99)
-        if exclude is None or n != exclude:
-            return n
-    return 50
-
-
 def create_default_user(user_id, name="لاعب"):
     now = int(time.time())
     t_key = today_str()
@@ -319,9 +311,7 @@ def create_default_user(user_id, name="لاعب"):
         "lastBoxDate": t_key,
         "cardsLeftToday": 1,
         "cardsAdUsedToday": 0,
-        "hlLeftToday": 3,
-        "hlAdUsedToday": 0,
-        "hlCurrentNum": 50,
+        "cardsStreakToday": 0,
         "arcadeLeftToday": 3,
         "arcadeAdUsedToday": 0,
         "lastGamesDate": t_key,
@@ -367,9 +357,7 @@ def normalize_user_state(u, name_hint=None):
     u.setdefault("lastBoxDate", t_key)
     u.setdefault("cardsLeftToday", 1)
     u.setdefault("cardsAdUsedToday", 0)
-    u.setdefault("hlLeftToday", 3)
-    u.setdefault("hlAdUsedToday", 0)
-    u.setdefault("hlCurrentNum", 50)
+    u.setdefault("cardsStreakToday", 0)
     u.setdefault("arcadeLeftToday", 3)
     u.setdefault("arcadeAdUsedToday", 0)
     u.setdefault("lastGamesDate", t_key)
@@ -417,9 +405,7 @@ def normalize_user_state(u, name_hint=None):
         u["lastGamesDate"] = t_key
         u["cardsLeftToday"] = 1
         u["cardsAdUsedToday"] = 0
-        u["hlLeftToday"] = 3
-        u["hlAdUsedToday"] = 0
-        u["hlCurrentNum"] = random_hl_number()
+        u["cardsStreakToday"] = 0
         u["arcadeLeftToday"] = 3
         u["arcadeAdUsedToday"] = 0
 
@@ -466,9 +452,7 @@ def get_games_info(u):
     return {
         "cardsLeft": max(0, int(u.get("cardsLeftToday") or 0)),
         "cardsAdLeft": max(0, GAME_AD_ROUNDS_LIMIT - int(u.get("cardsAdUsedToday") or 0)),
-        "hlLeft": max(0, int(u.get("hlLeftToday") or 0)),
-        "hlAdLeft": max(0, GAME_AD_ROUNDS_LIMIT - int(u.get("hlAdUsedToday") or 0)),
-        "hlCurrentNum": int(u.get("hlCurrentNum") or 50),
+        "cardsStreak": max(0, int(u.get("cardsStreakToday") or 0)),
         "arcadeLeft": max(0, int(u.get("arcadeLeftToday") or 0)),
         "arcadeAdLeft": max(0, GAME_AD_ROUNDS_LIMIT - int(u.get("arcadeAdUsedToday") or 0)),
         "arcadeMaxReward": ARCADE_MAX_REWARD,
@@ -781,51 +765,42 @@ class GameHandler(BaseHTTPRequestHandler):
             if int(u.get("cardsLeftToday") or 0) <= 0:
                 self.send_json(200, {"ok": False, "error": "no_card_rounds", "user": u, "games": get_games_info(u)})
                 return
+            try:
+                picked_idx = int(body.get("cardIndex") or 0)
+            except Exception:
+                picked_idx = 0
+            picked_idx = max(0, min(2, picked_idx))
+
             u["cardsLeftToday"] = int(u["cardsLeftToday"]) - 1
-            idx = int.from_bytes(os.urandom(2), "big") % len(CARD_PRIZES)
-            prize = CARD_PRIZES[idx]
-            if prize["coins"] > 0:
-                u["balance"] = int(u.get("balance") or 0) + int(prize["coins"])
+            revealed = [
+                CARD_PRIZES[int.from_bytes(os.urandom(2), "big") % len(CARD_PRIZES)],
+                CARD_PRIZES[int.from_bytes(os.urandom(2), "big") % len(CARD_PRIZES)],
+                CARD_PRIZES[int.from_bytes(os.urandom(2), "big") % len(CARD_PRIZES)],
+            ]
+            prize = revealed[picked_idx]
+
+            streak_bonus = 0
+            if prize.get("wins_streak"):
+                u["cardsStreakToday"] = int(u.get("cardsStreakToday") or 0) + 1
+                streak_bonus = min(20, max(0, int(u["cardsStreakToday"]) - 1) * 5)
+            else:
+                u["cardsStreakToday"] = 0
+
+            total_coins = int(prize["coins"]) + streak_bonus
+            if total_coins > 0:
+                u["balance"] = int(u.get("balance") or 0) + total_coins
             if prize.get("energy_full"):
                 u["energy"] = int(u.get("maxEnergy") or 100)
                 u["lastEnergyUpdate"] = int(time.time())
+
+            bonus_txt = f" (+{streak_bonus} مكافأة سلسلة)" if streak_bonus > 0 else ""
+            msg = f"{prize['msg']}{bonus_txt}"
             save_user(u, users)
             self.send_json(200, {
                 "ok": True,
-                "message": prize["msg"],
-                "symbol": prize["symbol"],
-                "user": u,
-                "games": get_games_info(u),
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/games/highlow":
-            if int(u.get("hlLeftToday") or 0) <= 0:
-                self.send_json(200, {"ok": False, "error": "no_hl_rounds", "user": u, "games": get_games_info(u)})
-                return
-            choice = str(body.get("choice") or "").strip().lower()
-            if choice not in ("higher", "lower"):
-                self.send_json(200, {"ok": False, "error": "invalid_choice", "user": u, "games": get_games_info(u)})
-                return
-
-            prev_num = int(u.get("hlCurrentNum") or 50)
-            next_num = random_hl_number(exclude=prev_num)
-            u["hlLeftToday"] = int(u["hlLeftToday"]) - 1
-            u["hlCurrentNum"] = next_num
-
-            won = (choice == "higher" and next_num > prev_num) or (choice == "lower" and next_num < prev_num)
-            if won:
-                u["balance"] = int(u.get("balance") or 0) + HIGHLOW_REWARD
-                msg = f"صحيح! الرقم {next_num} (مقابل {prev_num}) — +{HIGHLOW_REWARD} نقطة"
-            else:
-                msg = f"لم تصب — الرقم كان {next_num} (مقابل {prev_num})"
-
-            save_user(u, users)
-            self.send_json(200, {
-                "ok": True,
-                "won": won,
                 "message": msg,
+                "symbol": prize["symbol"],
+                "revealedCards": revealed,
                 "user": u,
                 "games": get_games_info(u),
                 "rank": get_rank_info(u["balance"]),
@@ -840,7 +815,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 stars = int(body.get("stars") or 0)
             except Exception:
                 stars = 0
-            stars = max(0, min(8, stars))
+            stars = max(0, min(9, stars))
             reward = min(ARCADE_MAX_REWARD, stars * ARCADE_REWARD_PER_STAR)
             u["arcadeLeftToday"] = int(u["arcadeLeftToday"]) - 1
             if reward > 0:
@@ -860,7 +835,6 @@ class GameHandler(BaseHTTPRequestHandler):
             game_key = str(body.get("game") or "").strip().lower()
             field_map = {
                 "cards": ("cardsAdUsedToday", "cardsLeftToday"),
-                "highlow": ("hlAdUsedToday", "hlLeftToday"),
                 "arcade": ("arcadeAdUsedToday", "arcadeLeftToday"),
             }
             if game_key not in field_map:
