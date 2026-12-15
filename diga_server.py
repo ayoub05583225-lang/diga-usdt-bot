@@ -33,6 +33,8 @@ DAILY_AD_LIMIT = 25
 MIN_WITHDRAW = 2500
 MIN_ADS_FOR_WITHDRAW = 5
 MIN_REFS_FOR_WITHDRAW = 1
+USDT_PER_1000_POINTS = 0.05
+DZD_PER_USDT = 240.0
 
 DAILY_CHECKIN_BASE = 100
 DAILY_CHECKIN_STEP = 25
@@ -127,6 +129,10 @@ def extract_tg_name(tg_user: dict | None, fallback: str = "لاعب") -> str:
 def calc_checkin_reward(streak: int) -> int:
     s = max(1, int(streak))
     return min(DAILY_CHECKIN_MAX, DAILY_CHECKIN_BASE + (s - 1) * DAILY_CHECKIN_STEP)
+
+
+def points_to_usdt(points: int) -> float:
+    return round((max(0, int(points)) / 1000.0) * float(USDT_PER_1000_POINTS), 4)
 
 
 def get_upgrade_costs(rec: dict) -> tuple[int, int, int]:
@@ -655,6 +661,8 @@ def api_session():
             "minRefsForWithdraw": MIN_REFS_FOR_WITHDRAW,
             "dailyAdLimit": DAILY_AD_LIMIT,
             "dailyEnergyAdLimit": DAILY_ENERGY_AD_LIMIT,
+            "usdtPer1000Points": USDT_PER_1000_POINTS,
+            "dzdPerUsdt": DZD_PER_USDT,
             "nextCheckinReward": calc_checkin_reward(next_streak),
             "spin": get_spin_state(rec),
             "mysteryBox": get_mystery_box_state(rec),
@@ -1099,9 +1107,12 @@ def api_withdraw():
         return jsonify({"ok": False, "error": "unauthorized"}), 401
 
     payload = request.get_json(silent=True) or {}
+    method = str(payload.get("method", "binance")).strip().lower()
     wallet = str(payload.get("wallet", "")).strip()
     amount = parse_int(payload.get("amount", 0), default=0)
 
+    if method not in ("binance", "ccp"):
+        return jsonify({"ok": False, "error": "invalid_method"}), 400
     if len(wallet) < 6:
         return jsonify({"ok": False, "error": "invalid_wallet"}), 400
     if amount < MIN_WITHDRAW:
@@ -1133,8 +1144,10 @@ def api_withdraw():
         withdraw_entry = {
             "user_id": uid,
             "name": rec.get("name", "لاعب"),
+            "method": method,
             "wallet": wallet,
             "amount": amount,
+            "usdt_amount": points_to_usdt(amount),
             "status": "pending",
             "created_at": int(time.time()),
         }
