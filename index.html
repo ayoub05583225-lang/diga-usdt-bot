@@ -535,7 +535,7 @@
         </div>
         <div class="balance-box">
           <div class="balance-value" id="balanceTxt">0</div>
-          <div class="muted">نقطة (الصندوق اليومي: <b id="homeBoxCounterTxt" style="color:#fff">0 / 30</b>)</div>
+          <div class="muted">نقطة (الصندوق اليومي: <b id="homeBoxCounterTxt" style="color:#fff">0 / 100</b>)</div>
         </div>
         <div class="rank-progress-box">
           <div class="row-between">
@@ -703,9 +703,9 @@
       <div class="card" style="margin-top: 12px;">
         <div class="row-between" style="margin-bottom: 6px;">
           <h3 style="margin: 0;">🎁 صندوق المفاجآت اليومي</h3>
-          <span class="muted" id="boxProgressTxt">0 / 30 ضغطة</span>
+          <span class="muted" id="boxProgressTxt">0 / 100 ضغطة</span>
         </div>
-        <div class="muted" id="boxDescTxt" style="margin-bottom: 10px;">أكمل 30 ضغطة اليوم لفتح الصندوق.</div>
+        <div class="muted" id="boxDescTxt" style="margin-bottom: 10px;">أكمل 100 ضغطة اليوم لفتح الصندوق.</div>
         <div class="row-between">
           <button class="btn" style="flex: 1;" id="btnOpenBox" onclick="openMysteryBox()" disabled>غير جاهز بعد</button>
           <button class="btn btn-secondary task-btn" id="btnDoubleBox" onclick="doubleMysteryBoxWithAd()" disabled>مضاعفة بإعلان</button>
@@ -769,7 +769,7 @@
         <ul class="guide-list">
           <li><b>الإعلانات اليومية:</b> كل مشاهدة إعلان تمنحك <b>+25 نقطة</b> (حتى 25 إعلاناً يومياً = <b>625 نقطة</b> يومياً عند إكمال الحد).</li>
           <li><b>تسجيل الدخول اليومي:</b> يبدأ من <b>+100 نقطة</b> ويزيد تدريجياً مع الالتزام اليومي المتواصل.</li>
-          <li><b>عجلة الحظ والصندوق اليومي:</b> تمنحك لفات ومفاجآت إضافية بالنقاط أو شحن الطاقة بعد إكمال 30 ضغطة على الصندوق.</li>
+          <li><b>عجلة الحظ والصندوق اليومي:</b> تمنحك لفات ومفاجآت إضافية بالنقاط أو شحن الطاقة بعد إكمال 100 ضغطة على الصندوق.</li>
           <li><b>الإحالات والإنجازات:</b> كل إحالة ناجحة تمنحك <b>+100 نقطة</b> وتساعد في فتح إنجازات النقاط والإحالات وتفعيل شرط السحب.</li>
         </ul>
       </div>
@@ -847,7 +847,7 @@
 
     let upgradeCosts = { click_power: 400, max_energy: 300, ad_spin_cap: 500 };
     let spinInfo = { totalLeft: 1, adSpinsEarnedToday: 0, adSpinsLimit: 3 };
-    let boxInfo = { requiredTaps: 30, dailyTaps: 0, ready: false, openedToday: false, canDoubleWithAd: false, doubledToday: false };
+    let boxInfo = { requiredTaps: 100, dailyTaps: 0, ready: false, openedToday: false, canDoubleWithAd: false, doubledToday: false };
     let gamesInfo = {
       cardsLeft: 1,
       cardsAdLeft: 3,
@@ -1527,7 +1527,7 @@
 
     function renderBoxAndAchievements() {
       const cur = Number(boxInfo.dailyTaps ?? 0);
-      const req = Number(boxInfo.requiredTaps ?? 30);
+      const req = Number(boxInfo.requiredTaps ?? 100);
       const shownCur = Math.min(cur, req);
       document.getElementById("boxProgressTxt").textContent = `${shownCur} / ${req} ضغطة`;
       const homeCounter = document.getElementById("homeBoxCounterTxt");
@@ -1777,7 +1777,7 @@
       if (Number(dailyChallenge.tapsToday || 0) >= reqT && Number(dailyChallenge.spinsToday || 0) >= reqS) {
         dailyChallenge.completed = true;
       }
-      if (!boxInfo.openedToday && boxInfo.dailyTaps >= (boxInfo.requiredTaps || 30)) {
+      if (!boxInfo.openedToday && boxInfo.dailyTaps >= (boxInfo.requiredTaps || 100)) {
         boxInfo.ready = true;
       }
       achievementsList = achievementsList.map(ach => {
