@@ -26,11 +26,13 @@ MIN_TAP_INTERVAL_SEC = 0.15
 AD_REWARD_COOLDOWN_SEC = 5
 MAX_ENERGY_DEFAULT = 100
 ENERGY_REGEN_PER_SEC = 0.2
+DAILY_ENERGY_AD_LIMIT = 5
 REFERRAL_BONUS = 100
 DAILY_AD_REWARD = 25
 DAILY_AD_LIMIT = 25
 MIN_WITHDRAW = 2500
 MIN_ADS_FOR_WITHDRAW = 5
+MIN_REFS_FOR_WITHDRAW = 1
 
 DAILY_CHECKIN_BASE = 100
 DAILY_CHECKIN_STEP = 25
@@ -38,12 +40,14 @@ DAILY_CHECKIN_MAX = 250
 
 UPGRADE_BASE_COST_POWER = 400
 UPGRADE_BASE_COST_ENERGY = 300
+UPGRADE_BASE_COST_SPIN_CAP = 500
 ENERGY_STEP_UPGRADE = 50
 MAX_CLICK_POW = 3
 MAX_ENERGY_CAP = 500
+DEFAULT_AD_SPIN_CAP = 3
+MAX_AD_SPIN_CAP = 7
 
 DAILY_FREE_SPINS = 1
-DAILY_AD_SPINS_LIMIT = 3
 
 MYSTERY_BOX_REQUIRED_TAPS = 30
 MYSTERY_BOX_REWARDS = [
@@ -127,14 +131,19 @@ def calc_checkin_reward(streak: int) -> int:
     return min(DAILY_CHECKIN_MAX, DAILY_CHECKIN_BASE + (s - 1) * DAILY_CHECKIN_STEP)
 
 
-def get_upgrade_costs(rec: dict) -> tuple[int, int]:
+def get_upgrade_costs(rec: dict) -> tuple[int, int, int]:
     cur_pow = int(rec.get("clickPow", 1))
     cur_max_energy = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
+    cur_spin_cap = int(rec.get("adSpinCap", DEFAULT_AD_SPIN_CAP))
+
     power_level = max(0, cur_pow - 1)
     energy_level = max(0, (cur_max_energy - MAX_ENERGY_DEFAULT) // ENERGY_STEP_UPGRADE)
+    spin_cap_level = max(0, cur_spin_cap - DEFAULT_AD_SPIN_CAP)
+
     cost_power = int(UPGRADE_BASE_COST_POWER * (1.8 ** power_level))
     cost_energy = int(UPGRADE_BASE_COST_ENERGY * (1.6 ** energy_level))
-    return cost_power, cost_energy
+    cost_spin_cap = int(UPGRADE_BASE_COST_SPIN_CAP * (1.5 ** spin_cap_level))
+    return cost_power, cost_energy, cost_spin_cap
 
 
 def get_spin_state(rec: dict) -> dict:
@@ -144,6 +153,7 @@ def get_spin_state(rec: dict) -> dict:
     free_used = int(rec.get("freeSpinsUsedToday", 0)) if same_day else 0
     ad_spins_earned = int(rec.get("adSpinsEarnedToday", 0)) if same_day else 0
     ad_spins_used = int(rec.get("adSpinsUsedToday", 0)) if same_day else 0
+    spin_cap = max(DEFAULT_AD_SPIN_CAP, min(MAX_AD_SPIN_CAP, int(rec.get("adSpinCap", DEFAULT_AD_SPIN_CAP))))
     free_left = max(0, DAILY_FREE_SPINS - free_used)
     ad_left = max(0, ad_spins_earned - ad_spins_used)
     return {
@@ -152,7 +162,7 @@ def get_spin_state(rec: dict) -> dict:
         "adSpinsLeft": ad_left,
         "totalLeft": free_left + ad_left,
         "adSpinsEarnedToday": ad_spins_earned,
-        "adSpinsLimit": DAILY_AD_SPINS_LIMIT,
+        "adSpinsLimit": spin_cap,
     }
 
 
@@ -161,11 +171,15 @@ def get_mystery_box_state(rec: dict) -> dict:
     same_day = str(rec.get("boxDate", today)) == today
     daily_taps = int(rec.get("dailyTaps", 0)) if same_day else 0
     opened = bool(rec.get("boxOpenedToday", False)) if same_day else False
+    doubled = bool(rec.get("boxDoubledToday", False)) if same_day else False
+    last_coins = int(rec.get("lastBoxCoinsReward", 0)) if same_day else 0
     return {
         "requiredTaps": MYSTERY_BOX_REQUIRED_TAPS,
         "dailyTaps": daily_taps,
         "ready": (not opened) and (daily_taps >= MYSTERY_BOX_REQUIRED_TAPS),
         "openedToday": opened,
+        "doubledToday": doubled,
+        "canDoubleWithAd": opened and (not doubled) and (last_coins > 0),
     }
 
 
@@ -500,6 +514,7 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
     ads_date = str(d.get("adsDate", today))
     ads_today = int(d.get("adsToday", 0)) if ads_date == today else 0
     total_ads = max(ads_today, int(d.get("totalAdsWatched", ads_today)))
+    energy_ad_refills = int(d.get("energyAdRefillsToday", 0)) if ads_date == today else 0
 
     checkin_date = str(d.get("lastCheckinDate", ""))
     checkin_streak = max(0, int(d.get("checkinStreak", 0)))
@@ -527,18 +542,22 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
         "clicks": max(0, int(d.get("clicks", 0))),
         "adsToday": max(0, ads_today),
         "totalAdsWatched": max(0, total_ads),
+        "energyAdRefillsToday": max(0, energy_ad_refills),
         "adsDate": today,
         "lastAdTs": float(d.get("lastAdTs", 0.0)),
         "lastCheckinDate": checkin_date,
         "checkinStreak": checkin_streak,
         "claimed": claimed,
         "spinsDate": today,
+        "adSpinCap": max(DEFAULT_AD_SPIN_CAP, min(MAX_AD_SPIN_CAP, int(d.get("adSpinCap", DEFAULT_AD_SPIN_CAP)))),
         "freeSpinsUsedToday": max(0, int(d.get("freeSpinsUsedToday", 0))) if same_spin_day else 0,
         "adSpinsEarnedToday": max(0, int(d.get("adSpinsEarnedToday", 0))) if same_spin_day else 0,
         "adSpinsUsedToday": max(0, int(d.get("adSpinsUsedToday", 0))) if same_spin_day else 0,
         "dailyTaps": max(0, int(d.get("dailyTaps", 0))) if same_box_day else 0,
         "boxDate": today,
         "boxOpenedToday": bool(d.get("boxOpenedToday", False)) if same_box_day else False,
+        "boxDoubledToday": bool(d.get("boxDoubledToday", False)) if same_box_day else False,
+        "lastBoxCoinsReward": max(0, int(d.get("lastBoxCoinsReward", 0))) if same_box_day else 0,
         "claimedAchievements": d.get("claimedAchievements") if isinstance(d.get("claimedAchievements"), dict) else {},
         "referredBy": str(d.get("referredBy", "")),
         "refCount": max(0, int(d.get("refCount", 0))),
@@ -629,7 +648,7 @@ def api_session():
     with get_user_lock(uid):
         rec = load_single_user(uid, name=full_name)
         persist_single_user(rec)
-        cost_power, cost_energy = get_upgrade_costs(rec)
+        cost_power, cost_energy, cost_spin_cap = get_upgrade_costs(rec)
         next_streak = (int(rec.get("checkinStreak", 0)) + 1) if rec.get("lastCheckinDate") == yesterday_key() else 1
 
         return jsonify({
@@ -638,14 +657,20 @@ def api_session():
             "channel": CHANNEL_USERNAME,
             "minWithdraw": MIN_WITHDRAW,
             "minAdsForWithdraw": MIN_ADS_FOR_WITHDRAW,
+            "minRefsForWithdraw": MIN_REFS_FOR_WITHDRAW,
             "dailyAdLimit": DAILY_AD_LIMIT,
+            "dailyEnergyAdLimit": DAILY_ENERGY_AD_LIMIT,
             "nextCheckinReward": calc_checkin_reward(next_streak),
             "spin": get_spin_state(rec),
             "mysteryBox": get_mystery_box_state(rec),
             "achievements": get_achievements_state(rec),
             "withdraws": list_user_withdraws(uid, limit=15),
             "tasks": TASKS,
-            "upgradeCosts": {"click_power": cost_power, "max_energy": cost_energy},
+            "upgradeCosts": {
+                "click_power": cost_power,
+                "max_energy": cost_energy,
+                "ad_spin_cap": cost_spin_cap,
+            },
         })
 
 
@@ -692,6 +717,35 @@ def api_tap():
             "mysteryBox": get_mystery_box_state(rec),
             "achievements": get_achievements_state(rec),
         })
+
+
+@app.route("/api/energy/refill-ad", methods=["POST"])
+def api_energy_refill_ad():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+    uid = str(tg_user["id"])
+    with get_user_lock(uid):
+        rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
+        now_ts = time.time()
+        if now_ts - float(rec.get("lastAdTs", 0.0)) < AD_REWARD_COOLDOWN_SEC:
+            return jsonify({"ok": False, "error": "ad_cooldown", "user": rec}), 429
+
+        today = today_key()
+        rec["adsDate"] = today
+        refills_today = int(rec.get("energyAdRefillsToday", 0))
+        if refills_today >= DAILY_ENERGY_AD_LIMIT:
+            return jsonify({"ok": False, "error": "energy_ad_limit_reached", "user": rec}), 400
+
+        rec["lastAdTs"] = now_ts
+        rec["energyAdRefillsToday"] = refills_today + 1
+        rec["totalAdsWatched"] = int(rec.get("totalAdsWatched", 0)) + 1
+        rec["energy"] = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
+        rec["energyUpdatedAt"] = int(now_ts)
+        persist_single_user(rec)
+
+        return jsonify({"ok": True, "user": rec})
 
 
 @app.route("/api/task", methods=["POST"])
@@ -782,7 +836,8 @@ def api_spin_grant_ad():
         rec["totalAdsWatched"] = int(rec.get("totalAdsWatched", 0)) + 1
 
         earned_today = int(rec.get("adSpinsEarnedToday", 0))
-        if earned_today >= DAILY_AD_SPINS_LIMIT:
+        spin_cap = max(DEFAULT_AD_SPIN_CAP, min(MAX_AD_SPIN_CAP, int(rec.get("adSpinCap", DEFAULT_AD_SPIN_CAP))))
+        if earned_today >= spin_cap:
             return jsonify({"ok": False, "error": "ad_spin_limit_reached", "spin": get_spin_state(rec)}), 400
 
         rec["adSpinsEarnedToday"] = earned_today + 1
@@ -848,19 +903,61 @@ def api_open_mystery_box():
             return jsonify({"ok": False, "error": "not_enough_taps", "mysteryBox": get_mystery_box_state(rec)}), 400
 
         chosen = pick_weighted_reward(MYSTERY_BOX_REWARDS)
+        coins_amt = 0
 
         if chosen["type"] == "coins":
-            rec["balance"] = int(rec.get("balance", 0)) + int(chosen["amount"])
+            coins_amt = int(chosen["amount"])
+            rec["balance"] = int(rec.get("balance", 0)) + coins_amt
         elif chosen["type"] == "energy":
             rec["energy"] = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
             rec["energyUpdatedAt"] = int(time.time())
 
         rec["boxOpenedToday"] = True
+        rec["boxDoubledToday"] = False
+        rec["lastBoxCoinsReward"] = coins_amt
         persist_single_user(rec)
 
         return jsonify({
             "ok": True,
             "reward": chosen,
+            "user": rec,
+            "mysteryBox": get_mystery_box_state(rec),
+        })
+
+
+@app.route("/api/mystery-box/double-ad", methods=["POST"])
+def api_double_mystery_box_ad():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+    uid = str(tg_user["id"])
+    with get_user_lock(uid):
+        rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
+        now_ts = time.time()
+        if now_ts - float(rec.get("lastAdTs", 0.0)) < AD_REWARD_COOLDOWN_SEC:
+            return jsonify({"ok": False, "error": "ad_cooldown", "mysteryBox": get_mystery_box_state(rec)}), 429
+
+        today = today_key()
+        rec["boxDate"] = today
+        if not rec.get("boxOpenedToday"):
+            return jsonify({"ok": False, "error": "box_not_opened", "mysteryBox": get_mystery_box_state(rec)}), 400
+        if rec.get("boxDoubledToday"):
+            return jsonify({"ok": False, "error": "already_doubled", "mysteryBox": get_mystery_box_state(rec)}), 400
+
+        bonus = int(rec.get("lastBoxCoinsReward", 0))
+        if bonus <= 0:
+            return jsonify({"ok": False, "error": "no_coins_to_double", "mysteryBox": get_mystery_box_state(rec)}), 400
+
+        rec["lastAdTs"] = now_ts
+        rec["totalAdsWatched"] = int(rec.get("totalAdsWatched", 0)) + 1
+        rec["boxDoubledToday"] = True
+        rec["balance"] = int(rec.get("balance", 0)) + bonus
+        persist_single_user(rec)
+
+        return jsonify({
+            "ok": True,
+            "bonus": bonus,
             "user": rec,
             "mysteryBox": get_mystery_box_state(rec),
         })
@@ -914,13 +1011,13 @@ def api_upgrade():
 
     payload = request.get_json(silent=True) or {}
     upgrade_type = str(payload.get("type", "")).strip()
-    if upgrade_type not in ("click_power", "max_energy"):
+    if upgrade_type not in ("click_power", "max_energy", "ad_spin_cap"):
         return jsonify({"ok": False, "error": "invalid_upgrade_type"}), 400
 
     uid = str(tg_user["id"])
     with get_user_lock(uid):
         rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
-        cost_power, cost_energy = get_upgrade_costs(rec)
+        cost_power, cost_energy, cost_spin_cap = get_upgrade_costs(rec)
         balance = int(rec.get("balance", 0))
 
         if upgrade_type == "click_power":
@@ -931,7 +1028,7 @@ def api_upgrade():
                 return jsonify({"ok": False, "error": "insufficient_balance", "user": rec}), 400
             rec["balance"] = balance - cost_power
             rec["clickPow"] = cur_pow + 1
-        else:
+        elif upgrade_type == "max_energy":
             cur_max = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
             if cur_max >= MAX_ENERGY_CAP:
                 return jsonify({"ok": False, "error": "max_level_reached", "user": rec}), 400
@@ -941,14 +1038,27 @@ def api_upgrade():
             rec["maxEnergy"] = min(MAX_ENERGY_CAP, cur_max + ENERGY_STEP_UPGRADE)
             rec["energy"] = min(rec["maxEnergy"], int(rec.get("energy", 0)) + ENERGY_STEP_UPGRADE)
             rec["energyUpdatedAt"] = int(time.time())
+        else:
+            cur_cap = int(rec.get("adSpinCap", DEFAULT_AD_SPIN_CAP))
+            if cur_cap >= MAX_AD_SPIN_CAP:
+                return jsonify({"ok": False, "error": "max_level_reached", "user": rec}), 400
+            if balance < cost_spin_cap:
+                return jsonify({"ok": False, "error": "insufficient_balance", "user": rec}), 400
+            rec["balance"] = balance - cost_spin_cap
+            rec["adSpinCap"] = min(MAX_AD_SPIN_CAP, cur_cap + 1)
 
         persist_single_user(rec)
-        new_cost_power, new_cost_energy = get_upgrade_costs(rec)
+        new_cost_power, new_cost_energy, new_cost_spin_cap = get_upgrade_costs(rec)
         return jsonify({
             "ok": True,
             "user": rec,
+            "spin": get_spin_state(rec),
             "achievements": get_achievements_state(rec),
-            "upgradeCosts": {"click_power": new_cost_power, "max_energy": new_cost_energy},
+            "upgradeCosts": {
+                "click_power": new_cost_power,
+                "max_energy": new_cost_energy,
+                "ad_spin_cap": new_cost_spin_cap,
+            },
         })
 
 
@@ -1019,6 +1129,13 @@ def api_withdraw():
                 "ok": False,
                 "error": "ads_requirement_not_met",
                 "requiredAds": MIN_ADS_FOR_WITHDRAW,
+                "user": rec,
+            }), 400
+        if int(rec.get("refCount", 0)) < MIN_REFS_FOR_WITHDRAW:
+            return jsonify({
+                "ok": False,
+                "error": "refs_requirement_not_met",
+                "requiredRefs": MIN_REFS_FOR_WITHDRAW,
                 "user": rec,
             }), 400
         if int(rec.get("balance", 0)) < amount:
