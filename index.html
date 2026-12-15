@@ -136,22 +136,6 @@
       font-size: 12px;
     }
 
-    .energy-track {
-      height: 10px;
-      background: var(--surface-2);
-      border-radius: 999px;
-      overflow: hidden;
-      margin-top: 8px;
-    }
-
-    .energy-fill {
-      height: 100%;
-      width: 100%;
-      background: linear-gradient(90deg, #ffd700, #ff8a00);
-      border-radius: 999px;
-      transition: width 0.2s ease;
-    }
-
     .challenge-chip {
       display: inline-block;
       padding: 3px 8px;
@@ -544,19 +528,11 @@
           </div>
         </div>
         <div class="row-between" style="margin-top: 10px;">
-          <span>⚡ الطاقة</span>
-          <b id="energyTxt">100 / 100</b>
-        </div>
-        <div class="energy-track">
-          <div class="energy-fill" id="energyFill"></div>
-        </div>
-        <div class="row-between" style="margin-top: 10px;">
           <span class="muted">إعلانات اليوم: <b id="adsTxt" style="color:#fff">0 / 25</b></span>
           <span class="muted">الحد الأدنى للسحب: <b id="minWithdrawTxt" style="color:#fff">25000</b></span>
         </div>
         <div class="row-between" style="margin-top: 10px;">
           <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnQuickAdRefill" onclick="completeTask('watch_ad')">📺 إعلان (+25)</button>
-          <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnEnergyAd" onclick="refillEnergyWithAd()">⚡ شحن بإعلان (<span id="energyAdLeftTxt">5</span>)</button>
         </div>
       </div>
 
@@ -587,13 +563,6 @@
 
       <div class="card" style="margin-top: 12px;">
         <h3 style="margin: 0 0 8px;">الترقيات</h3>
-        <div class="task-item">
-          <div>
-            <b>سعة الطاقة</b>
-            <div class="muted">الحالية: <span id="upgEngCur">100</span> | التكلفة: <b id="upgEngCost" style="color:#fff">300</b></div>
-          </div>
-          <button class="btn task-btn" id="btnUpgEng" onclick="buyUpgrade('max_energy')">ترقية</button>
-        </div>
         <div class="task-item">
           <div>
             <b>حد لفات الإعلان اليومي</b>
@@ -641,7 +610,7 @@
 
       <div class="card" style="margin-top: 12px;">
         <h3 style="margin: 0 0 4px;">🎮 ألعاب ربحية مطورة</h3>
-        <div class="muted">العب واكسب نقاطاً أو طاقة مع مكافآت سلسلة ومستويات سرعة وتحدٍ أعلى.</div>
+        <div class="muted">العب واكسب نقاطاً مع مكافآت سلسلة ومستويات سرعة وتحدٍ أعلى.</div>
 
         <div class="game-subcard">
           <div class="row-between">
@@ -684,7 +653,7 @@
           <h3 style="margin: 0;">🎡 عجلة الحظ (8 خانات)</h3>
           <span class="muted">اللفات المتاحة: <b id="spinLeftTxt" style="color: var(--gold);">1</b></span>
         </div>
-        <div class="muted" id="spinResultTxt" style="margin-bottom: 6px;">لف العجلة واكسب نقاطاً أو شحن طاقة.</div>
+        <div class="muted" id="spinResultTxt" style="margin-bottom: 6px;">لف العجلة واكسب نقاطاً إضافية.</div>
 
         <div class="wheel-stage">
           <div class="wheel-pointer"></div>
@@ -769,7 +738,7 @@
         <ul class="guide-list">
           <li><b>الإعلانات اليومية:</b> كل مشاهدة إعلان تمنحك <b>+25 نقطة</b> (حتى 25 إعلاناً يومياً = <b>625 نقطة</b> يومياً عند إكمال الحد).</li>
           <li><b>تسجيل الدخول اليومي:</b> يبدأ من <b>+100 نقطة</b> ويزيد تدريجياً مع الالتزام اليومي المتواصل.</li>
-          <li><b>عجلة الحظ والصندوق اليومي:</b> تمنحك لفات ومفاجآت إضافية بالنقاط أو شحن الطاقة بعد إكمال 100 ضغطة على الصندوق.</li>
+          <li><b>عجلة الحظ والصندوق اليومي:</b> تمنحك لفات ومفاجآت إضافية بالنقاط بعد إكمال 100 ضغطة على الصندوق.</li>
           <li><b>الإحالات والإنجازات:</b> كل إحالة ناجحة تمنحك <b>+100 نقطة</b> وتساعد في فتح إنجازات النقاط والإحالات وتفعيل شرط السحب.</li>
         </ul>
       </div>
@@ -804,7 +773,6 @@
 
   <script>
     const ADSGRAM_BLOCK_ID = "65466";
-    const ENERGY_REGEN_INTERVAL_MS = 5000;
     const DAILY_TOP_TAP_ACH_IDS = ["taps_100", "taps_500", "taps_1500"];
     const WHEEL_SLICES = [
       { id: "coins_25", label: "+25" },
@@ -812,7 +780,7 @@
       { id: "coins_100", label: "+100" },
       { id: "coins_200", label: "+200" },
       { id: "coins_350", label: "+350" },
-      { id: "refill_energy", label: "طاقة ⚡" },
+      { id: "coins_40", label: "+40" },
       { id: "coins_15", label: "+15" },
       { id: "try_again", label: "حظ أوفر" }
     ];
@@ -827,13 +795,10 @@
       user_id: "",
       name: "لاعب",
       balance: 0,
-      energy: 100,
-      maxEnergy: 100,
       clickPow: 0,
       clicks: 0,
       adsToday: 0,
       totalAdsWatched: 0,
-      energyAdRefillsToday: 0,
       boxDoubledToday: false,
       lastBoxCoinsReward: 0,
       adSpinCap: 3,
@@ -845,7 +810,7 @@
       lastCheckinDate: ""
     };
 
-    let upgradeCosts = { click_power: 400, max_energy: 300, ad_spin_cap: 500 };
+    let upgradeCosts = { click_power: 400, ad_spin_cap: 500 };
     let spinInfo = { totalLeft: 1, adSpinsEarnedToday: 0, adSpinsLimit: 3 };
     let boxInfo = { requiredTaps: 100, dailyTaps: 0, ready: false, openedToday: false, canDoubleWithAd: false, doubledToday: false };
     let gamesInfo = {
@@ -874,7 +839,6 @@
     let minAdsForWithdraw = 5;
     let minRefsForWithdraw = 1;
     let dailyAdLimit = 25;
-    let dailyEnergyAdLimit = 5;
     let pointsPerUsdt = 25000;
     let dzdPerUsdt = 240;
     let pendingTaps = 0;
@@ -1500,18 +1464,11 @@
     }
 
     function updateUpgradeUI() {
-      const curMaxEng = state.maxEnergy || 100;
       const curSpinCap = state.adSpinCap || 3;
       const displayBal = getDisplayBalance();
 
-      document.getElementById("upgEngCur").textContent = curMaxEng;
-      document.getElementById("upgEngCost").textContent = upgradeCosts.max_energy;
       document.getElementById("upgSpinCapCur").textContent = curSpinCap;
       document.getElementById("upgSpinCapCost").textContent = upgradeCosts.ad_spin_cap;
-
-      const btnEng = document.getElementById("btnUpgEng");
-      btnEng.disabled = isBusy("upg_max_energy") || curMaxEng >= 500 || displayBal < upgradeCosts.max_energy;
-      btnEng.textContent = curMaxEng >= 500 ? "الحد الأقصى" : "ترقية";
 
       const btnSpinCap = document.getElementById("btnUpgSpinCap");
       btnSpinCap.disabled = isBusy("upg_ad_spin_cap") || curSpinCap >= 7 || displayBal < upgradeCosts.ad_spin_cap;
@@ -1620,26 +1577,12 @@
       if (homeUsdtEl) {
         homeUsdtEl.textContent = `${pointsToUsdt(bal).toFixed(3)} USDT`;
       }
-      const safeMaxEnergy = Math.max(1, Number(state.maxEnergy || 100));
-      const safeEnergy = Math.max(0, Math.min(safeMaxEnergy, Number(state.energy ?? safeMaxEnergy)));
-      document.getElementById("energyTxt").textContent = `${safeEnergy} / ${safeMaxEnergy}`;
-      const pct = Math.max(0, Math.min(100, (safeEnergy / safeMaxEnergy) * 100));
-      document.getElementById("energyFill").style.width = pct + "%";
 
       document.getElementById("adsTxt").textContent = `${state.adsToday || 0} / ${dailyAdLimit}`;
       document.getElementById("minWithdrawTxt").textContent = minWithdraw;
       document.getElementById("withdrawMinLabel").textContent = minWithdraw;
       document.getElementById("minAdsWithdrawLabel").textContent = minAdsForWithdraw;
       document.getElementById("minRefsWithdrawLabel").textContent = minRefsForWithdraw;
-
-      const energyAdLeft = Math.max(0, dailyEnergyAdLimit - Number(state.energyAdRefillsToday || 0));
-      const energyAdLeftEl = document.getElementById("energyAdLeftTxt");
-      if (energyAdLeftEl) energyAdLeftEl.textContent = energyAdLeft;
-
-      const btnEnergyAd = document.getElementById("btnEnergyAd");
-      if (btnEnergyAd) {
-        btnEnergyAd.disabled = isBusy("energy_ad") || energyAdLeft <= 0 || safeEnergy >= safeMaxEnergy;
-      }
 
       const quickAdBtn = document.getElementById("btnQuickAdRefill");
       if (quickAdBtn) {
@@ -1764,11 +1707,6 @@
     }
 
     document.getElementById("coinBtn").addEventListener("click", (e) => {
-      if (state.energy <= 0) {
-        showToast("الطاقة نفدت — شاهد إعلاناً أو انتظر التجديد");
-        return;
-      }
-      state.energy -= 1;
       state.clicks = Number(state.clicks || 0) + 1;
       boxInfo.dailyTaps = Number(boxInfo.dailyTaps || 0) + 1;
       dailyChallenge.tapsToday = Number(dailyChallenge.tapsToday || 0) + 1;
@@ -1797,49 +1735,6 @@
       clearTimeout(tapFlushTimer);
       tapFlushTimer = setTimeout(flushTaps, 650);
     });
-
-    async function refillEnergyWithAd() {
-      if (isBusy("energy_ad")) return;
-      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
-        showToast("تعذر تحميل خدمة الإعلانات");
-        return;
-      }
-      setBusy("energy_ad", true);
-      renderUI();
-      try {
-        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
-        await adController.show();
-      } catch (e) {
-        setBusy("energy_ad", false);
-        renderUI();
-        showToast("لم يكتمل الإعلان أو تعذر تحميله");
-        return;
-      }
-
-      try {
-        await awaitPendingTaps();
-        const res = await fetch("/api/energy/refill-ad", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Telegram-Init-Data": getInitData()
-          }
-        });
-        const data = await res.json();
-        if (data.ok && data.user) {
-          state = Object.assign({}, state, data.user);
-          showToast("تم شحن الطاقة بالكامل ⚡");
-        } else {
-          if (data.user) state = Object.assign({}, state, data.user);
-          showToast("وصلت للحد اليومي لشحن الطاقة بإعلان");
-        }
-      } catch (e) {
-        showToast("خطأ أثناء شحن الطاقة");
-      } finally {
-        setBusy("energy_ad", false);
-        renderUI();
-      }
-    }
 
     async function spinWheel() {
       if (isSpinning || isBusy("spin")) return;
@@ -2256,13 +2151,6 @@
       updateDailyCountdown();
     }, 1000);
 
-    setInterval(() => {
-      if (pendingTaps === 0 && !isFlushingTaps && state.energy < state.maxEnergy) {
-        state.energy = Math.min(state.maxEnergy, Number(state.energy || 0) + 1);
-        renderUI();
-      }
-    }, ENERGY_REGEN_INTERVAL_MS);
-
     async function initSession() {
       buildWheelLabels();
       updateDailyCountdown();
@@ -2291,7 +2179,6 @@
           if (typeof data.minAdsForWithdraw === "number") minAdsForWithdraw = data.minAdsForWithdraw;
           if (typeof data.minRefsForWithdraw === "number") minRefsForWithdraw = data.minRefsForWithdraw;
           if (data.dailyAdLimit) dailyAdLimit = data.dailyAdLimit;
-          if (typeof data.dailyEnergyAdLimit === "number") dailyEnergyAdLimit = data.dailyEnergyAdLimit;
           if (typeof data.pointsPerUsdt === "number") pointsPerUsdt = data.pointsPerUsdt;
           if (typeof data.dzdPerUsdt === "number") dzdPerUsdt = data.dzdPerUsdt;
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
