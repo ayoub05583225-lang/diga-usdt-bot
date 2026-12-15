@@ -21,7 +21,7 @@ DB_FILE = "diga_db.json"
 WITHDRAWS_FILE = "withdraws.json"
 
 MAX_TAPS_PER_REQUEST = 30
-MIN_TAP_INTERVAL_SEC = 0.5
+MIN_TAP_INTERVAL_SEC = 0.25
 MAX_ENERGY_DEFAULT = 100
 ENERGY_REGEN_PER_SEC = 1.0
 REFERRAL_BONUS = 100
@@ -361,11 +361,8 @@ def sb_list_top_users(limit: int = 20) -> list[dict]:
     if not sb_enabled():
         return []
     try:
-        safe_limit = max(1, min(100, int(limit)))
-        url = (
-            f"{SUPABASE_URL}/rest/v1/users"
-            f"?select=user_id,data&order=data-%3E%3Ebalance.desc.nullslast&limit={safe_limit}"
-        )
+        safe_limit = max(1, min(200, int(limit) * 5))
+        url = f"{SUPABASE_URL}/rest/v1/users?select=user_id,data&limit={safe_limit}"
         req = urllib.request.Request(url, headers=sb_headers(), method="GET")
         with urllib.request.urlopen(req, timeout=8) as resp:
             rows = json.loads(resp.read().decode("utf-8"))
@@ -381,7 +378,8 @@ def sb_list_top_users(limit: int = 20) -> list[dict]:
                 except Exception:
                     raw_data = {}
             out.append(normalize_user_record(uid, raw_data))
-        return out
+        out.sort(key=lambda item: int(item.get("balance", 0)), reverse=True)
+        return out[: max(1, min(100, int(limit)))]
     except Exception as exc:
         print("Supabase list top users error:", exc)
         return []
