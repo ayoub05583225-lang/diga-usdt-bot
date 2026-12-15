@@ -34,6 +34,18 @@ DAILY_CHALLENGE_SPINS = 1
 DAILY_CHALLENGE_REWARD = 75
 DAILY_TOP_TAP_ACH_IDS = {"taps_100", "taps_500", "taps_1500"}
 
+GAME_AD_ROUNDS_LIMIT = 3
+HIGHLOW_REWARD = 25
+ARCADE_REWARD_PER_STAR = 5
+ARCADE_MAX_REWARD = 40
+
+CARD_PRIZES = [
+    {"coins": 15, "energy_full": False, "symbol": "🪙", "msg": "+15 نقطة من بطاقة الحظ"},
+    {"coins": 30, "energy_full": False, "symbol": "💎", "msg": "+30 نقطة من بطاقة الحظ"},
+    {"coins": 60, "energy_full": False, "symbol": "👑", "msg": "+60 نقطة من بطاقة الحظ"},
+    {"coins": 0, "energy_full": True, "symbol": "⚡", "msg": "تم شحن الطاقة بالكامل من البطاقة"},
+]
+
 WHEEL_PRIZES = [
     {"id": "coins_25", "label": "+25 نقطة", "coins": 25, "energy_full": False, "weight": 22},
     {"id": "coins_50", "label": "+50 نقطة", "coins": 50, "energy_full": False, "weight": 18},
@@ -269,6 +281,14 @@ def save_withdraw_item(withdraw_item, all_withdraws_cache=None):
     return True
 
 
+def random_hl_number(exclude=None):
+    for _ in range(10):
+        n = 1 + (int.from_bytes(os.urandom(2), "big") % 99)
+        if exclude is None or n != exclude:
+            return n
+    return 50
+
+
 def create_default_user(user_id, name="لاعب"):
     now = int(time.time())
     t_key = today_str()
@@ -297,6 +317,14 @@ def create_default_user(user_id, name="لاعب"):
         "boxDoubledToday": False,
         "lastBoxCoinsReward": 0,
         "lastBoxDate": t_key,
+        "cardsLeftToday": 1,
+        "cardsAdUsedToday": 0,
+        "hlLeftToday": 3,
+        "hlAdUsedToday": 0,
+        "hlCurrentNum": 50,
+        "arcadeLeftToday": 3,
+        "arcadeAdUsedToday": 0,
+        "lastGamesDate": t_key,
         "adSpinCap": 3,
         "refCount": 0,
         "refEarn": 0,
@@ -337,6 +365,14 @@ def normalize_user_state(u, name_hint=None):
     u.setdefault("boxDoubledToday", False)
     u.setdefault("lastBoxCoinsReward", 0)
     u.setdefault("lastBoxDate", t_key)
+    u.setdefault("cardsLeftToday", 1)
+    u.setdefault("cardsAdUsedToday", 0)
+    u.setdefault("hlLeftToday", 3)
+    u.setdefault("hlAdUsedToday", 0)
+    u.setdefault("hlCurrentNum", 50)
+    u.setdefault("arcadeLeftToday", 3)
+    u.setdefault("arcadeAdUsedToday", 0)
+    u.setdefault("lastGamesDate", t_key)
     u.setdefault("adSpinCap", 3)
     u["adSpinCap"] = max(3, min(7, int(u.get("adSpinCap") or 3)))
     u.setdefault("refCount", 0)
@@ -377,6 +413,16 @@ def normalize_user_state(u, name_hint=None):
         u["boxDoubledToday"] = False
         u["lastBoxCoinsReward"] = 0
 
+    if u.get("lastGamesDate") != t_key:
+        u["lastGamesDate"] = t_key
+        u["cardsLeftToday"] = 1
+        u["cardsAdUsedToday"] = 0
+        u["hlLeftToday"] = 3
+        u["hlAdUsedToday"] = 0
+        u["hlCurrentNum"] = random_hl_number()
+        u["arcadeLeftToday"] = 3
+        u["arcadeAdUsedToday"] = 0
+
     if u.get("dailyTopTapAchDate") != t_key:
         u["dailyTopTapAchDate"] = t_key
         for ach_id in DAILY_TOP_TAP_ACH_IDS:
@@ -414,6 +460,19 @@ def get_or_create_user(users, user_id, name="لاعب", allow_create=True):
         users[uid] = create_default_user(uid, name=name)
 
     return normalize_user_state(users[uid], name_hint=name)
+
+
+def get_games_info(u):
+    return {
+        "cardsLeft": max(0, int(u.get("cardsLeftToday") or 0)),
+        "cardsAdLeft": max(0, GAME_AD_ROUNDS_LIMIT - int(u.get("cardsAdUsedToday") or 0)),
+        "hlLeft": max(0, int(u.get("hlLeftToday") or 0)),
+        "hlAdLeft": max(0, GAME_AD_ROUNDS_LIMIT - int(u.get("hlAdUsedToday") or 0)),
+        "hlCurrentNum": int(u.get("hlCurrentNum") or 50),
+        "arcadeLeft": max(0, int(u.get("arcadeLeftToday") or 0)),
+        "arcadeAdLeft": max(0, GAME_AD_ROUNDS_LIMIT - int(u.get("arcadeAdUsedToday") or 0)),
+        "arcadeMaxReward": ARCADE_MAX_REWARD,
+    }
 
 
 def get_rank_info(balance):
@@ -709,12 +768,113 @@ class GameHandler(BaseHTTPRequestHandler):
                 "nextCheckinReward": get_next_checkin_reward(u),
                 "spin": get_spin_info(u),
                 "mysteryBox": get_box_info(u),
+                "games": get_games_info(u),
                 "dailyChallenge": get_daily_challenge_info(u),
                 "rank": get_rank_info(u["balance"]),
                 "achievements": get_achievements_payload(u),
                 "upgradeCosts": get_upgrade_costs(u),
                 "withdraws": user_withdraws_list(withdraws, tg_user["id"]),
             })
+            return
+
+        if path == "/api/games/cards":
+            if int(u.get("cardsLeftToday") or 0) <= 0:
+                self.send_json(200, {"ok": False, "error": "no_card_rounds", "user": u, "games": get_games_info(u)})
+                return
+            u["cardsLeftToday"] = int(u["cardsLeftToday"]) - 1
+            idx = int.from_bytes(os.urandom(2), "big") % len(CARD_PRIZES)
+            prize = CARD_PRIZES[idx]
+            if prize["coins"] > 0:
+                u["balance"] = int(u.get("balance") or 0) + int(prize["coins"])
+            if prize.get("energy_full"):
+                u["energy"] = int(u.get("maxEnergy") or 100)
+                u["lastEnergyUpdate"] = int(time.time())
+            save_user(u, users)
+            self.send_json(200, {
+                "ok": True,
+                "message": prize["msg"],
+                "symbol": prize["symbol"],
+                "user": u,
+                "games": get_games_info(u),
+                "rank": get_rank_info(u["balance"]),
+            })
+            return
+
+        if path == "/api/games/highlow":
+            if int(u.get("hlLeftToday") or 0) <= 0:
+                self.send_json(200, {"ok": False, "error": "no_hl_rounds", "user": u, "games": get_games_info(u)})
+                return
+            choice = str(body.get("choice") or "").strip().lower()
+            if choice not in ("higher", "lower"):
+                self.send_json(200, {"ok": False, "error": "invalid_choice", "user": u, "games": get_games_info(u)})
+                return
+
+            prev_num = int(u.get("hlCurrentNum") or 50)
+            next_num = random_hl_number(exclude=prev_num)
+            u["hlLeftToday"] = int(u["hlLeftToday"]) - 1
+            u["hlCurrentNum"] = next_num
+
+            won = (choice == "higher" and next_num > prev_num) or (choice == "lower" and next_num < prev_num)
+            if won:
+                u["balance"] = int(u.get("balance") or 0) + HIGHLOW_REWARD
+                msg = f"صحيح! الرقم {next_num} (مقابل {prev_num}) — +{HIGHLOW_REWARD} نقطة"
+            else:
+                msg = f"لم تصب — الرقم كان {next_num} (مقابل {prev_num})"
+
+            save_user(u, users)
+            self.send_json(200, {
+                "ok": True,
+                "won": won,
+                "message": msg,
+                "user": u,
+                "games": get_games_info(u),
+                "rank": get_rank_info(u["balance"]),
+            })
+            return
+
+        if path == "/api/games/arcade":
+            if int(u.get("arcadeLeftToday") or 0) <= 0:
+                self.send_json(200, {"ok": False, "error": "no_arcade_rounds", "user": u, "games": get_games_info(u)})
+                return
+            try:
+                stars = int(body.get("stars") or 0)
+            except Exception:
+                stars = 0
+            stars = max(0, min(8, stars))
+            reward = min(ARCADE_MAX_REWARD, stars * ARCADE_REWARD_PER_STAR)
+            u["arcadeLeftToday"] = int(u["arcadeLeftToday"]) - 1
+            if reward > 0:
+                u["balance"] = int(u.get("balance") or 0) + reward
+            save_user(u, users)
+            self.send_json(200, {
+                "ok": True,
+                "reward": reward,
+                "message": f"جمعت {stars} نجوم — +{reward} نقطة",
+                "user": u,
+                "games": get_games_info(u),
+                "rank": get_rank_info(u["balance"]),
+            })
+            return
+
+        if path == "/api/games/grant-ad":
+            game_key = str(body.get("game") or "").strip().lower()
+            field_map = {
+                "cards": ("cardsAdUsedToday", "cardsLeftToday"),
+                "highlow": ("hlAdUsedToday", "hlLeftToday"),
+                "arcade": ("arcadeAdUsedToday", "arcadeLeftToday"),
+            }
+            if game_key not in field_map:
+                self.send_json(200, {"ok": False, "error": "unknown_game", "user": u, "games": get_games_info(u)})
+                return
+            used_field, left_field = field_map[game_key]
+            used_today = int(u.get(used_field) or 0)
+            if used_today >= GAME_AD_ROUNDS_LIMIT:
+                self.send_json(200, {"ok": False, "error": "game_ad_limit", "user": u, "games": get_games_info(u)})
+                return
+            u[used_field] = used_today + 1
+            u[left_field] = int(u.get(left_field) or 0) + 1
+            save_user(u, users)
+            self.send_json(200, {"ok": True, "user": u, "games": get_games_info(u)})
             return
 
         if path == "/api/tap":
