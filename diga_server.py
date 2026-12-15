@@ -32,6 +32,7 @@ DAILY_BOX_TAPS = 30
 DAILY_CHALLENGE_TAPS = 3
 DAILY_CHALLENGE_SPINS = 1
 DAILY_CHALLENGE_REWARD = 75
+DAILY_TOP_TAP_ACH_IDS = {"taps_100", "taps_500", "taps_1500"}
 
 WHEEL_PRIZES = [
     {"id": "coins_25", "label": "+25 نقطة", "coins": 25, "energy_full": False, "weight": 22},
@@ -304,6 +305,7 @@ def create_default_user(user_id, name="لاعب"):
         "lastCheckinDate": "",
         "claimed": {},
         "claimedAchievements": {},
+        "dailyTopTapAchDate": t_key,
     }
 
 
@@ -346,6 +348,7 @@ def normalize_user_state(u, name_hint=None):
         u["claimed"] = {}
     if not isinstance(u.get("claimedAchievements"), dict):
         u["claimedAchievements"] = {}
+    u.setdefault("dailyTopTapAchDate", t_key)
 
     if name_hint and (not u.get("name") or u.get("name") == "لاعب"):
         u["name"] = name_hint
@@ -373,6 +376,11 @@ def normalize_user_state(u, name_hint=None):
         u["boxOpenedToday"] = False
         u["boxDoubledToday"] = False
         u["lastBoxCoinsReward"] = 0
+
+    if u.get("dailyTopTapAchDate") != t_key:
+        u["dailyTopTapAchDate"] = t_key
+        for ach_id in DAILY_TOP_TAP_ACH_IDS:
+            u["claimedAchievements"].pop(ach_id, None)
 
     if u.get("lastCheckinDate") and u.get("lastCheckinDate") not in (t_key, y_key):
         u["checkinStreak"] = 0
@@ -500,10 +508,12 @@ def get_achievements_payload(u):
     claimed_map = u.get("claimedAchievements") or {}
     out = []
     for ach in ACHIEVEMENTS_DEF:
+        is_claimed = bool(claimed_map.get(ach["id"]))
+        if ach["id"] in DAILY_TOP_TAP_ACH_IDS and is_claimed:
+            continue
         metric = ach["metric"]
         current = int(u.get(metric) or 0)
         target = int(ach["target"])
-        is_claimed = bool(claimed_map.get(ach["id"]))
         unlocked = is_claimed or (current >= target)
         out.append({
             "id": ach["id"],
@@ -864,6 +874,8 @@ class GameHandler(BaseHTTPRequestHandler):
                 return
             reward = int(ach_def["reward"])
             claimed_map[ach_id] = True
+            if ach_id in DAILY_TOP_TAP_ACH_IDS:
+                u["dailyTopTapAchDate"] = today_str()
             u["balance"] = int(u.get("balance") or 0) + reward
             save_user(u, users)
             self.send_json(200, {
