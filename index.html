@@ -536,6 +536,14 @@
         <input type="number" id="amountInput" placeholder="المبلغ المطلوب سحبه">
         <button class="btn" id="withdrawBtn" onclick="submitWithdraw()">إرسال طلب السحب</button>
       </div>
+
+      <div class="card" style="margin-top: 12px;">
+        <div class="row-between" style="margin-bottom: 8px;">
+          <h3 style="margin: 0;">سجل طلبات السحب</h3>
+          <button class="btn btn-secondary task-btn" onclick="loadWithdrawHistory()">تحديث</button>
+        </div>
+        <div id="withdrawHistoryList"><div class="muted">لا توجد طلبات سحب بعد</div></div>
+      </div>
     </section>
 
     <section class="page" id="page-leader">
@@ -597,6 +605,7 @@
     let spinInfo = { totalLeft: 1, adSpinsEarnedToday: 0, adSpinsLimit: 3 };
     let boxInfo = { requiredTaps: 30, dailyTaps: 0, ready: false, openedToday: false };
     let achievementsList = [];
+    let withdrawHistory = [];
     let channelHandle = "@ayoubhub";
     let nextCheckinReward = 100;
     let minWithdraw = 1000;
@@ -626,6 +635,35 @@
         await flushTaps();
       }
     }
+
+    function flushTapsOnExit() {
+      if (pendingTaps <= 0) return;
+      const initData = getInitData();
+      if (!initData) return;
+      const countToSend = Math.min(30, pendingTaps);
+      pendingTaps -= countToSend;
+      fetch("/api/tap", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Init-Data": initData
+        },
+        body: JSON.stringify({ taps: countToSend }),
+        keepalive: true
+      }).catch(() => {});
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        clearTimeout(tapFlushTimer);
+        flushTapsOnExit();
+      }
+    });
+
+    window.addEventListener("pagehide", () => {
+      clearTimeout(tapFlushTimer);
+      flushTapsOnExit();
+    });
 
     function buildWheelLabels() {
       const disc = document.getElementById("wheelDisc");
@@ -681,6 +719,7 @@
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
       if (btnEl) btnEl.classList.add("active");
       if (pageId === "leader") loadLeaderboard();
+      if (pageId === "withdraw") loadWithdrawHistory();
     }
 
     function openChannelLink() {
@@ -695,6 +734,59 @@
       } else {
         window.open(url, "_blank", "noopener,noreferrer");
       }
+    }
+
+    function getChannelErrorMessage(errCode, ch) {
+      const chLabel = ch || channelHandle || "القناة";
+      if (errCode === "not_channel_member") {
+        return `انضم إلى ${chLabel} أولاً ثم اضغط إتمام.`;
+      }
+      if (errCode === "bot_token_missing") {
+        return "إعداد BOT_TOKEN ناقص في الخادم، لا يمكن التحقق من الاشتراك.";
+      }
+      if (errCode === "channel_not_configured") {
+        return "لم يتم ضبط معرف القناة في إعدادات الخادم.";
+      }
+      return `تعذر التحقق من ${chLabel}. تأكد من إضافة البوت مشرفاً في القناة.`;
+    }
+
+    function getWithdrawStatusLabel(status) {
+      if (status === "approved" || status === "completed" || status === "paid") return "مكتمل ✅";
+      if (status === "rejected" || status === "cancelled") return "مرفوض ❌";
+      return "قيد المراجعة ⏳";
+    }
+
+    function renderWithdrawHistory() {
+      const container = document.getElementById("withdrawHistoryList");
+      if (!container) return;
+      if (!Array.isArray(withdrawHistory) || withdrawHistory.length === 0) {
+        container.innerHTML = '<div class="muted">لا توجد طلبات سحب بعد</div>';
+        return;
+      }
+      container.innerHTML = withdrawHistory.map(item => `
+        <div class="leader-row">
+          <div>
+            <b>${Number(item.amount || 0).toLocaleString("en-US")} نقطة</b>
+            <div class="muted">${escapeHtml(item.wallet || "")}</div>
+          </div>
+          <span class="muted" style="color:#fff;">${getWithdrawStatusLabel(item.status)}</span>
+        </div>
+      `).join("");
+    }
+
+    async function loadWithdrawHistory() {
+      const initData = getInitData();
+      if (!initData) return;
+      try {
+        const res = await fetch("/api/withdraws", {
+          headers: { "X-Telegram-Init-Data": initData }
+        });
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.withdraws)) {
+          withdrawHistory = data.withdraws;
+          renderWithdrawHistory();
+        }
+      } catch (e) {}
     }
 
     function getDisplayBalance() {
@@ -829,6 +921,7 @@
       updateUpgradeUI();
       updateSpinUI();
       renderBoxAndAchievements();
+      renderWithdrawHistory();
     }
 
     function spawnFloatingText(x, y, text) {
@@ -1151,12 +1244,10 @@
           showToast(`تمت إضافة +${data.reward} نقطة`);
         } else if (taskId === "join_channel") {
           if (data.channel) channelHandle = data.channel;
+          const detailMsg = getChannelErrorMessage(data.error, data.channel);
+          document.getElementById("channelPromptText").textContent = detailMsg;
           document.getElementById("channelPrompt").style.display = "block";
-          if (data.error === "not_channel_member") {
-            showToast(`انضم إلى القناة ${data.channel || ""} أولاً ثم اضغط إتمام`);
-          } else {
-            showToast("تعذر التحقق من القناة، تأكد من إضافة البوت مشرفاً فيها");
-          }
+          showToast(detailMsg);
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
           showToast("لا يمكن تنفيذ المهمة الآن");
@@ -1201,6 +1292,9 @@
         const data = await res.json();
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
+          if (data.withdraw) {
+            withdrawHistory = [data.withdraw, ...withdrawHistory].slice(0, 15);
+          }
           document.getElementById("walletInput").value = "";
           document.getElementById("amountInput").value = "";
           showToast("تم إرسال طلب السحب بنجاح");
@@ -1279,6 +1373,7 @@
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.achievements) achievementsList = data.achievements;
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
+          if (Array.isArray(data.withdraws)) withdrawHistory = data.withdraws;
         } else {
           showToast("تعذر التحقق من جلسة تيليغرام");
         }
