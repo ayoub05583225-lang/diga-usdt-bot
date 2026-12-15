@@ -336,6 +336,18 @@
       font-size: 12px;
     }
 
+    .guide-list {
+      margin: 8px 0 0;
+      padding-right: 18px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.75;
+    }
+
+    .guide-list b {
+      color: var(--text);
+    }
+
     .leader-row {
       display: flex;
       align-items: center;
@@ -575,6 +587,17 @@
         <input type="text" id="walletInput" placeholder="أدخل Binance ID أو عنوان محفظة USDT">
         <input type="number" id="amountInput" placeholder="المبلغ المطلوب سحبه بالنقاط (مثال: 25000)" oninput="updateWithdrawPreview()">
         <button class="btn" id="withdrawBtn" onclick="submitWithdraw()">إرسال طلب السحب</button>
+      </div>
+
+      <div class="card">
+        <h3 style="margin: 0 0 4px;">كيف تجمع 25,000 نقطة (1.000 USDT)؟</h3>
+        <div class="muted">يعتمد الوصول إلى 25,000 نقطة على الجمع اليومي المنتظم من المصادر التالية:</div>
+        <ul class="guide-list">
+          <li><b>الإعلانات اليومية:</b> كل مشاهدة إعلان تمنحك <b>+25 نقطة</b> (حتى 25 إعلاناً يومياً = <b>625 نقطة</b> يومياً عند إكمال الحد).</li>
+          <li><b>تسجيل الدخول اليومي:</b> يبدأ من <b>+100 نقطة</b> ويزيد تدريجياً مع الالتزام اليومي المتواصل.</li>
+          <li><b>عجلة الحظ والصندوق اليومي:</b> تمنحك لفات ومفاجآت إضافية بالنقاط أو شحن الطاقة بعد إكمال 30 ضغطة على الصندوق.</li>
+          <li><b>الإحالات والإنجازات:</b> كل إحالة ناجحة تمنحك <b>+100 نقطة</b> وتساعد في فتح إنجازات النقاط والإحالات وتفعيل شرط السحب.</li>
+        </ul>
       </div>
 
       <div class="card" style="margin-top: 12px;">
