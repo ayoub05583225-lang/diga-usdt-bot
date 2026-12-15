@@ -21,25 +21,26 @@ ALLOW_INSECURE_DEV = os.environ.get("ALLOW_INSECURE_DEV", "0").strip() == "1"
 DB_FILE = "diga_db.json"
 WITHDRAWS_FILE = "withdraws.json"
 
-MAX_TAPS_PER_REQUEST = 30
+MAX_TAPS_PER_REQUEST = 25
 MIN_TAP_INTERVAL_SEC = 0.15
 AD_REWARD_COOLDOWN_SEC = 5
 MAX_ENERGY_DEFAULT = 100
-ENERGY_REGEN_PER_SEC = 1.0
+ENERGY_REGEN_PER_SEC = 0.2
 REFERRAL_BONUS = 100
 DAILY_AD_REWARD = 25
 DAILY_AD_LIMIT = 25
-MIN_WITHDRAW = 1000
+MIN_WITHDRAW = 2500
+MIN_ADS_FOR_WITHDRAW = 5
 
 DAILY_CHECKIN_BASE = 100
 DAILY_CHECKIN_STEP = 25
 DAILY_CHECKIN_MAX = 250
 
-UPGRADE_BASE_COST_POWER = 250
-UPGRADE_BASE_COST_ENERGY = 200
+UPGRADE_BASE_COST_POWER = 400
+UPGRADE_BASE_COST_ENERGY = 300
 ENERGY_STEP_UPGRADE = 50
-MAX_CLICK_POW = 20
-MAX_ENERGY_CAP = 1000
+MAX_CLICK_POW = 3
+MAX_ENERGY_CAP = 500
 
 DAILY_FREE_SPINS = 1
 DAILY_AD_SPINS_LIMIT = 3
@@ -131,8 +132,8 @@ def get_upgrade_costs(rec: dict) -> tuple[int, int]:
     cur_max_energy = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
     power_level = max(0, cur_pow - 1)
     energy_level = max(0, (cur_max_energy - MAX_ENERGY_DEFAULT) // ENERGY_STEP_UPGRADE)
-    cost_power = int(UPGRADE_BASE_COST_POWER * (1.6 ** power_level))
-    cost_energy = int(UPGRADE_BASE_COST_ENERGY * (1.5 ** energy_level))
+    cost_power = int(UPGRADE_BASE_COST_POWER * (1.8 ** power_level))
+    cost_energy = int(UPGRADE_BASE_COST_ENERGY * (1.6 ** energy_level))
     return cost_power, cost_energy
 
 
@@ -498,6 +499,7 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
 
     ads_date = str(d.get("adsDate", today))
     ads_today = int(d.get("adsToday", 0)) if ads_date == today else 0
+    total_ads = max(ads_today, int(d.get("totalAdsWatched", ads_today)))
 
     checkin_date = str(d.get("lastCheckinDate", ""))
     checkin_streak = max(0, int(d.get("checkinStreak", 0)))
@@ -524,6 +526,7 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
         "clickPow": max(1, min(MAX_CLICK_POW, int(d.get("clickPow", 1)))),
         "clicks": max(0, int(d.get("clicks", 0))),
         "adsToday": max(0, ads_today),
+        "totalAdsWatched": max(0, total_ads),
         "adsDate": today,
         "lastAdTs": float(d.get("lastAdTs", 0.0)),
         "lastCheckinDate": checkin_date,
@@ -634,6 +637,7 @@ def api_session():
             "user": rec,
             "channel": CHANNEL_USERNAME,
             "minWithdraw": MIN_WITHDRAW,
+            "minAdsForWithdraw": MIN_ADS_FOR_WITHDRAW,
             "dailyAdLimit": DAILY_AD_LIMIT,
             "nextCheckinReward": calc_checkin_reward(next_streak),
             "spin": get_spin_state(rec),
@@ -723,6 +727,7 @@ def api_task():
                 return jsonify({"ok": False, "error": "daily_ad_limit_reached", "user": rec}), 400
             rec["lastAdTs"] = now_ts
             rec["adsToday"] = int(rec.get("adsToday", 0)) + 1
+            rec["totalAdsWatched"] = int(rec.get("totalAdsWatched", 0)) + 1
             rec["adsDate"] = today
             rec["balance"] = int(rec.get("balance", 0)) + reward
         elif task_id == "join_channel":
@@ -774,6 +779,7 @@ def api_spin_grant_ad():
         today = today_key()
         rec["spinsDate"] = today
         rec["lastAdTs"] = now_ts
+        rec["totalAdsWatched"] = int(rec.get("totalAdsWatched", 0)) + 1
 
         earned_today = int(rec.get("adSpinsEarnedToday", 0))
         if earned_today >= DAILY_AD_SPINS_LIMIT:
@@ -1008,6 +1014,13 @@ def api_withdraw():
     uid = str(tg_user["id"])
     with get_user_lock(uid):
         rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
+        if int(rec.get("totalAdsWatched", 0)) < MIN_ADS_FOR_WITHDRAW:
+            return jsonify({
+                "ok": False,
+                "error": "ads_requirement_not_met",
+                "requiredAds": MIN_ADS_FOR_WITHDRAW,
+                "user": rec,
+            }), 400
         if int(rec.get("balance", 0)) < amount:
             return jsonify({"ok": False, "error": "insufficient_balance"}), 400
 
