@@ -30,10 +30,10 @@ DAILY_ENERGY_AD_LIMIT = 5
 REFERRAL_BONUS = 100
 DAILY_AD_REWARD = 25
 DAILY_AD_LIMIT = 25
-MIN_WITHDRAW = 2500
+MIN_WITHDRAW = 25000
 MIN_ADS_FOR_WITHDRAW = 5
 MIN_REFS_FOR_WITHDRAW = 1
-USDT_PER_1000_POINTS = 0.05
+POINTS_PER_USDT = 25000
 DZD_PER_USDT = 240.0
 
 DAILY_CHECKIN_BASE = 100
@@ -132,7 +132,8 @@ def calc_checkin_reward(streak: int) -> int:
 
 
 def points_to_usdt(points: int) -> float:
-    return round((max(0, int(points)) / 1000.0) * float(USDT_PER_1000_POINTS), 4)
+    rate = max(1, int(POINTS_PER_USDT))
+    return round(max(0, int(points)) / float(rate), 4)
 
 
 def get_upgrade_costs(rec: dict) -> tuple[int, int, int]:
@@ -661,7 +662,7 @@ def api_session():
             "minRefsForWithdraw": MIN_REFS_FOR_WITHDRAW,
             "dailyAdLimit": DAILY_AD_LIMIT,
             "dailyEnergyAdLimit": DAILY_ENERGY_AD_LIMIT,
-            "usdtPer1000Points": USDT_PER_1000_POINTS,
+            "pointsPerUsdt": POINTS_PER_USDT,
             "dzdPerUsdt": DZD_PER_USDT,
             "nextCheckinReward": calc_checkin_reward(next_streak),
             "spin": get_spin_state(rec),
