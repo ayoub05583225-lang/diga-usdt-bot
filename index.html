@@ -401,7 +401,7 @@
       <div class="card">
         <div class="row-between">
           <b>الرصيد الحالي</b>
-          <span class="muted">قوة النقرة: +<span id="clickPowTxt">1</span></span>
+          <span class="muted">الصندوق اليومي: <b id="homeBoxCounterTxt" style="color:var(--gold)">0 / 30</b></span>
         </div>
         <div class="balance-box">
           <div class="balance-value" id="balanceTxt">0</div>
@@ -425,20 +425,13 @@
       </div>
 
       <div class="tap-zone" id="tapZone">
-        <button class="coin-btn" id="coinBtn" type="button" aria-label="اضغط لجمع النقاط">🪙</button>
+        <button class="coin-btn" id="coinBtn" type="button" aria-label="اضغط لشحن عداد الصندوق اليومي">🎁</button>
       </div>
 
-      <p class="muted" style="text-align: center;">النقر محدود بالطاقة — الإعلانات والمهام والإحالات هي المصدر الأسرع للنقاط</p>
+      <p class="muted" style="text-align: center;">كل ضغطة تملأ عدّاد الصندوق اليومي — النقاط المباشرة من الإعلانات والمهام والعجلة والإحالات</p>
 
       <div class="card" style="margin-top: 12px;">
         <h3 style="margin: 0 0 8px;">الترقيات</h3>
-        <div class="task-item">
-          <div>
-            <b>قوة النقرة</b>
-            <div class="muted">الحالية: +<span id="upgPowCur">1</span> (حد 3) | التكلفة: <b id="upgPowCost" style="color:#fff">400</b></div>
-          </div>
-          <button class="btn task-btn" id="btnUpgPow" onclick="buyUpgrade('click_power')">ترقية</button>
-        </div>
         <div class="task-item">
           <div>
             <b>سعة الطاقة</b>
@@ -515,9 +508,9 @@
       <div class="card" style="margin-top: 12px;">
         <div class="row-between" style="margin-bottom: 6px;">
           <h3 style="margin: 0;">🎁 صندوق المفاجآت اليومي</h3>
-          <span class="muted" id="boxProgressTxt">0 / 30 نقرة</span>
+          <span class="muted" id="boxProgressTxt">0 / 30 ضغطة</span>
         </div>
-        <div class="muted" id="boxDescTxt" style="margin-bottom: 10px;">أكمل 30 نقرة اليوم لفتح الصندوق.</div>
+        <div class="muted" id="boxDescTxt" style="margin-bottom: 10px;">أكمل 30 ضغطة اليوم لفتح الصندوق.</div>
         <div class="row-between">
           <button class="btn" style="flex: 1;" id="btnOpenBox" onclick="openMysteryBox()" disabled>غير جاهز بعد</button>
           <button class="btn btn-secondary task-btn" id="btnDoubleBox" onclick="doubleMysteryBoxWithAd()" disabled>مضاعفة بإعلان</button>
@@ -611,7 +604,7 @@
       balance: 0,
       energy: 100,
       maxEnergy: 100,
-      clickPow: 1,
+      clickPow: 0,
       clicks: 0,
       adsToday: 0,
       totalAdsWatched: 0,
@@ -836,26 +829,18 @@
     }
 
     function getDisplayBalance() {
-      const pow = Number(state.clickPow || 1);
-      return Number(state.balance || 0) + Number(pendingTaps || 0) * pow;
+      return Number(state.balance || 0);
     }
 
     function updateUpgradeUI() {
-      const curPow = state.clickPow || 1;
       const curMaxEng = state.maxEnergy || 100;
       const curSpinCap = state.adSpinCap || 3;
       const displayBal = getDisplayBalance();
 
-      document.getElementById("upgPowCur").textContent = curPow;
-      document.getElementById("upgPowCost").textContent = upgradeCosts.click_power;
       document.getElementById("upgEngCur").textContent = curMaxEng;
       document.getElementById("upgEngCost").textContent = upgradeCosts.max_energy;
       document.getElementById("upgSpinCapCur").textContent = curSpinCap;
       document.getElementById("upgSpinCapCost").textContent = upgradeCosts.ad_spin_cap;
-
-      const btnPow = document.getElementById("btnUpgPow");
-      btnPow.disabled = isBusy("upg_click_power") || curPow >= 3 || displayBal < upgradeCosts.click_power;
-      btnPow.textContent = curPow >= 3 ? "الحد الأقصى" : "ترقية";
 
       const btnEng = document.getElementById("btnUpgEng");
       btnEng.disabled = isBusy("upg_max_energy") || curMaxEng >= 500 || displayBal < upgradeCosts.max_energy;
@@ -876,7 +861,12 @@
     function renderBoxAndAchievements() {
       const cur = Number(boxInfo.dailyTaps ?? 0);
       const req = Number(boxInfo.requiredTaps ?? 30);
-      document.getElementById("boxProgressTxt").textContent = `${Math.min(cur, req)} / ${req} نقرة`;
+      const shownCur = Math.min(cur, req);
+      document.getElementById("boxProgressTxt").textContent = `${shownCur} / ${req} ضغطة`;
+      const homeCounter = document.getElementById("homeBoxCounterTxt");
+      if (homeCounter) {
+        homeCounter.textContent = boxInfo.openedToday ? "مفتوح اليوم" : `${shownCur} / ${req}`;
+      }
 
       const btnBox = document.getElementById("btnOpenBox");
       const btnDouble = document.getElementById("btnDoubleBox");
@@ -892,7 +882,7 @@
         btnBox.textContent = "فتح الصندوق";
         btnBox.disabled = isBusy("open_box");
       } else {
-        document.getElementById("boxDescTxt").textContent = `أكمل ${req} نقرة اليوم لفتح الصندوق.`;
+        document.getElementById("boxDescTxt").textContent = `أكمل ${req} ضغطة اليوم لفتح الصندوق.`;
         btnBox.textContent = "غير جاهز بعد";
         btnBox.disabled = true;
       }
@@ -927,7 +917,6 @@
     function renderUI() {
       document.getElementById("userBadge").textContent = state.name || "لاعب";
       document.getElementById("balanceTxt").textContent = Number(getDisplayBalance()).toLocaleString("en-US");
-      document.getElementById("clickPowTxt").textContent = state.clickPow || 1;
       const safeMaxEnergy = Math.max(1, Number(state.maxEnergy || 100));
       const safeEnergy = Math.max(0, Math.min(safeMaxEnergy, Number(state.energy ?? safeMaxEnergy)));
       document.getElementById("energyTxt").textContent = `${safeEnergy} / ${safeMaxEnergy}`;
@@ -1051,7 +1040,7 @@
           }
         } catch (e) {
           pendingTaps += countToSend;
-          showToast("تعذر مزامنة النقرات");
+          showToast("تعذر مزامنة العدّاد");
         } finally {
           isFlushingTaps = false;
           activeFlushPromise = null;
@@ -1070,7 +1059,6 @@
         showToast("الطاقة نفدت — شاهد إعلاناً أو انتظر التجديد");
         return;
       }
-      const pow = state.clickPow || 1;
       state.energy -= 1;
       state.clicks = Number(state.clicks || 0) + 1;
       boxInfo.dailyTaps = Number(boxInfo.dailyTaps || 0) + 1;
@@ -1089,7 +1077,7 @@
 
       const clientX = e.clientX || 180;
       const clientY = e.clientY || 320;
-      spawnFloatingText(clientX, clientY, `+${pow}`);
+      spawnFloatingText(clientX, clientY, "🎁 +1");
 
       clearTimeout(tapFlushTimer);
       tapFlushTimer = setTimeout(flushTaps, 650);
