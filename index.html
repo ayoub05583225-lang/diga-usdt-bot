@@ -283,6 +283,65 @@
       font-size: 12px;
     }
 
+    .game-subcard {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 16px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+
+    .cards-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 10px 0;
+    }
+
+    .pick-card-btn {
+      padding: 16px 8px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 215, 0, 0.32);
+      background: linear-gradient(160deg, #252536, #151520);
+      color: var(--gold);
+      font-size: 22px;
+      font-weight: 900;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+
+    .pick-card-btn:active {
+      transform: scale(0.96);
+    }
+
+    .pick-card-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .hl-num-box {
+      text-align: center;
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--gold);
+      padding: 10px;
+      margin: 8px 0;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .arcade-canvas {
+      width: 100%;
+      height: 150px;
+      border-radius: 12px;
+      background: #0d0d14;
+      border: 1px solid var(--border);
+      display: block;
+      margin: 8px 0;
+      touch-action: none;
+    }
+
     .wheel-stage {
       position: relative;
       width: 256px;
@@ -587,6 +646,54 @@
       </div>
 
       <div class="card" style="margin-top: 12px;">
+        <h3 style="margin: 0 0 4px;">🎮 ألعاب ربحية سريعة</h3>
+        <div class="muted">العب واكسب نقاطاً أو طاقة مع إمكانية فتح جولة إضافية عبر إعلان.</div>
+
+        <div class="game-subcard">
+          <div class="row-between">
+            <b>🃏 بطاقات الحظ (1 من 3)</b>
+            <span class="muted">جولات: <b id="cardsLeftTxt" style="color:var(--gold)">1</b> | إعلان: <b id="cardsAdLeftTxt" style="color:#fff">3</b></span>
+          </div>
+          <div class="muted" id="cardsStatusTxt" style="margin-top: 4px;">اختر بطاقة واحدة لكشف مكافأتك.</div>
+          <div class="cards-grid-3">
+            <button class="pick-card-btn" id="pickCard0" onclick="playPickCard(0)">🂠</button>
+            <button class="pick-card-btn" id="pickCard1" onclick="playPickCard(1)">🂠</button>
+            <button class="pick-card-btn" id="pickCard2" onclick="playPickCard(2)">🂠</button>
+          </div>
+          <button class="btn btn-secondary" id="btnAdCardRound" onclick="grantGameAdRound('cards')">📺 جولة بطاقات بإعلان</button>
+        </div>
+
+        <div class="game-subcard">
+          <div class="row-between">
+            <b>🔢 أعلى أم أقل (+25 نقطة)</b>
+            <span class="muted">جولات: <b id="hlLeftTxt" style="color:var(--gold)">3</b> | إعلان: <b id="hlAdLeftTxt" style="color:#fff">3</b></span>
+          </div>
+          <div class="hl-num-box" id="hlCurrentNumTxt">50</div>
+          <div class="muted" id="hlStatusTxt" style="margin-bottom: 8px;">هل الرقم القادم (1 - 99) أعلى أم أقل؟</div>
+          <div class="row-between" style="margin-bottom: 8px;">
+            <button class="btn task-btn" style="flex: 1;" id="btnHlHigher" onclick="playHighLow('higher')">⬆️ أعلى</button>
+            <button class="btn task-btn" style="flex: 1;" id="btnHlLower" onclick="playHighLow('lower')">⬇️ أقل</button>
+          </div>
+          <button class="btn btn-secondary" id="btnAdHlRound" onclick="grantGameAdRound('highlow')">📺 جولة تخمين بإعلان</button>
+        </div>
+
+        <div class="game-subcard">
+          <div class="row-between">
+            <b>⭐ صائد النجوم (حتى +40 نقطة)</b>
+            <span class="muted">جولات: <b id="arcadeLeftTxt" style="color:var(--gold)">3</b> | إعلان: <b id="arcadeAdLeftTxt" style="color:#fff">3</b></span>
+          </div>
+          <div class="muted" id="arcadeStatusTxt" style="margin-top: 4px;">حرّك السلة لجمع النجوم وتفادي القنابل خلال 10 ثوانٍ.</div>
+          <canvas class="arcade-canvas" id="arcadeCanvas" width="380" height="150"></canvas>
+          <div class="row-between" style="margin-bottom: 8px;">
+            <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnArcadeLeft" onclick="moveArcadePlayer(-28)">⬅️ يسار</button>
+            <button class="btn task-btn" style="flex: 1;" id="btnArcadeStart" onclick="startArcadeRound()">ابدأ الجولة</button>
+            <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnArcadeRight" onclick="moveArcadePlayer(28)">يمين ➡️</button>
+          </div>
+          <button class="btn btn-secondary" id="btnAdArcadeRound" onclick="grantGameAdRound('arcade')">📺 جولة أركيد بإعلان</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 12px;">
         <div class="row-between" style="margin-bottom: 6px;">
           <h3 style="margin: 0;">🎡 عجلة الحظ (8 خانات)</h3>
           <span class="muted">اللفات المتاحة: <b id="spinLeftTxt" style="color: var(--gold);">1</b></span>
@@ -755,6 +862,16 @@
     let upgradeCosts = { click_power: 400, max_energy: 300, ad_spin_cap: 500 };
     let spinInfo = { totalLeft: 1, adSpinsEarnedToday: 0, adSpinsLimit: 3 };
     let boxInfo = { requiredTaps: 30, dailyTaps: 0, ready: false, openedToday: false, canDoubleWithAd: false, doubledToday: false };
+    let gamesInfo = {
+      cardsLeft: 1,
+      cardsAdLeft: 3,
+      hlLeft: 3,
+      hlAdLeft: 3,
+      hlCurrentNum: 50,
+      arcadeLeft: 3,
+      arcadeAdLeft: 3,
+      arcadeMaxReward: 40
+    };
     let dailyChallenge = {
       requiredTaps: 3,
       requiredSpins: 1,
@@ -783,6 +900,13 @@
     let currentWheelAngle = 0;
     let isSpinning = false;
     let busyActions = {};
+
+    let arcadeRunning = false;
+    let arcadeTimer = null;
+    let arcadeLoop = null;
+    let arcadePlayerX = 170;
+    let arcadeStars = 0;
+    let arcadeItems = [];
 
     function computeClientRank(bal) {
       const n = Number(bal || 0);
@@ -1036,6 +1160,290 @@
 
     function getDisplayBalance() {
       return Number(state.balance || 0);
+    }
+
+    function renderGamesUI() {
+      const cardsLeft = Number(gamesInfo.cardsLeft ?? 0);
+      const cardsAdLeft = Number(gamesInfo.cardsAdLeft ?? 0);
+      const hlLeft = Number(gamesInfo.hlLeft ?? 0);
+      const hlAdLeft = Number(gamesInfo.hlAdLeft ?? 0);
+      const arcadeLeft = Number(gamesInfo.arcadeLeft ?? 0);
+      const arcadeAdLeft = Number(gamesInfo.arcadeAdLeft ?? 0);
+
+      const cardsLeftEl = document.getElementById("cardsLeftTxt");
+      if (cardsLeftEl) cardsLeftEl.textContent = cardsLeft;
+      const cardsAdEl = document.getElementById("cardsAdLeftTxt");
+      if (cardsAdEl) cardsAdEl.textContent = cardsAdLeft;
+
+      [0, 1, 2].forEach(i => {
+        const btn = document.getElementById("pickCard" + i);
+        if (btn) btn.disabled = isBusy("game_cards") || cardsLeft <= 0;
+      });
+      const btnAdCard = document.getElementById("btnAdCardRound");
+      if (btnAdCard) btnAdCard.disabled = isBusy("game_ad_cards") || cardsAdLeft <= 0;
+
+      const hlLeftEl = document.getElementById("hlLeftTxt");
+      if (hlLeftEl) hlLeftEl.textContent = hlLeft;
+      const hlAdEl = document.getElementById("hlAdLeftTxt");
+      if (hlAdEl) hlAdEl.textContent = hlAdLeft;
+      const hlNumEl = document.getElementById("hlCurrentNumTxt");
+      if (hlNumEl) hlNumEl.textContent = Number(gamesInfo.hlCurrentNum ?? 50);
+
+      const btnHi = document.getElementById("btnHlHigher");
+      const btnLo = document.getElementById("btnHlLower");
+      if (btnHi) btnHi.disabled = isBusy("game_hl") || hlLeft <= 0;
+      if (btnLo) btnLo.disabled = isBusy("game_hl") || hlLeft <= 0;
+      const btnAdHl = document.getElementById("btnAdHlRound");
+      if (btnAdHl) btnAdHl.disabled = isBusy("game_ad_highlow") || hlAdLeft <= 0;
+
+      const arcLeftEl = document.getElementById("arcadeLeftTxt");
+      if (arcLeftEl) arcLeftEl.textContent = arcadeLeft;
+      const arcAdEl = document.getElementById("arcadeAdLeftTxt");
+      if (arcAdEl) arcAdEl.textContent = arcadeAdLeft;
+
+      const btnArcStart = document.getElementById("btnArcadeStart");
+      if (btnArcStart) {
+        btnArcStart.disabled = arcadeRunning || isBusy("game_arcade") || arcadeLeft <= 0;
+        btnArcStart.textContent = arcadeRunning ? "جاري اللعب..." : "ابدأ الجولة";
+      }
+      const btnAdArc = document.getElementById("btnAdArcadeRound");
+      if (btnAdArc) btnAdArc.disabled = arcadeRunning || isBusy("game_ad_arcade") || arcadeAdLeft <= 0;
+    }
+
+    async function playPickCard(cardIndex) {
+      if (isBusy("game_cards")) return;
+      setBusy("game_cards", true);
+      renderGamesUI();
+      try {
+        await awaitPendingTaps();
+        const res = await fetch("/api/games/cards", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          },
+          body: JSON.stringify({ cardIndex })
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
+          if (data.rank) rankInfo = data.rank;
+          const statusEl = document.getElementById("cardsStatusTxt");
+          if (statusEl) statusEl.textContent = data.message || "تم كشف البطاقة";
+          [0, 1, 2].forEach(i => {
+            const b = document.getElementById("pickCard" + i);
+            if (b) b.textContent = i === cardIndex ? (data.symbol || "🎁") : "🂠";
+          });
+          setTimeout(() => {
+            [0, 1, 2].forEach(i => {
+              const b = document.getElementById("pickCard" + i);
+              if (b) b.textContent = "🂠";
+            });
+          }, 1400);
+          showToast(data.message || "تمت إضافة المكافأة");
+        } else {
+          if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
+          showToast("لا توجد جولات بطاقات متاحة حالياً");
+        }
+      } catch (e) {
+        showToast("خطأ أثناء لعب بطاقات الحظ");
+      } finally {
+        setBusy("game_cards", false);
+        renderUI();
+      }
+    }
+
+    async function playHighLow(choice) {
+      if (isBusy("game_hl")) return;
+      setBusy("game_hl", true);
+      renderGamesUI();
+      try {
+        await awaitPendingTaps();
+        const res = await fetch("/api/games/highlow", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          },
+          body: JSON.stringify({ choice })
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
+          if (data.rank) rankInfo = data.rank;
+          const statusEl = document.getElementById("hlStatusTxt");
+          if (statusEl) statusEl.textContent = data.message || "تمت الجولة";
+          showToast(data.message || "تم تحديث النتيجة");
+        } else {
+          if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
+          showToast("لا توجد جولات تخمين متاحة حالياً");
+        }
+      } catch (e) {
+        showToast("خطأ أثناء لعب أعلى أم أقل");
+      } finally {
+        setBusy("game_hl", false);
+        renderUI();
+      }
+    }
+
+    function drawArcadeScene() {
+      const canvas = document.getElementById("arcadeCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "#9898a8";
+      ctx.font = "bold 12px sans-serif";
+      ctx.fillText(`⭐ النجوم: ${arcadeStars}`, 10, 18);
+
+      ctx.fillStyle = "#ffd700";
+      ctx.fillRect(arcadePlayerX, canvas.height - 22, 44, 12);
+
+      for (const it of arcadeItems) {
+        ctx.font = "18px sans-serif";
+        ctx.fillText(it.type === "star" ? "⭐" : "💣", it.x, it.y);
+      }
+    }
+
+    function moveArcadePlayer(dx) {
+      const canvas = document.getElementById("arcadeCanvas");
+      const maxX = canvas ? canvas.width - 44 : 336;
+      arcadePlayerX = Math.max(0, Math.min(maxX, arcadePlayerX + dx));
+      drawArcadeScene();
+    }
+
+    function startArcadeRound() {
+      if (arcadeRunning || isBusy("game_arcade")) return;
+      if (Number(gamesInfo.arcadeLeft ?? 0) <= 0) {
+        showToast("لا توجد جولات أركيد متاحة حالياً");
+        return;
+      }
+      arcadeRunning = true;
+      arcadeStars = 0;
+      arcadePlayerX = 168;
+      arcadeItems = [];
+      const statusEl = document.getElementById("arcadeStatusTxt");
+      if (statusEl) statusEl.textContent = "اجمع النجوم وتفادَ القنابل...";
+      renderGamesUI();
+      drawArcadeScene();
+
+      let ticks = 0;
+      arcadeLoop = setInterval(() => {
+        ticks += 1;
+        if (ticks % 4 === 0) {
+          arcadeItems.push({
+            type: Math.random() < 0.72 ? "star" : "bomb",
+            x: 16 + Math.floor(Math.random() * 330),
+            y: 22,
+            vy: 3.2 + Math.random() * 1.4
+          });
+        }
+        const canvas = document.getElementById("arcadeCanvas");
+        const floorY = canvas ? canvas.height - 24 : 126;
+        const remaining = [];
+        for (const it of arcadeItems) {
+          it.y += it.vy;
+          const hitPlayer =
+            it.y >= floorY - 10 &&
+            it.y <= floorY + 14 &&
+            it.x + 14 >= arcadePlayerX &&
+            it.x <= arcadePlayerX + 44;
+          if (hitPlayer) {
+            if (it.type === "star") {
+              arcadeStars = Math.min(8, arcadeStars + 1);
+            } else {
+              arcadeStars = Math.max(0, arcadeStars - 1);
+            }
+            continue;
+          }
+          if (it.y < (canvas ? canvas.height + 10 : 160)) {
+            remaining.push(it);
+          }
+        }
+        arcadeItems = remaining;
+        drawArcadeScene();
+      }, 65);
+
+      arcadeTimer = setTimeout(async () => {
+        clearInterval(arcadeLoop);
+        arcadeLoop = null;
+        arcadeRunning = false;
+        setBusy("game_arcade", true);
+        try {
+          await awaitPendingTaps();
+          const res = await fetch("/api/games/arcade", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Telegram-Init-Data": getInitData()
+            },
+            body: JSON.stringify({ stars: arcadeStars })
+          });
+          const data = await res.json();
+          if (data.ok && data.user) {
+            state = Object.assign({}, state, data.user);
+            if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
+            if (data.rank) rankInfo = data.rank;
+            if (statusEl) statusEl.textContent = data.message || `انتهت الجولة (+${data.reward || 0} نقطة)`;
+            showToast(data.message || `ربحت +${data.reward || 0} نقطة`);
+          } else {
+            if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
+            showToast("تعذر احتساب نتيجة الجولة");
+          }
+        } catch (e) {
+          showToast("خطأ أثناء حفظ نتيجة اللعبة");
+        } finally {
+          setBusy("game_arcade", false);
+          renderUI();
+        }
+      }, 10000);
+    }
+
+    async function grantGameAdRound(gameName) {
+      const busyKey = "game_ad_" + gameName;
+      if (isBusy(busyKey)) return;
+      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
+        showToast("تعذر تحميل خدمة الإعلانات");
+        return;
+      }
+      setBusy(busyKey, true);
+      renderGamesUI();
+      try {
+        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
+        await adController.show();
+      } catch (e) {
+        setBusy(busyKey, false);
+        renderGamesUI();
+        showToast("لم يكتمل الإعلان أو تعذر تحميله");
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/games/grant-ad", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          },
+          body: JSON.stringify({ game: gameName })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          if (data.user) state = Object.assign({}, state, data.user);
+          if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
+          showToast("تمت إضافة جولة إضافية");
+        } else {
+          if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
+          showToast("وصلت للحد اليومي لجولات الإعلان لهذه اللعبة");
+        }
+      } catch (e) {
+        showToast("تعذر إضافة الجولة الإضافية");
+      } finally {
+        setBusy(busyKey, false);
+        renderUI();
+      }
     }
 
     function renderDailyChallenge() {
@@ -1300,6 +1708,8 @@
 
       updateDailyCountdown();
       renderDailyChallenge();
+      renderGamesUI();
+      drawArcadeScene();
       updateWithdrawPreview();
       updateUpgradeUI();
       updateSpinUI();
@@ -1903,6 +2313,7 @@
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
           if (data.spin) spinInfo = data.spin;
           if (data.mysteryBox) boxInfo = data.mysteryBox;
+          if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
           if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
           if (data.rank) rankInfo = data.rank;
           if (data.achievements) achievementsList = data.achievements;
