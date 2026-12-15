@@ -609,8 +609,18 @@
     let dailyAdLimit = 25;
     let pendingTaps = 0;
     let tapFlushTimer = null;
+    let isFlushingTaps = false;
     let currentWheelAngle = 0;
     let isSpinning = false;
+    let busyActions = {};
+
+    function setBusy(key, val) {
+      busyActions[key] = Boolean(val);
+    }
+
+    function isBusy(key) {
+      return Boolean(busyActions[key]);
+    }
 
     function buildWheelLabels() {
       const disc = document.getElementById("wheelDisc");
@@ -649,8 +659,7 @@
 
     function getInitData() {
       if (tg && tg.initData) return tg.initData;
-      const devUser = { id: 10001, first_name: "أيوب" };
-      return "user=" + encodeURIComponent(JSON.stringify(devUser));
+      return "";
     }
 
     function showToast(msg) {
@@ -692,19 +701,19 @@
       document.getElementById("upgEngCost").textContent = upgradeCosts.max_energy;
 
       const btnPow = document.getElementById("btnUpgPow");
-      btnPow.disabled = curPow >= 20 || Number(state.balance || 0) < upgradeCosts.click_power;
+      btnPow.disabled = isBusy("upg_click_power") || curPow >= 20 || Number(state.balance || 0) < upgradeCosts.click_power;
       btnPow.textContent = curPow >= 20 ? "الحد الأقصى" : "ترقية";
 
       const btnEng = document.getElementById("btnUpgEng");
-      btnEng.disabled = curMaxEng >= 1000 || Number(state.balance || 0) < upgradeCosts.max_energy;
+      btnEng.disabled = isBusy("upg_max_energy") || curMaxEng >= 1000 || Number(state.balance || 0) < upgradeCosts.max_energy;
       btnEng.textContent = curMaxEng >= 1000 ? "الحد الأقصى" : "ترقية";
     }
 
     function updateSpinUI() {
       document.getElementById("spinLeftTxt").textContent = spinInfo.totalLeft ?? 0;
-      document.getElementById("btnSpin").disabled = isSpinning || (spinInfo.totalLeft ?? 0) <= 0;
+      document.getElementById("btnSpin").disabled = isSpinning || isBusy("spin") || (spinInfo.totalLeft ?? 0) <= 0;
       document.getElementById("btnAdSpin").disabled =
-        isSpinning || (spinInfo.adSpinsEarnedToday ?? 0) >= (spinInfo.adSpinsLimit ?? 3);
+        isSpinning || isBusy("ad_spin") || (spinInfo.adSpinsEarnedToday ?? 0) >= (spinInfo.adSpinsLimit ?? 3);
     }
 
     function renderBoxAndAchievements() {
@@ -720,7 +729,7 @@
       } else if (boxInfo.ready || cur >= req) {
         document.getElementById("boxDescTxt").textContent = "الصندوق جاهز للفتح الآن!";
         btnBox.textContent = "فتح الصندوق";
-        btnBox.disabled = false;
+        btnBox.disabled = isBusy("open_box");
       } else {
         document.getElementById("boxDescTxt").textContent = `أكمل ${req} نقرة اليوم لفتح الصندوق.`;
         btnBox.textContent = "غير جاهز بعد";
@@ -734,7 +743,7 @@
       }
 
       achContainer.innerHTML = achievementsList.map(ach => {
-        const disabled = ach.claimed || !ach.unlocked;
+        const disabled = ach.claimed || !ach.unlocked || isBusy("ach_" + ach.id);
         const label = ach.claimed ? "مستلم" : (ach.unlocked ? "استلام" : `${ach.current}/${ach.target}`);
         return `
           <div class="task-item">
@@ -781,7 +790,7 @@
         checkinBtn.disabled = true;
       } else {
         checkinBtn.textContent = "استلام";
-        checkinBtn.disabled = false;
+        checkinBtn.disabled = isBusy("task_daily_checkin");
       }
 
       const channelBtn = document.getElementById("btnChannel");
@@ -792,7 +801,7 @@
         channelPrompt.style.display = "none";
       } else {
         channelBtn.textContent = "إتمام";
-        channelBtn.disabled = false;
+        channelBtn.disabled = isBusy("task_join_channel");
       }
 
       const adBtn = document.getElementById("btnAd");
@@ -801,7 +810,7 @@
         adBtn.disabled = true;
       } else {
         adBtn.textContent = "مشاهدة";
-        adBtn.disabled = false;
+        adBtn.disabled = isBusy("task_watch_ad");
       }
 
       updateUpgradeUI();
@@ -822,10 +831,16 @@
     }
 
     async function flushTaps() {
+      if (isFlushingTaps) {
+        clearTimeout(tapFlushTimer);
+        tapFlushTimer = setTimeout(flushTaps, 550);
+        return;
+      }
       const countToSend = pendingTaps;
       pendingTaps = 0;
       if (countToSend <= 0) return;
 
+      isFlushingTaps = true;
       try {
         const res = await fetch("/api/tap", {
           method: "POST",
@@ -841,12 +856,19 @@
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.achievements) achievementsList = data.achievements;
           renderUI();
+        } else if (data.error === "too_fast") {
+          pendingTaps += countToSend;
+          clearTimeout(tapFlushTimer);
+          tapFlushTimer = setTimeout(flushTaps, 600);
         } else if (data.user) {
           state = Object.assign({}, state, data.user);
           renderUI();
         }
       } catch (e) {
+        pendingTaps += countToSend;
         showToast("تعذر مزامنة النقرات");
+      } finally {
+        isFlushingTaps = false;
       }
     }
 
@@ -878,12 +900,13 @@
       spawnFloatingText(clientX, clientY, `+${pow}`);
 
       clearTimeout(tapFlushTimer);
-      tapFlushTimer = setTimeout(flushTaps, 350);
+      tapFlushTimer = setTimeout(flushTaps, 550);
     });
 
     async function spinWheel() {
-      if (isSpinning) return;
+      if (isSpinning || isBusy("spin")) return;
       isSpinning = true;
+      setBusy("spin", true);
       updateSpinUI();
       try {
         const res = await fetch("/api/spin", {
@@ -903,31 +926,39 @@
             state = Object.assign({}, state, data.user);
             document.getElementById("spinResultTxt").textContent = `النتيجة: ${label}`;
             isSpinning = false;
+            setBusy("spin", false);
             renderUI();
             showToast(label);
           }, 3850);
         } else {
           if (data.spin) spinInfo = data.spin;
           isSpinning = false;
+          setBusy("spin", false);
           renderUI();
           showToast("لا توجد لفات متاحة حالياً");
         }
       } catch (e) {
         isSpinning = false;
+        setBusy("spin", false);
         renderUI();
         showToast("خطأ أثناء لف العجلة");
       }
     }
 
     async function unlockAdSpin() {
+      if (isSpinning || isBusy("ad_spin")) return;
       if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
         showToast("تعذر تحميل خدمة الإعلانات");
         return;
       }
+      setBusy("ad_spin", true);
+      updateSpinUI();
       try {
         const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
         await adController.show();
       } catch (e) {
+        setBusy("ad_spin", false);
+        updateSpinUI();
         showToast("لم يكتمل الإعلان أو الوحدة قيد المراجعة");
         return;
       }
@@ -944,19 +975,22 @@
         if (data.ok) {
           if (data.user) state = Object.assign({}, state, data.user);
           if (data.spin) spinInfo = data.spin;
-          renderUI();
           showToast("تمت إضافة لفة إضافية");
         } else {
           showToast("وصلت للحد الأقصى للفات الإعلان اليوم");
         }
       } catch (e) {
         showToast("تعذر إضافة اللفة الإضافية");
+      } finally {
+        setBusy("ad_spin", false);
+        renderUI();
       }
     }
 
     async function openMysteryBox() {
-      const btnBox = document.getElementById("btnOpenBox");
-      btnBox.disabled = true;
+      if (isBusy("open_box")) return;
+      setBusy("open_box", true);
+      renderBoxAndAchievements();
       try {
         const res = await fetch("/api/mystery-box/open", {
           method: "POST",
@@ -971,20 +1005,24 @@
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           const label = data.reward ? data.reward.label : "تم فتح الصندوق";
           document.getElementById("boxDescTxt").textContent = `مفاجأتك: ${label}`;
-          renderUI();
           showToast(label);
         } else {
           if (data.mysteryBox) boxInfo = data.mysteryBox;
-          renderUI();
           showToast("الصندوق غير جاهز بعد");
         }
       } catch (e) {
-        renderUI();
         showToast("خطأ أثناء فتح الصندوق");
+      } finally {
+        setBusy("open_box", false);
+        renderUI();
       }
     }
 
     async function claimAchievement(achievementId) {
+      const key = "ach_" + achievementId;
+      if (isBusy(key)) return;
+      setBusy(key, true);
+      renderBoxAndAchievements();
       try {
         const res = await fetch("/api/achievement/claim", {
           method: "POST",
@@ -998,19 +1036,24 @@
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.achievements) achievementsList = data.achievements;
-          renderUI();
           showToast(`تم استلام +${data.reward} نقطة`);
         } else {
           if (data.achievements) achievementsList = data.achievements;
-          renderUI();
           showToast("لا يمكن استلام الإنجاز الآن");
         }
       } catch (e) {
         showToast("خطأ أثناء استلام الإنجاز");
+      } finally {
+        setBusy(key, false);
+        renderUI();
       }
     }
 
     async function buyUpgrade(type) {
+      const key = "upg_" + type;
+      if (isBusy(key)) return;
+      setBusy(key, true);
+      updateUpgradeUI();
       try {
         const res = await fetch("/api/upgrade", {
           method: "POST",
@@ -1025,29 +1068,41 @@
           state = Object.assign({}, state, data.user);
           if (data.achievements) achievementsList = data.achievements;
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
-          renderUI();
           showToast("تمت الترقية بنجاح");
         } else {
           showToast("رصيدك غير كافٍ أو وصلت للحد الأقصى");
         }
       } catch (e) {
         showToast("خطأ أثناء تنفيذ الترقية");
+      } finally {
+        setBusy(key, false);
+        renderUI();
       }
     }
 
     async function completeTask(taskId) {
+      const key = "task_" + taskId;
+      if (isBusy(key)) return;
+
       if (taskId === "watch_ad") {
         if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
           showToast("تعذر تحميل خدمة الإعلانات");
           return;
         }
+        setBusy(key, true);
+        renderUI();
         try {
           const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
           await adController.show();
         } catch (e) {
+          setBusy(key, false);
+          renderUI();
           showToast("لم يكتمل الإعلان أو تعذر تحميله");
           return;
         }
+      } else {
+        setBusy(key, true);
+        renderUI();
       }
 
       try {
@@ -1062,10 +1117,7 @@
         const data = await res.json();
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
-          if (taskId === "daily_checkin" && !state.lastCheckinDate) {
-            state.lastCheckinDate = getTodayKey();
-          }
-          renderUI();
+          if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
           showToast(`تمت إضافة +${data.reward} نقطة`);
         } else if (data.error === "not_channel_member") {
           if (data.channel) channelHandle = data.channel;
@@ -1076,6 +1128,9 @@
         }
       } catch (e) {
         showToast("خطأ في الاتصال بالخادم");
+      } finally {
+        setBusy(key, false);
+        renderUI();
       }
     }
 
@@ -1087,6 +1142,7 @@
     }
 
     async function submitWithdraw() {
+      if (isBusy("withdraw")) return;
       const wallet = document.getElementById("walletInput").value.trim();
       const amount = parseInt(document.getElementById("amountInput").value, 10);
       if (!wallet || isNaN(amount) || amount < minWithdraw) {
@@ -1094,6 +1150,7 @@
         return;
       }
 
+      setBusy("withdraw", true);
       const btn = document.getElementById("withdrawBtn");
       btn.disabled = true;
       try {
@@ -1108,7 +1165,6 @@
         const data = await res.json();
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
-          renderUI();
           document.getElementById("walletInput").value = "";
           document.getElementById("amountInput").value = "";
           showToast("تم إرسال طلب السحب بنجاح");
@@ -1118,7 +1174,9 @@
       } catch (e) {
         showToast("خطأ أثناء إرسال الطلب");
       } finally {
+        setBusy("withdraw", false);
         btn.disabled = false;
+        renderUI();
       }
     }
 
@@ -1149,7 +1207,7 @@
     }
 
     setInterval(() => {
-      if (pendingTaps === 0 && state.energy < state.maxEnergy) {
+      if (pendingTaps === 0 && !isFlushingTaps && state.energy < state.maxEnergy) {
         state.energy = Math.min(state.maxEnergy, Number(state.energy || 0) + 1);
         renderUI();
       }
@@ -1157,12 +1215,20 @@
 
     async function initSession() {
       buildWheelLabels();
+      const initData = getInitData();
+      if (!initData) {
+        document.getElementById("userBadge").textContent = "خارج تيليغرام";
+        showToast("افتح التطبيق من داخل بوت تيليغرام");
+        renderUI();
+        return;
+      }
+
       try {
         const res = await fetch("/api/session", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "X-Telegram-Init-Data": getInitData()
+            "X-Telegram-Init-Data": initData
           }
         });
         const data = await res.json();
@@ -1176,6 +1242,8 @@
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.achievements) achievementsList = data.achievements;
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
+        } else {
+          showToast("تعذر التحقق من جلسة تيليغرام");
         }
       } catch (e) {
         showToast("تعذر تحميل بيانات الحساب");
@@ -1189,10 +1257,18 @@
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "X-Telegram-Init-Data": getInitData()
+            "X-Telegram-Init-Data": initData
           },
           body: JSON.stringify({ referrerId })
-        }).catch(() => {});
+        })
+          .then(r => r.json())
+          .then(d => {
+            if (d && d.ok && d.user) {
+              state = Object.assign({}, state, d.user);
+              renderUI();
+            }
+          })
+          .catch(() => {});
       }
     }
 
