@@ -41,6 +41,7 @@
       background: rgba(10, 10, 15, 0.88);
       backdrop-filter: blur(16px);
       border-bottom: 1px solid var(--border);
+      gap: 8px;
     }
 
     .brand {
@@ -51,6 +52,14 @@
       gap: 8px;
     }
 
+    .user-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
     .badge-user {
       background: var(--surface-2);
       border: 1px solid var(--border);
@@ -58,6 +67,17 @@
       border-radius: 999px;
       font-size: 12px;
       color: var(--muted);
+    }
+
+    .badge-rank {
+      background: rgba(255, 215, 0, 0.14);
+      border: 1px solid rgba(255, 215, 0, 0.35);
+      color: var(--gold);
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
     }
 
     .container {
@@ -121,6 +141,30 @@
       background: linear-gradient(90deg, #ffd700, #ff8a00);
       border-radius: 999px;
       transition: width 0.2s ease;
+    }
+
+    .challenge-chip {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(255, 215, 0, 0.12);
+      color: var(--gold);
+      border: 1px solid rgba(255, 215, 0, 0.28);
+    }
+
+    .step-pill {
+      margin-top: 8px;
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
 
     .tap-zone {
@@ -412,7 +456,10 @@
 <body>
   <header class="topbar">
     <div class="brand">🪙 DiGa Coin</div>
-    <div class="badge-user" id="userBadge">جاري التحميل...</div>
+    <div class="user-meta">
+      <span class="badge-rank" id="rankBadge">مبتدئ</span>
+      <div class="badge-user" id="userBadge">جاري التحميل...</div>
+    </div>
   </header>
 
   <div class="toast" id="toast"></div>
@@ -442,6 +489,25 @@
         <div class="row-between" style="margin-top: 10px;">
           <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnQuickAdRefill" onclick="completeTask('watch_ad')">📺 إعلان (+25)</button>
           <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnEnergyAd" onclick="refillEnergyWithAd()">⚡ شحن بإعلان (<span id="energyAdLeftTxt">5</span>)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <b>⚡ تحدي اليوم السريع</b>
+          <span class="challenge-chip" id="challengeRewardChip">+75 نقطة</span>
+        </div>
+        <div class="muted" style="margin-top: 4px;" id="challengeSubTxt">أكمل شرطي التحدي اليومي واستلم المكافأة السريعة.</div>
+        <div class="step-pill">
+          <span>1. ضغطات الصندوق اليوم</span>
+          <b id="challengeTapsProg" style="color:#fff;">0 / 3</b>
+        </div>
+        <div class="step-pill">
+          <span>2. لفات عجلة الحظ اليوم</span>
+          <b id="challengeSpinsProg" style="color:#fff;">0 / 1</b>
+        </div>
+        <div style="margin-top: 10px;">
+          <button class="btn" id="btnClaimChallenge" onclick="claimDailyChallenge()" disabled>غير مكتمل بعد</button>
         </div>
       </div>
 
@@ -673,6 +739,16 @@
     let upgradeCosts = { click_power: 400, max_energy: 300, ad_spin_cap: 500 };
     let spinInfo = { totalLeft: 1, adSpinsEarnedToday: 0, adSpinsLimit: 3 };
     let boxInfo = { requiredTaps: 30, dailyTaps: 0, ready: false, openedToday: false, canDoubleWithAd: false, doubledToday: false };
+    let dailyChallenge = {
+      requiredTaps: 3,
+      requiredSpins: 1,
+      tapsToday: 0,
+      spinsToday: 0,
+      reward: 75,
+      completed: false,
+      claimed: false
+    };
+    let rankInfo = { name: "مبتدئ", nextRank: "مستكشف", nextThreshold: 2500 };
     let achievementsList = [];
     let withdrawHistory = [];
     let channelHandle = "@ayoubhub";
@@ -691,6 +767,15 @@
     let currentWheelAngle = 0;
     let isSpinning = false;
     let busyActions = {};
+
+    function computeClientRank(bal) {
+      const n = Number(bal || 0);
+      if (n >= 25000) return { name: "أسطورة DiGa", nextRank: null, nextThreshold: null };
+      if (n >= 10000) return { name: "محترف DiGa", nextRank: "أسطورة DiGa", nextThreshold: 25000 };
+      if (n >= 5000) return { name: "صياد", nextRank: "محترف DiGa", nextThreshold: 10000 };
+      if (n >= 2500) return { name: "مستكشف", nextRank: "صياد", nextThreshold: 5000 };
+      return { name: "مبتدئ", nextRank: "مستكشف", nextThreshold: 2500 };
+    }
 
     function pointsToUsdt(pts) {
       const rate = Math.max(1, Number(pointsPerUsdt || 25000));
@@ -937,6 +1022,75 @@
       return Number(state.balance || 0);
     }
 
+    function renderDailyChallenge() {
+      const reqTaps = Math.max(1, Number(dailyChallenge.requiredTaps || 3));
+      const reqSpins = Math.max(1, Number(dailyChallenge.requiredSpins || 1));
+      const tapsDone = Math.min(reqTaps, Number(dailyChallenge.tapsToday || 0));
+      const spinsDone = Math.min(reqSpins, Number(dailyChallenge.spinsToday || 0));
+      const reward = Number(dailyChallenge.reward || 75);
+      const isComplete = tapsDone >= reqTaps && spinsDone >= reqSpins;
+      const isClaimed = Boolean(dailyChallenge.claimed);
+
+      const chipEl = document.getElementById("challengeRewardChip");
+      if (chipEl) chipEl.textContent = `+${reward} نقطة`;
+
+      const tapsEl = document.getElementById("challengeTapsProg");
+      if (tapsEl) tapsEl.textContent = `${tapsDone} / ${reqTaps}`;
+
+      const spinsEl = document.getElementById("challengeSpinsProg");
+      if (spinsEl) spinsEl.textContent = `${spinsDone} / ${reqSpins}`;
+
+      const btn = document.getElementById("btnClaimChallenge");
+      const subTxt = document.getElementById("challengeSubTxt");
+      if (!btn || !subTxt) return;
+
+      if (isClaimed) {
+        subTxt.textContent = `تم استلام مكافأة تحدي اليوم (+${reward} نقطة).`;
+        btn.textContent = "تم الاستلام اليوم";
+        btn.disabled = true;
+      } else if (isComplete) {
+        subTxt.textContent = "أنهيت شروط التحدي اليومي، اضغط لاستلام المكافأة الآن.";
+        btn.textContent = `استلام +${reward} نقطة`;
+        btn.disabled = isBusy("claim_challenge");
+      } else {
+        subTxt.textContent = "أكمل شرطي التحدي اليومي واستلم المكافأة السريعة.";
+        btn.textContent = "غير مكتمل بعد";
+        btn.disabled = true;
+      }
+    }
+
+    async function claimDailyChallenge() {
+      if (isBusy("claim_challenge")) return;
+      setBusy("claim_challenge", true);
+      renderDailyChallenge();
+      try {
+        await awaitPendingTaps();
+        const res = await fetch("/api/daily-challenge/claim", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          }
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
+          if (data.rank) rankInfo = data.rank;
+          showToast(`تم استلام +${data.reward || dailyChallenge.reward || 75} نقطة من تحدي اليوم`);
+        } else {
+          if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
+          if (data.user) state = Object.assign({}, state, data.user);
+          showToast("لم تكتمل شروط التحدي بعد أو تم استلامه");
+        }
+      } catch (e) {
+        showToast("خطأ أثناء استلام مكافأة التحدي");
+      } finally {
+        setBusy("claim_challenge", false);
+        renderUI();
+      }
+    }
+
     function updateUpgradeUI() {
       const curMaxEng = state.maxEnergy || 100;
       const curSpinCap = state.adSpinCap || 3;
@@ -1021,6 +1175,12 @@
 
     function renderUI() {
       const bal = Number(getDisplayBalance());
+      const activeRank = computeClientRank(bal);
+      const rankBadgeEl = document.getElementById("rankBadge");
+      if (rankBadgeEl) {
+        rankBadgeEl.textContent = activeRank.name;
+      }
+
       document.getElementById("userBadge").textContent = state.name || "لاعب";
       document.getElementById("balanceTxt").textContent = bal.toLocaleString("en-US");
       const homeUsdtEl = document.getElementById("homeUsdtValueTxt");
@@ -1098,6 +1258,7 @@
       }
 
       updateDailyCountdown();
+      renderDailyChallenge();
       updateWithdrawPreview();
       updateUpgradeUI();
       updateSpinUI();
@@ -1140,6 +1301,8 @@
           if (data.ok && data.user) {
             state = Object.assign({}, state, data.user);
             if (data.mysteryBox) boxInfo = data.mysteryBox;
+            if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
+            if (data.rank) rankInfo = data.rank;
             if (data.achievements) achievementsList = data.achievements;
             renderUI();
           } else if (data.error === "too_fast") {
@@ -1173,6 +1336,12 @@
       state.energy -= 1;
       state.clicks = Number(state.clicks || 0) + 1;
       boxInfo.dailyTaps = Number(boxInfo.dailyTaps || 0) + 1;
+      dailyChallenge.tapsToday = Number(dailyChallenge.tapsToday || 0) + 1;
+      const reqT = Math.max(1, Number(dailyChallenge.requiredTaps || 3));
+      const reqS = Math.max(1, Number(dailyChallenge.requiredSpins || 1));
+      if (Number(dailyChallenge.tapsToday || 0) >= reqT && Number(dailyChallenge.spinsToday || 0) >= reqS) {
+        dailyChallenge.completed = true;
+      }
       if (!boxInfo.openedToday && boxInfo.dailyTaps >= (boxInfo.requiredTaps || 30)) {
         boxInfo.ready = true;
       }
@@ -1254,11 +1423,13 @@
         const data = await res.json();
         if (data.ok && data.user) {
           if (data.spin) spinInfo = data.spin;
+          if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
           const label = data.prize ? data.prize.label : "تمت اللفة";
           document.getElementById("spinResultTxt").textContent = "جاري دوران العجلة...";
           spinWheelToPrize(data.prize);
           setTimeout(() => {
             state = Object.assign({}, state, data.user);
+            if (data.rank) rankInfo = data.rank;
             document.getElementById("spinResultTxt").textContent = `النتيجة: ${label}`;
             isSpinning = false;
             setBusy("spin", false);
@@ -1340,6 +1511,7 @@
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.mysteryBox) boxInfo = data.mysteryBox;
+          if (data.rank) rankInfo = data.rank;
           const label = data.reward ? data.reward.label : "تم فتح الصندوق";
           document.getElementById("boxDescTxt").textContent = `مفاجأتك: ${label}`;
           showToast(label);
@@ -1387,6 +1559,7 @@
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.mysteryBox) boxInfo = data.mysteryBox;
+          if (data.rank) rankInfo = data.rank;
           showToast(`تمت إضافة +${data.bonus} نقطة إضافية`);
         } else {
           if (data.mysteryBox) boxInfo = data.mysteryBox;
@@ -1420,6 +1593,7 @@
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.achievements) achievementsList = data.achievements;
+          if (data.rank) rankInfo = data.rank;
           showToast(`تم استلام +${data.reward} نقطة`);
         } else {
           if (data.achievements) achievementsList = data.achievements;
@@ -1456,6 +1630,7 @@
           if (data.achievements) achievementsList = data.achievements;
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
           if (data.spin) spinInfo = data.spin;
+          if (data.rank) rankInfo = data.rank;
           showToast("تمت الترقية بنجاح");
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
@@ -1510,6 +1685,7 @@
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
+          if (data.rank) rankInfo = data.rank;
           document.getElementById("channelPrompt").style.display = "none";
           showToast(`تمت إضافة +${data.reward} نقطة`);
         } else if (taskId === "join_channel") {
@@ -1583,6 +1759,7 @@
         const data = await res.json();
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
+          if (data.rank) rankInfo = data.rank;
           if (data.withdraw) {
             withdrawHistory = [data.withdraw, ...withdrawHistory].slice(0, 15);
           }
@@ -1617,12 +1794,18 @@
           container.innerHTML = '<div class="muted">لا توجد بيانات متصدرين حالياً</div>';
           return;
         }
-        container.innerHTML = data.leaderboard.map((u, idx) => `
-          <div class="leader-row">
-            <div><b>#${idx + 1}</b> ${escapeHtml(u.name)}</div>
-            <b style="color: var(--gold);">${Number(u.balance || 0).toLocaleString("en-US")}</b>
-          </div>
-        `).join("");
+        container.innerHTML = data.leaderboard.map((u, idx) => {
+          const rName = u.rank ? u.rank : computeClientRank(u.balance || 0).name;
+          return `
+            <div class="leader-row">
+              <div>
+                <b>#${idx + 1}</b> ${escapeHtml(u.name)}
+                <span class="muted">(${escapeHtml(rName)})</span>
+              </div>
+              <b style="color: var(--gold);">${Number(u.balance || 0).toLocaleString("en-US")}</b>
+            </div>
+          `;
+        }).join("");
       } catch (e) {
         container.innerHTML = '<div class="muted">تعذر تحميل الترتيب</div>';
       }
@@ -1679,6 +1862,8 @@
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
           if (data.spin) spinInfo = data.spin;
           if (data.mysteryBox) boxInfo = data.mysteryBox;
+          if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
+          if (data.rank) rankInfo = data.rank;
           if (data.achievements) achievementsList = data.achievements;
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
           if (Array.isArray(data.withdraws)) withdrawHistory = data.withdraws;
@@ -1705,6 +1890,7 @@
           .then(d => {
             if (d && d.ok && d.user) {
               state = Object.assign({}, state, d.user);
+              if (d.rank) rankInfo = d.rank;
               renderUI();
             }
           })
