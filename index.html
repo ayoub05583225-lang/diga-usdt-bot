@@ -418,8 +418,9 @@
           <span class="muted">إعلانات اليوم: <b id="adsTxt" style="color:#fff">0 / 25</b></span>
           <span class="muted">الحد الأدنى للسحب: <b id="minWithdrawTxt" style="color:#fff">2500</b></span>
         </div>
-        <div style="margin-top: 10px;">
-          <button class="btn btn-secondary" id="btnQuickAdRefill" onclick="completeTask('watch_ad')">📺 مشاهدة إعلان (+25 نقطة)</button>
+        <div class="row-between" style="margin-top: 10px;">
+          <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnQuickAdRefill" onclick="completeTask('watch_ad')">📺 إعلان (+25)</button>
+          <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnEnergyAd" onclick="refillEnergyWithAd()">⚡ شحن بإعلان (<span id="energyAdLeftTxt">5</span>)</button>
         </div>
       </div>
 
@@ -444,6 +445,13 @@
             <div class="muted">الحالية: <span id="upgEngCur">100</span> | التكلفة: <b id="upgEngCost" style="color:#fff">300</b></div>
           </div>
           <button class="btn task-btn" id="btnUpgEng" onclick="buyUpgrade('max_energy')">ترقية</button>
+        </div>
+        <div class="task-item">
+          <div>
+            <b>حد لفات الإعلان اليومي</b>
+            <div class="muted">الحالي: <span id="upgSpinCapCur">3</span> (حد 7) | التكلفة: <b id="upgSpinCapCost" style="color:#fff">500</b></div>
+          </div>
+          <button class="btn task-btn" id="btnUpgSpinCap" onclick="buyUpgrade('ad_spin_cap')">ترقية</button>
         </div>
       </div>
     </section>
@@ -510,7 +518,10 @@
           <span class="muted" id="boxProgressTxt">0 / 30 نقرة</span>
         </div>
         <div class="muted" id="boxDescTxt" style="margin-bottom: 10px;">أكمل 30 نقرة اليوم لفتح الصندوق.</div>
-        <button class="btn" id="btnOpenBox" onclick="openMysteryBox()" disabled>غير جاهز بعد</button>
+        <div class="row-between">
+          <button class="btn" style="flex: 1;" id="btnOpenBox" onclick="openMysteryBox()" disabled>غير جاهز بعد</button>
+          <button class="btn btn-secondary task-btn" id="btnDoubleBox" onclick="doubleMysteryBoxWithAd()" disabled>مضاعفة بإعلان</button>
+        </div>
       </div>
 
       <div class="card" style="margin-top: 12px;">
@@ -540,7 +551,7 @@
     <section class="page" id="page-withdraw">
       <div class="card">
         <h3 style="margin: 0 0 6px;">طلب سحب</h3>
-        <p class="muted" style="margin: 0 0 10px;">الحد الأدنى للسحب: <span id="withdrawMinLabel">2500</span> نقطة | مطلوب <b id="minAdsWithdrawLabel" style="color:#fff">5</b> إعلانات على الأقل</p>
+        <p class="muted" style="margin: 0 0 10px;">الحد الأدنى: <span id="withdrawMinLabel">2500</span> نقطة | <b id="minAdsWithdrawLabel" style="color:#fff">5</b> إعلانات | <b id="minRefsWithdrawLabel" style="color:#fff">1</b> إحالة</p>
         <input type="text" id="walletInput" placeholder="عنوان المحفظة أو المعرف">
         <input type="number" id="amountInput" placeholder="المبلغ المطلوب سحبه">
         <button class="btn" id="withdrawBtn" onclick="submitWithdraw()">إرسال طلب السحب</button>
@@ -604,6 +615,10 @@
       clicks: 0,
       adsToday: 0,
       totalAdsWatched: 0,
+      energyAdRefillsToday: 0,
+      boxDoubledToday: false,
+      lastBoxCoinsReward: 0,
+      adSpinCap: 3,
       refCount: 0,
       refEarn: 0,
       referredBy: "",
@@ -612,16 +627,18 @@
       lastCheckinDate: ""
     };
 
-    let upgradeCosts = { click_power: 400, max_energy: 300 };
+    let upgradeCosts = { click_power: 400, max_energy: 300, ad_spin_cap: 500 };
     let spinInfo = { totalLeft: 1, adSpinsEarnedToday: 0, adSpinsLimit: 3 };
-    let boxInfo = { requiredTaps: 30, dailyTaps: 0, ready: false, openedToday: false };
+    let boxInfo = { requiredTaps: 30, dailyTaps: 0, ready: false, openedToday: false, canDoubleWithAd: false, doubledToday: false };
     let achievementsList = [];
     let withdrawHistory = [];
     let channelHandle = "@ayoubhub";
     let nextCheckinReward = 100;
     let minWithdraw = 2500;
     let minAdsForWithdraw = 5;
+    let minRefsForWithdraw = 1;
     let dailyAdLimit = 25;
+    let dailyEnergyAdLimit = 5;
     let pendingTaps = 0;
     let tapFlushTimer = null;
     let isFlushingTaps = false;
@@ -669,7 +686,7 @@
       if (pendingTaps <= 0) return;
       const initData = getInitData();
       if (!initData) return;
-      const countToSend = Math.min(30, pendingTaps);
+      const countToSend = Math.min(25, pendingTaps);
       pendingTaps -= countToSend;
       fetch("/api/tap", {
         method: "POST",
@@ -826,11 +843,15 @@
     function updateUpgradeUI() {
       const curPow = state.clickPow || 1;
       const curMaxEng = state.maxEnergy || 100;
+      const curSpinCap = state.adSpinCap || 3;
       const displayBal = getDisplayBalance();
+
       document.getElementById("upgPowCur").textContent = curPow;
       document.getElementById("upgPowCost").textContent = upgradeCosts.click_power;
       document.getElementById("upgEngCur").textContent = curMaxEng;
       document.getElementById("upgEngCost").textContent = upgradeCosts.max_energy;
+      document.getElementById("upgSpinCapCur").textContent = curSpinCap;
+      document.getElementById("upgSpinCapCost").textContent = upgradeCosts.ad_spin_cap;
 
       const btnPow = document.getElementById("btnUpgPow");
       btnPow.disabled = isBusy("upg_click_power") || curPow >= 3 || displayBal < upgradeCosts.click_power;
@@ -839,6 +860,10 @@
       const btnEng = document.getElementById("btnUpgEng");
       btnEng.disabled = isBusy("upg_max_energy") || curMaxEng >= 500 || displayBal < upgradeCosts.max_energy;
       btnEng.textContent = curMaxEng >= 500 ? "الحد الأقصى" : "ترقية";
+
+      const btnSpinCap = document.getElementById("btnUpgSpinCap");
+      btnSpinCap.disabled = isBusy("upg_ad_spin_cap") || curSpinCap >= 7 || displayBal < upgradeCosts.ad_spin_cap;
+      btnSpinCap.textContent = curSpinCap >= 7 ? "الحد الأقصى" : "ترقية";
     }
 
     function updateSpinUI() {
@@ -854,8 +879,12 @@
       document.getElementById("boxProgressTxt").textContent = `${Math.min(cur, req)} / ${req} نقرة`;
 
       const btnBox = document.getElementById("btnOpenBox");
+      const btnDouble = document.getElementById("btnDoubleBox");
+
       if (boxInfo.openedToday) {
-        document.getElementById("boxDescTxt").textContent = "تم فتح صندوق اليوم، عد غداً لمفاجأة جديدة.";
+        document.getElementById("boxDescTxt").textContent = boxInfo.doubledToday
+          ? "تم فتح ومضاعفة مكافأة صندوق اليوم."
+          : "تم فتح صندوق اليوم، عد غداً لمفاجأة جديدة.";
         btnBox.textContent = "مفتوح اليوم";
         btnBox.disabled = true;
       } else if (boxInfo.ready || cur >= req) {
@@ -866,6 +895,12 @@
         document.getElementById("boxDescTxt").textContent = `أكمل ${req} نقرة اليوم لفتح الصندوق.`;
         btnBox.textContent = "غير جاهز بعد";
         btnBox.disabled = true;
+      }
+
+      if (btnDouble) {
+        const canDouble = Boolean(boxInfo.canDoubleWithAd) && !boxInfo.doubledToday && Number(state.lastBoxCoinsReward || 0) > 0;
+        btnDouble.disabled = !canDouble || isBusy("double_box");
+        btnDouble.textContent = boxInfo.doubledToday ? "تمت المضاعفة" : "مضاعفة بإعلان";
       }
 
       const achContainer = document.getElementById("achievementsList");
@@ -903,6 +938,16 @@
       document.getElementById("minWithdrawTxt").textContent = minWithdraw;
       document.getElementById("withdrawMinLabel").textContent = minWithdraw;
       document.getElementById("minAdsWithdrawLabel").textContent = minAdsForWithdraw;
+      document.getElementById("minRefsWithdrawLabel").textContent = minRefsForWithdraw;
+
+      const energyAdLeft = Math.max(0, dailyEnergyAdLimit - Number(state.energyAdRefillsToday || 0));
+      const energyAdLeftEl = document.getElementById("energyAdLeftTxt");
+      if (energyAdLeftEl) energyAdLeftEl.textContent = energyAdLeft;
+
+      const btnEnergyAd = document.getElementById("btnEnergyAd");
+      if (btnEnergyAd) {
+        btnEnergyAd.disabled = isBusy("energy_ad") || energyAdLeft <= 0 || safeEnergy >= safeMaxEnergy;
+      }
 
       const quickAdBtn = document.getElementById("btnQuickAdRefill");
       if (quickAdBtn) {
@@ -1050,6 +1095,49 @@
       tapFlushTimer = setTimeout(flushTaps, 650);
     });
 
+    async function refillEnergyWithAd() {
+      if (isBusy("energy_ad")) return;
+      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
+        showToast("تعذر تحميل خدمة الإعلانات");
+        return;
+      }
+      setBusy("energy_ad", true);
+      renderUI();
+      try {
+        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
+        await adController.show();
+      } catch (e) {
+        setBusy("energy_ad", false);
+        renderUI();
+        showToast("لم يكتمل الإعلان أو تعذر تحميله");
+        return;
+      }
+
+      try {
+        await awaitPendingTaps();
+        const res = await fetch("/api/energy/refill-ad", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          }
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          showToast("تم شحن الطاقة بالكامل ⚡");
+        } else {
+          if (data.user) state = Object.assign({}, state, data.user);
+          showToast("وصلت للحد اليومي لشحن الطاقة بإعلان");
+        }
+      } catch (e) {
+        showToast("خطأ أثناء شحن الطاقة");
+      } finally {
+        setBusy("energy_ad", false);
+        renderUI();
+      }
+    }
+
     async function spinWheel() {
       if (isSpinning || isBusy("spin")) return;
       isSpinning = true;
@@ -1169,6 +1257,51 @@
       }
     }
 
+    async function doubleMysteryBoxWithAd() {
+      if (isBusy("double_box")) return;
+      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
+        showToast("تعذر تحميل خدمة الإعلانات");
+        return;
+      }
+      setBusy("double_box", true);
+      renderBoxAndAchievements();
+      try {
+        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
+        await adController.show();
+      } catch (e) {
+        setBusy("double_box", false);
+        renderBoxAndAchievements();
+        showToast("لم يكتمل الإعلان أو تعذر تحميله");
+        return;
+      }
+
+      try {
+        await awaitPendingTaps();
+        const res = await fetch("/api/mystery-box/double-ad", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          }
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.mysteryBox) boxInfo = data.mysteryBox;
+          showToast(`تمت إضافة +${data.bonus} نقطة إضافية`);
+        } else {
+          if (data.mysteryBox) boxInfo = data.mysteryBox;
+          if (data.user) state = Object.assign({}, state, data.user);
+          showToast("لا يمكن مضاعفة الصندوق الآن");
+        }
+      } catch (e) {
+        showToast("خطأ أثناء مضاعفة المكافأة");
+      } finally {
+        setBusy("double_box", false);
+        renderUI();
+      }
+    }
+
     async function claimAchievement(achievementId) {
       const key = "ach_" + achievementId;
       if (isBusy(key)) return;
@@ -1223,10 +1356,12 @@
           state = Object.assign({}, state, data.user);
           if (data.achievements) achievementsList = data.achievements;
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
+          if (data.spin) spinInfo = data.spin;
           showToast("تمت الترقية بنجاح");
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
+          if (data.spin) spinInfo = data.spin;
           showToast("رصيدك غير كافٍ أو وصلت للحد الأقصى");
         }
       } catch (e) {
@@ -1327,6 +1462,10 @@
         showToast(`شاهد ${minAdsForWithdraw} إعلانات على الأقل لتفعيل السحب`);
         return;
       }
+      if ((state.refCount || 0) < minRefsForWithdraw) {
+        showToast(`أضف ${minRefsForWithdraw} إحالة ناجحة على الأقل لتفعيل السحب`);
+        return;
+      }
 
       setBusy("withdraw", true);
       const btn = document.getElementById("withdrawBtn");
@@ -1352,6 +1491,8 @@
           showToast("تم إرسال طلب السحب بنجاح");
         } else if (data.error === "ads_requirement_not_met") {
           showToast(`يجب مشاهدة ${data.requiredAds || minAdsForWithdraw} إعلانات على الأقل`);
+        } else if (data.error === "refs_requirement_not_met") {
+          showToast(`يجب إتمام ${data.requiredRefs || minRefsForWithdraw} إحالة على الأقل`);
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
           showToast("تعذر إتمام طلب السحب، راجع رصيدك");
@@ -1427,7 +1568,9 @@
           if (data.channel) channelHandle = data.channel;
           if (data.minWithdraw) minWithdraw = data.minWithdraw;
           if (typeof data.minAdsForWithdraw === "number") minAdsForWithdraw = data.minAdsForWithdraw;
+          if (typeof data.minRefsForWithdraw === "number") minRefsForWithdraw = data.minRefsForWithdraw;
           if (data.dailyAdLimit) dailyAdLimit = data.dailyAdLimit;
+          if (typeof data.dailyEnergyAdLimit === "number") dailyEnergyAdLimit = data.dailyEnergyAdLimit;
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
           if (data.spin) spinInfo = data.spin;
           if (data.mysteryBox) boxInfo = data.mysteryBox;
