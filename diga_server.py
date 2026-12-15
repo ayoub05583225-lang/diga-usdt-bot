@@ -399,6 +399,54 @@ def sb_insert_withdraw(entry: dict) -> bool:
         return False
 
 
+def sb_list_user_withdraws(uid: str, limit: int = 15) -> list[dict] | None:
+    if not sb_enabled():
+        return None
+    try:
+        query = urllib.parse.quote(str(uid))
+        safe_limit = max(1, min(50, int(limit)))
+        url = (
+            f"{SUPABASE_URL}/rest/v1/withdraws"
+            f"?user_id=eq.{query}&select=user_id,wallet,amount,status,created_at&limit={safe_limit}"
+        )
+        req = urllib.request.Request(url, headers=sb_headers(), method="GET")
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            rows = json.loads(resp.read().decode("utf-8"))
+        if not isinstance(rows, list):
+            return []
+        rows.sort(key=lambda item: int(item.get("created_at", 0)), reverse=True)
+        return rows[:safe_limit]
+    except Exception as exc:
+        print("Supabase list user withdraws error:", exc)
+        return None
+
+
+def list_user_withdraws(uid: str, limit: int = 15) -> list[dict]:
+    uid = str(uid)
+    sb_rows = sb_list_user_withdraws(uid, limit=limit)
+    if sb_rows is not None:
+        return sb_rows
+    if not os.path.exists(WITHDRAWS_FILE):
+        return []
+    out = []
+    try:
+        with open(WITHDRAWS_FILE, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    item = json.loads(line)
+                except Exception:
+                    continue
+                if isinstance(item, dict) and str(item.get("user_id", "")) == uid:
+                    out.append(item)
+        out.sort(key=lambda item: int(item.get("created_at", 0)), reverse=True)
+        return out[: max(1, min(50, int(limit)))]
+    except Exception:
+        return []
+
+
 def read_local_db() -> dict[str, dict]:
     if not os.path.exists(DB_FILE):
         return {}
@@ -566,6 +614,7 @@ def api_session():
         "spin": get_spin_state(rec),
         "mysteryBox": get_mystery_box_state(rec),
         "achievements": get_achievements_state(rec),
+        "withdraws": list_user_withdraws(uid, limit=15),
         "tasks": TASKS,
         "upgradeCosts": {"click_power": cost_power, "max_energy": cost_energy},
     })
@@ -886,6 +935,15 @@ def api_referral():
     persist_single_user(ref_user_rec)
 
     return jsonify({"ok": True, "bonus": REFERRAL_BONUS, "user": new_user_rec})
+
+
+@app.route("/api/withdraws", methods=["GET"])
+def api_withdraws():
+    tg_user = get_authenticated_user()
+    if not tg_user:
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+    uid = str(tg_user["id"])
+    return jsonify({"ok": True, "withdraws": list_user_withdraws(uid, limit=15)})
 
 
 @app.route("/api/withdraw", methods=["POST"])
