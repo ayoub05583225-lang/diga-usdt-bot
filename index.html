@@ -114,6 +114,15 @@
       line-height: 1.1;
     }
 
+    .rank-progress-box {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+
     .row-between {
       display: flex;
       align-items: center;
@@ -475,7 +484,13 @@
           <div class="balance-value" id="balanceTxt">0</div>
           <div class="muted">نقطة (الصندوق اليومي: <b id="homeBoxCounterTxt" style="color:#fff">0 / 30</b>)</div>
         </div>
-        <div class="row-between">
+        <div class="rank-progress-box">
+          <div class="row-between">
+            <span class="muted">الرتبة القادمة: <b id="nextRankNameTxt" style="color:var(--gold)">مستكشف</b></span>
+            <span class="muted">المتبقي: <b id="nextRankRemainTxt" style="color:#fff">2,500 نقطة</b></span>
+          </div>
+        </div>
+        <div class="row-between" style="margin-top: 10px;">
           <span>⚡ الطاقة</span>
           <b id="energyTxt">100 / 100</b>
         </div>
@@ -1179,6 +1194,19 @@
       const rankBadgeEl = document.getElementById("rankBadge");
       if (rankBadgeEl) {
         rankBadgeEl.textContent = activeRank.name;
+      }
+
+      const nextRankNameEl = document.getElementById("nextRankNameTxt");
+      const nextRankRemainEl = document.getElementById("nextRankRemainTxt");
+      if (nextRankNameEl && nextRankRemainEl) {
+        if (activeRank.nextRank && typeof activeRank.nextThreshold === "number") {
+          const remain = Math.max(0, activeRank.nextThreshold - bal);
+          nextRankNameEl.textContent = activeRank.nextRank;
+          nextRankRemainEl.textContent = `${remain.toLocaleString("en-US")} نقطة`;
+        } else {
+          nextRankNameEl.textContent = "الرتبة القصوى";
+          nextRankRemainEl.textContent = "0 نقطة";
+        }
       }
 
       document.getElementById("userBadge").textContent = state.name || "لاعب";
