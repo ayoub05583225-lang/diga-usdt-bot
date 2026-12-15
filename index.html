@@ -447,7 +447,10 @@
 
     <section class="page" id="page-tasks">
       <div class="card">
-        <h3 style="margin: 0 0 8px;">المهام والمكافآت</h3>
+        <div class="row-between" style="margin-bottom: 8px;">
+          <h3 style="margin: 0;">المهام والمكافآت</h3>
+          <span class="muted">التجديد: <b id="dailyResetTxt" style="color:#fff">--:--:--</b></span>
+        </div>
         <div class="task-item">
           <div>
             <b>تسجيل الدخول اليومي</b>
@@ -520,7 +523,10 @@
         <h3 style="margin: 0 0 6px;">نظام الإحالة</h3>
         <p class="muted" style="margin: 0 0 12px;">شارك رابط الدعوة واحصل على 100 نقطة لكل صديق ينضم عبر الرابط.</p>
         <input type="text" id="refLinkInput" readonly>
-        <button class="btn" onclick="copyRefLink()">نسخ رابط الإحالة</button>
+        <div class="row-between">
+          <button class="btn" style="flex: 1;" onclick="copyRefLink()">نسخ رابط الإحالة</button>
+          <button class="btn btn-secondary task-btn" onclick="shareRefLink()">مشاركة</button>
+        </div>
         <div class="row-between" style="margin-top: 14px;">
           <span class="muted">عدد الإحالات: <b id="refCountTxt" style="color:#fff">0</b></span>
           <span class="muted">أرباح الإحالة: <b id="refEarnTxt" style="color:#fff">0</b></span>
@@ -624,6 +630,23 @@
 
     function isBusy(key) {
       return Boolean(busyActions[key]);
+    }
+
+    function updateDailyCountdown() {
+      const el = document.getElementById("dailyResetTxt");
+      if (!el) return;
+      const now = new Date();
+      const nextUtcMidnight = Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate() + 1,
+        0, 0, 0
+      );
+      const diffSec = Math.max(0, Math.floor((nextUtcMidnight - now.getTime()) / 1000));
+      const h = String(Math.floor(diffSec / 3600)).padStart(2, "0");
+      const m = String(Math.floor((diffSec % 3600) / 60)).padStart(2, "0");
+      const s = String(diffSec % 60).padStart(2, "0");
+      el.textContent = `${h}:${m}:${s}`;
     }
 
     async function awaitPendingTaps() {
@@ -918,6 +941,7 @@
         adBtn.disabled = isBusy("task_watch_ad");
       }
 
+      updateDailyCountdown();
       updateUpgradeUI();
       updateSpinUI();
       renderBoxAndAchievements();
@@ -997,7 +1021,7 @@
         boxInfo.ready = true;
       }
       achievementsList = achievementsList.map(ach => {
-        if (ach.id === "taps_100") {
+        if (ach.id === "taps_100" || ach.id === "taps_500" || ach.id === "taps_1500") {
           const nextCur = Number(state.clicks || 0);
           return Object.assign({}, ach, { current: nextCur, unlocked: ach.unlocked || nextCur >= ach.target });
         }
@@ -1267,6 +1291,18 @@
       showToast("تم نسخ رابط الإحالة");
     }
 
+    function shareRefLink() {
+      const link = document.getElementById("refLinkInput").value;
+      if (!link) return;
+      const text = "انضم إلى DiGa Coin واجمع النقاط والمكافآت اليومية!";
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(shareUrl);
+      } else {
+        window.open(shareUrl, "_blank", "noopener,noreferrer");
+      }
+    }
+
     async function submitWithdraw() {
       if (isBusy("withdraw")) return;
       const wallet = document.getElementById("walletInput").value.trim();
@@ -1338,6 +1374,7 @@
     }
 
     setInterval(() => {
+      updateDailyCountdown();
       if (pendingTaps === 0 && !isFlushingTaps && state.energy < state.maxEnergy) {
         state.energy = Math.min(state.maxEnergy, Number(state.energy || 0) + 1);
         renderUI();
@@ -1346,6 +1383,7 @@
 
     async function initSession() {
       buildWheelLabels();
+      updateDailyCountdown();
       const initData = getInitData();
       if (!initData) {
         document.getElementById("userBadge").textContent = "خارج تيليغرام";
