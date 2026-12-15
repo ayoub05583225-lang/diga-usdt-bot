@@ -160,6 +160,15 @@
       gap: 8px;
     }
 
+    .milestone-box {
+      margin: 10px 0;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--surface-2);
+      border: 1px solid rgba(255, 215, 0, 0.25);
+      font-size: 12px;
+    }
+
     .tap-zone {
       position: relative;
       display: flex;
@@ -503,7 +512,7 @@
   <header class="topbar">
     <div class="brand">🪙 DiGa Coin</div>
     <div class="user-meta">
-      <span class="badge-rank" id="rankBadge">مبتدئ</span>
+      <span class="badge-rank" id="rankBadge">🥉 برونزي</span>
       <div class="badge-user" id="userBadge">جاري التحميل...</div>
     </div>
   </header>
@@ -523,7 +532,7 @@
         </div>
         <div class="rank-progress-box">
           <div class="row-between">
-            <span class="muted">الرتبة القادمة: <b id="nextRankNameTxt" style="color:var(--gold)">مستكشف</b></span>
+            <span class="muted">الرتبة القادمة: <b id="nextRankNameTxt" style="color:var(--gold)">🥈 فضي</b></span>
             <span class="muted">المتبقي: <b id="nextRankRemainTxt" style="color:#fff">2,500 نقطة</b></span>
           </div>
         </div>
@@ -532,7 +541,7 @@
           <span class="muted">الحد الأدنى للسحب: <b id="minWithdrawTxt" style="color:#fff">25000</b></span>
         </div>
         <div class="row-between" style="margin-top: 10px;">
-          <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnQuickAdRefill" onclick="completeTask('watch_ad')">📺 إعلان (+25)</button>
+          <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnQuickAdRefill" onclick="completeTask('watch_ad')">📺 إعلان (+100)</button>
         </div>
       </div>
 
@@ -544,7 +553,7 @@
         <div class="muted" style="margin-top: 4px;" id="challengeSubTxt">أكمل شرطي التحدي اليومي واستلم المكافأة السريعة.</div>
         <div class="step-pill">
           <span>1. ضغطات الصندوق اليوم</span>
-          <b id="challengeTapsProg" style="color:#fff;">0 / 3</b>
+          <b id="challengeTapsProg" style="color:#fff;">0 / 100</b>
         </div>
         <div class="step-pill">
           <span>2. لفات عجلة الحظ اليوم</span>
@@ -560,6 +569,20 @@
       </div>
 
       <p class="muted" style="text-align: center;">كل ضغطة تملأ عدّاد الصندوق اليومي — النقاط المباشرة من الإعلانات والمهام والعجلة والإحالات</p>
+
+      <div class="card" style="margin-top: 12px;">
+        <h3 style="margin: 0 0 6px;">نظام الإحالة</h3>
+        <p class="muted" style="margin: 0 0 12px;">شارك رابط الدعوة واحصل على 100 نقطة لكل صديق ينضم عبر الرابط.</p>
+        <input type="text" id="refLinkInput" readonly>
+        <div class="row-between">
+          <button class="btn" style="flex: 1;" onclick="copyRefLink()">نسخ رابط الإحالة</button>
+          <button class="btn btn-secondary task-btn" onclick="shareRefLink()">مشاركة</button>
+        </div>
+        <div class="row-between" style="margin-top: 14px;">
+          <span class="muted">عدد الإحالات: <b id="refCountTxt" style="color:#fff">0</b></span>
+          <span class="muted">أرباح الإحالة: <b id="refEarnTxt" style="color:#fff">0</b></span>
+        </div>
+      </div>
 
       <div class="card" style="margin-top: 12px;">
         <h3 style="margin: 0 0 8px;">الترقيات</h3>
@@ -602,49 +625,9 @@
         <div class="task-item">
           <div>
             <b>مشاهدة إعلان اليوم</b>
-            <div class="muted">+25 نقطة لكل مشاهدة</div>
+            <div class="muted">+100 نقطة لكل مشاهدة</div>
           </div>
           <button class="btn task-btn" id="btnAd" onclick="completeTask('watch_ad')">مشاهدة</button>
-        </div>
-      </div>
-
-      <div class="card" style="margin-top: 12px;">
-        <h3 style="margin: 0 0 4px;">🎮 ألعاب ربحية مطورة</h3>
-        <div class="muted">العب واكسب نقاطاً مع مكافآت سلسلة ومستويات سرعة وتحدٍ أعلى.</div>
-
-        <div class="game-subcard">
-          <div class="row-between">
-            <b>🃏 بطاقات الحظ (سلسلة فوز)</b>
-            <span class="muted">جولات: <b id="cardsLeftTxt" style="color:var(--gold)">1</b> | سلسلة: <b id="cardsStreakTxt" style="color:#fff">0</b></span>
-          </div>
-          <div class="muted" id="cardsStatusTxt" style="margin-top: 4px;">اختر بطاقة واحدة لكشف مكافأتك ومكافأة السلسلة.</div>
-          <div class="cards-grid-3">
-            <button class="pick-card-btn" id="pickCard0" onclick="playPickCard(0)">🂠</button>
-            <button class="pick-card-btn" id="pickCard1" onclick="playPickCard(1)">🂠</button>
-            <button class="pick-card-btn" id="pickCard2" onclick="playPickCard(2)">🂠</button>
-          </div>
-          <div class="row-between" style="margin-bottom: 8px;">
-            <span class="muted">جولات إعلان متبقية: <b id="cardsAdLeftTxt" style="color:#fff">3</b></span>
-          </div>
-          <button class="btn btn-secondary" id="btnAdCardRound" onclick="grantGameAdRound('cards')">📺 جولة بطاقات بإعلان</button>
-        </div>
-
-        <div class="game-subcard">
-          <div class="row-between">
-            <b>⭐ صائد النجوم المطوّر (حتى +45 نقطة)</b>
-            <span class="muted">جولات: <b id="arcadeLeftTxt" style="color:var(--gold)">3</b> | مستوى: <b id="arcadeLevelTxt" style="color:#fff">1</b></span>
-          </div>
-          <div class="muted" id="arcadeStatusTxt" style="margin-top: 4px;">اسحب داخل اللوحة أو استخدم الأزرار لجمع النجوم وتفادي القنابل (القنبلة تصفر نجوم الجولة!).</div>
-          <canvas class="arcade-canvas" id="arcadeCanvas" width="380" height="165"></canvas>
-          <div class="row-between" style="margin-bottom: 8px;">
-            <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnArcadeLeft" onclick="moveArcadePlayer(-32)">⬅️ يسار</button>
-            <button class="btn task-btn" style="flex: 1;" id="btnArcadeStart" onclick="startArcadeRound()">ابدأ الجولة</button>
-            <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnArcadeRight" onclick="moveArcadePlayer(32)">يمين ➡️</button>
-          </div>
-          <div class="row-between" style="margin-bottom: 8px;">
-            <span class="muted">جولات إعلان متبقية: <b id="arcadeAdLeftTxt" style="color:#fff">3</b></span>
-          </div>
-          <button class="btn btn-secondary" id="btnAdArcadeRound" onclick="grantGameAdRound('arcade')">📺 جولة أركيد بإعلان</button>
         </div>
       </div>
 
@@ -653,7 +636,16 @@
           <h3 style="margin: 0;">🎡 عجلة الحظ (8 خانات)</h3>
           <span class="muted">اللفات المتاحة: <b id="spinLeftTxt" style="color: var(--gold);">1</b></span>
         </div>
-        <div class="muted" id="spinResultTxt" style="margin-bottom: 6px;">لف العجلة واكسب نقاطاً إضافية.</div>
+        <div class="muted" id="spinResultTxt" style="margin-bottom: 6px;">كل خانة في العجلة تمنحك نقاطاً مضمونة!</div>
+
+        <div class="milestone-box">
+          <div class="row-between">
+            <b>🎁 جائزة كل 5 لفات (+100 نقطة)</b>
+            <span class="muted">التقدم: <b id="wheelMilestoneProgTxt" style="color:var(--gold)">0 / 5</b></span>
+          </div>
+          <div class="muted" id="wheelMilestoneDescTxt" style="margin-top: 4px; margin-bottom: 8px;">أكمل 5 لفات ثم شاهد إعلاناً للمطالبة بـ +100 نقطة.</div>
+          <button class="btn" id="btnClaimWheelMilestone" onclick="claimWheelMilestoneWithAd()" disabled>غير جاهزة بعد (0 / 5)</button>
+        </div>
 
         <div class="wheel-stage">
           <div class="wheel-pointer"></div>
@@ -689,18 +681,44 @@
       </div>
     </section>
 
-    <section class="page" id="page-ref">
+    <section class="page" id="page-games">
       <div class="card">
-        <h3 style="margin: 0 0 6px;">نظام الإحالة</h3>
-        <p class="muted" style="margin: 0 0 12px;">شارك رابط الدعوة واحصل على 100 نقطة لكل صديق ينضم عبر الرابط.</p>
-        <input type="text" id="refLinkInput" readonly>
-        <div class="row-between">
-          <button class="btn" style="flex: 1;" onclick="copyRefLink()">نسخ رابط الإحالة</button>
-          <button class="btn btn-secondary task-btn" onclick="shareRefLink()">مشاركة</button>
+        <h3 style="margin: 0 0 4px;">🎮 الألعاب</h3>
+        <div class="muted">3 جولات مجانية يومياً لكل لعبة ثم جولات إضافية بإعلان.</div>
+
+        <div class="game-subcard">
+          <div class="row-between">
+            <b>🃏 بطاقات الحظ (سلسلة فوز)</b>
+            <span class="muted">جولات: <b id="cardsLeftTxt" style="color:var(--gold)">3</b> | سلسلة: <b id="cardsStreakTxt" style="color:#fff">0</b></span>
+          </div>
+          <div class="muted" id="cardsStatusTxt" style="margin-top: 4px;">اختر بطاقة واحدة لكشف مكافأتك ومكافأة السلسلة.</div>
+          <div class="cards-grid-3">
+            <button class="pick-card-btn" id="pickCard0" onclick="playPickCard(0)">🂠</button>
+            <button class="pick-card-btn" id="pickCard1" onclick="playPickCard(1)">🂠</button>
+            <button class="pick-card-btn" id="pickCard2" onclick="playPickCard(2)">🂠</button>
+          </div>
+          <div class="row-between" style="margin-bottom: 8px;">
+            <span class="muted">جولات إعلان متبقية: <b id="cardsAdLeftTxt" style="color:#fff">3</b></span>
+          </div>
+          <button class="btn btn-secondary" id="btnAdCardRound" onclick="grantGameAdRound('cards')">📺 جولة بطاقات بإعلان</button>
         </div>
-        <div class="row-between" style="margin-top: 14px;">
-          <span class="muted">عدد الإحالات: <b id="refCountTxt" style="color:#fff">0</b></span>
-          <span class="muted">أرباح الإحالة: <b id="refEarnTxt" style="color:#fff">0</b></span>
+
+        <div class="game-subcard">
+          <div class="row-between">
+            <b>⭐ صائد النجوم المطوّر (حتى +45 نقطة)</b>
+            <span class="muted">جولات: <b id="arcadeLeftTxt" style="color:var(--gold)">3</b> | مستوى: <b id="arcadeLevelTxt" style="color:#fff">1</b></span>
+          </div>
+          <div class="muted" id="arcadeStatusTxt" style="margin-top: 4px;">اسحب داخل اللوحة أو استخدم الأزرار لجمع النجوم وتفادي القنابل (القنبلة تصفر نجوم الجولة!).</div>
+          <canvas class="arcade-canvas" id="arcadeCanvas" width="380" height="165"></canvas>
+          <div class="row-between" style="margin-bottom: 8px;">
+            <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnArcadeLeft" onclick="moveArcadePlayer(-32)">⬅️ يسار</button>
+            <button class="btn task-btn" style="flex: 1;" id="btnArcadeStart" onclick="startArcadeRound()">ابدأ الجولة</button>
+            <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnArcadeRight" onclick="moveArcadePlayer(32)">يمين ➡️</button>
+          </div>
+          <div class="row-between" style="margin-bottom: 8px;">
+            <span class="muted">جولات إعلان متبقية: <b id="arcadeAdLeftTxt" style="color:#fff">3</b></span>
+          </div>
+          <button class="btn btn-secondary" id="btnAdArcadeRound" onclick="grantGameAdRound('arcade')">📺 جولة أركيد بإعلان</button>
         </div>
       </div>
     </section>
@@ -736,9 +754,9 @@
         <h3 style="margin: 0 0 4px;">كيف تجمع 25,000 نقطة (1.000 USDT)؟</h3>
         <div class="muted">يعتمد الوصول إلى 25,000 نقطة على الجمع اليومي المنتظم من المصادر التالية:</div>
         <ul class="guide-list">
-          <li><b>الإعلانات اليومية:</b> كل مشاهدة إعلان تمنحك <b>+25 نقطة</b> (حتى 25 إعلاناً يومياً = <b>625 نقطة</b> يومياً عند إكمال الحد).</li>
+          <li><b>الإعلانات اليومية:</b> كل مشاهدة إعلان تمنحك <b>+100 نقطة</b>.</li>
           <li><b>تسجيل الدخول اليومي:</b> يبدأ من <b>+100 نقطة</b> ويزيد تدريجياً مع الالتزام اليومي المتواصل.</li>
-          <li><b>عجلة الحظ والصندوق اليومي:</b> تمنحك لفات ومفاجآت إضافية بالنقاط بعد إكمال 100 ضغطة على الصندوق.</li>
+          <li><b>عجلة الحظ والصندوق اليومي:</b> تمنحك نقاطاً في كل خانة من العجلة، ومكافأة إضافية <b>+100 نقطة</b> بعد إعلان كل 5 لفات، ومفاجآت بعد إكمال 100 ضغطة على الصندوق.</li>
           <li><b>الإحالات والإنجازات:</b> كل إحالة ناجحة تمنحك <b>+100 نقطة</b> وتساعد في فتح إنجازات النقاط والإحالات وتفعيل شرط السحب.</li>
         </ul>
       </div>
@@ -766,7 +784,7 @@
   <nav class="bottom-nav">
     <button class="nav-btn active" data-page="home" onclick="switchPage('home', this)">🏠 الرئيسية</button>
     <button class="nav-btn" data-page="tasks" onclick="switchPage('tasks', this)">🎯 المهام</button>
-    <button class="nav-btn" data-page="ref" onclick="switchPage('ref', this)">👥 الإحالة</button>
+    <button class="nav-btn" data-page="games" onclick="switchPage('games', this)">🎮 الألعاب</button>
     <button class="nav-btn" data-page="withdraw" onclick="switchPage('withdraw', this)">💸 السحب</button>
     <button class="nav-btn" data-page="leader" onclick="switchPage('leader', this)">🏆 الترتيب</button>
   </nav>
@@ -780,9 +798,9 @@
       { id: "coins_100", label: "+100" },
       { id: "coins_200", label: "+200" },
       { id: "coins_350", label: "+350" },
+      { id: "coins_75", label: "+75" },
       { id: "coins_40", label: "+40" },
-      { id: "coins_15", label: "+15" },
-      { id: "try_again", label: "حظ أوفر" }
+      { id: "coins_15", label: "+15" }
     ];
 
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
@@ -811,10 +829,18 @@
     };
 
     let upgradeCosts = { click_power: 400, ad_spin_cap: 500 };
-    let spinInfo = { totalLeft: 1, adSpinsEarnedToday: 0, adSpinsLimit: 3 };
+    let spinInfo = {
+      totalLeft: 1,
+      adSpinsEarnedToday: 0,
+      adSpinsLimit: 3,
+      milestoneTarget: 5,
+      milestoneProgress: 0,
+      milestoneReady: false,
+      milestoneReward: 100
+    };
     let boxInfo = { requiredTaps: 100, dailyTaps: 0, ready: false, openedToday: false, canDoubleWithAd: false, doubledToday: false };
     let gamesInfo = {
-      cardsLeft: 1,
+      cardsLeft: 3,
       cardsAdLeft: 3,
       cardsStreak: 0,
       arcadeLeft: 3,
@@ -822,7 +848,7 @@
       arcadeMaxReward: 45
     };
     let dailyChallenge = {
-      requiredTaps: 3,
+      requiredTaps: 100,
       requiredSpins: 1,
       tapsToday: 0,
       spinsToday: 0,
@@ -830,7 +856,7 @@
       completed: false,
       claimed: false
     };
-    let rankInfo = { name: "مبتدئ", nextRank: "مستكشف", nextThreshold: 2500 };
+    let rankInfo = { name: "🥉 برونزي", nextRank: "🥈 فضي", nextThreshold: 2500 };
     let achievementsList = [];
     let withdrawHistory = [];
     let channelHandle = "@ayoubhub";
@@ -860,11 +886,11 @@
 
     function computeClientRank(bal) {
       const n = Number(bal || 0);
-      if (n >= 25000) return { name: "أسطورة DiGa", nextRank: null, nextThreshold: null };
-      if (n >= 10000) return { name: "محترف DiGa", nextRank: "أسطورة DiGa", nextThreshold: 25000 };
-      if (n >= 5000) return { name: "صياد", nextRank: "محترف DiGa", nextThreshold: 10000 };
-      if (n >= 2500) return { name: "مستكشف", nextRank: "صياد", nextThreshold: 5000 };
-      return { name: "مبتدئ", nextRank: "مستكشف", nextThreshold: 2500 };
+      if (n >= 25000) return { name: "💎 ماسي", nextRank: null, nextThreshold: null };
+      if (n >= 10000) return { name: "💠 بلاتيني", nextRank: "💎 ماسي", nextThreshold: 25000 };
+      if (n >= 5000) return { name: "🥇 ذهبي", nextRank: "💠 بلاتيني", nextThreshold: 10000 };
+      if (n >= 2500) return { name: "🥈 فضي", nextRank: "🥇 ذهبي", nextThreshold: 5000 };
+      return { name: "🥉 برونزي", nextRank: "🥈 فضي", nextThreshold: 2500 };
     }
 
     function pointsToUsdt(pts) {
@@ -1395,7 +1421,7 @@
     }
 
     function renderDailyChallenge() {
-      const reqTaps = Math.max(1, Number(dailyChallenge.requiredTaps || 3));
+      const reqTaps = Math.max(1, Number(dailyChallenge.requiredTaps || 100));
       const reqSpins = Math.max(1, Number(dailyChallenge.requiredSpins || 1));
       const tapsDone = Math.min(reqTaps, Number(dailyChallenge.tapsToday || 0));
       const spinsDone = Math.min(reqSpins, Number(dailyChallenge.spinsToday || 0));
@@ -1480,6 +1506,28 @@
       document.getElementById("btnSpin").disabled = isSpinning || isBusy("spin") || (spinInfo.totalLeft ?? 0) <= 0;
       document.getElementById("btnAdSpin").disabled =
         isSpinning || isBusy("ad_spin") || (spinInfo.adSpinsEarnedToday ?? 0) >= (spinInfo.adSpinsLimit ?? 3);
+
+      const target = Math.max(1, Number(spinInfo.milestoneTarget || 5));
+      const prog = Math.min(target, Math.max(0, Number(spinInfo.milestoneProgress || 0)));
+      const ready = Boolean(spinInfo.milestoneReady) || prog >= target;
+      const reward = Number(spinInfo.milestoneReward || 100);
+
+      const progEl = document.getElementById("wheelMilestoneProgTxt");
+      if (progEl) progEl.textContent = `${prog} / ${target}`;
+
+      const descEl = document.getElementById("wheelMilestoneDescTxt");
+      const btnMilestone = document.getElementById("btnClaimWheelMilestone");
+      if (descEl && btnMilestone) {
+        if (ready) {
+          descEl.textContent = `الجائزة جاهزة! شاهد إعلاناً للمطالبة بـ +${reward} نقطة.`;
+          btnMilestone.textContent = `📺 إعلان ومطالبة +${reward} نقطة`;
+          btnMilestone.disabled = isSpinning || isBusy("wheel_milestone");
+        } else {
+          descEl.textContent = `أكمل ${target} لفات ثم شاهد إعلاناً للمطالبة بـ +${reward} نقطة.`;
+          btnMilestone.textContent = `غير جاهزة بعد (${prog} / ${target})`;
+          btnMilestone.disabled = true;
+        }
+      }
     }
 
     function renderBoxAndAchievements() {
@@ -1566,7 +1614,7 @@
           nextRankNameEl.textContent = activeRank.nextRank;
           nextRankRemainEl.textContent = `${remain.toLocaleString("en-US")} نقطة`;
         } else {
-          nextRankNameEl.textContent = "الرتبة القصوى";
+          nextRankNameEl.textContent = "👑 الرتبة القصوى";
           nextRankRemainEl.textContent = "0 نقطة";
         }
       }
@@ -1710,7 +1758,7 @@
       state.clicks = Number(state.clicks || 0) + 1;
       boxInfo.dailyTaps = Number(boxInfo.dailyTaps || 0) + 1;
       dailyChallenge.tapsToday = Number(dailyChallenge.tapsToday || 0) + 1;
-      const reqT = Math.max(1, Number(dailyChallenge.requiredTaps || 3));
+      const reqT = Math.max(1, Number(dailyChallenge.requiredTaps || 100));
       const reqS = Math.max(1, Number(dailyChallenge.requiredSpins || 1));
       if (Number(dailyChallenge.tapsToday || 0) >= reqT && Number(dailyChallenge.spinsToday || 0) >= reqS) {
         dailyChallenge.completed = true;
@@ -1779,6 +1827,55 @@
         setBusy("spin", false);
         renderUI();
         showToast("خطأ أثناء لف العجلة");
+      }
+    }
+
+    async function claimWheelMilestoneWithAd() {
+      if (isSpinning || isBusy("wheel_milestone")) return;
+      if (!spinInfo.milestoneReady) {
+        showToast("أكمل 5 لفات أولاً لفتح الجائزة");
+        return;
+      }
+      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
+        showToast("تعذر تحميل خدمة الإعلانات");
+        return;
+      }
+      setBusy("wheel_milestone", true);
+      updateSpinUI();
+      try {
+        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
+        await adController.show();
+      } catch (e) {
+        setBusy("wheel_milestone", false);
+        updateSpinUI();
+        showToast("لم يكتمل الإعلان أو تعذر تحميله");
+        return;
+      }
+
+      try {
+        await awaitPendingTaps();
+        const res = await fetch("/api/spin/claim-milestone", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          }
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.spin) spinInfo = data.spin;
+          if (data.rank) rankInfo = data.rank;
+          showToast(`تم استلام +${data.reward || 100} نقطة!`);
+        } else {
+          if (data.spin) spinInfo = data.spin;
+          showToast("الجائزة غير جاهزة بعد");
+        }
+      } catch (e) {
+        showToast("خطأ أثناء المطالبة بالجائزة");
+      } finally {
+        setBusy("wheel_milestone", false);
+        renderUI();
       }
     }
 
@@ -2182,7 +2279,7 @@
           if (typeof data.pointsPerUsdt === "number") pointsPerUsdt = data.pointsPerUsdt;
           if (typeof data.dzdPerUsdt === "number") dzdPerUsdt = data.dzdPerUsdt;
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
-          if (data.spin) spinInfo = data.spin;
+          if (data.spin) spinInfo = Object.assign({}, spinInfo, data.spin);
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
           if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
