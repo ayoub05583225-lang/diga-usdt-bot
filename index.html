@@ -622,6 +622,18 @@
       return Boolean(busyActions[key]);
     }
 
+    async function awaitPendingTaps() {
+      clearTimeout(tapFlushTimer);
+      if (pendingTaps > 0) {
+        await flushTaps();
+      }
+      let guard = 0;
+      while (isFlushingTaps && guard < 40) {
+        await new Promise(r => setTimeout(r, 80));
+        guard += 1;
+      }
+    }
+
     function buildWheelLabels() {
       const disc = document.getElementById("wheelDisc");
       if (!disc) return;
@@ -909,6 +921,7 @@
       setBusy("spin", true);
       updateSpinUI();
       try {
+        await awaitPendingTaps();
         const res = await fetch("/api/spin", {
           method: "POST",
           headers: {
@@ -932,6 +945,7 @@
           }, 3850);
         } else {
           if (data.spin) spinInfo = data.spin;
+          if (data.user) state = Object.assign({}, state, data.user);
           isSpinning = false;
           setBusy("spin", false);
           renderUI();
@@ -992,6 +1006,7 @@
       setBusy("open_box", true);
       renderBoxAndAchievements();
       try {
+        await awaitPendingTaps();
         const res = await fetch("/api/mystery-box/open", {
           method: "POST",
           headers: {
@@ -1008,6 +1023,7 @@
           showToast(label);
         } else {
           if (data.mysteryBox) boxInfo = data.mysteryBox;
+          if (data.user) state = Object.assign({}, state, data.user);
           showToast("الصندوق غير جاهز بعد");
         }
       } catch (e) {
@@ -1024,6 +1040,7 @@
       setBusy(key, true);
       renderBoxAndAchievements();
       try {
+        await awaitPendingTaps();
         const res = await fetch("/api/achievement/claim", {
           method: "POST",
           headers: {
@@ -1039,6 +1056,7 @@
           showToast(`تم استلام +${data.reward} نقطة`);
         } else {
           if (data.achievements) achievementsList = data.achievements;
+          if (data.user) state = Object.assign({}, state, data.user);
           showToast("لا يمكن استلام الإنجاز الآن");
         }
       } catch (e) {
@@ -1055,6 +1073,7 @@
       setBusy(key, true);
       updateUpgradeUI();
       try {
+        await awaitPendingTaps();
         const res = await fetch("/api/upgrade", {
           method: "POST",
           headers: {
@@ -1070,6 +1089,8 @@
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
           showToast("تمت الترقية بنجاح");
         } else {
+          if (data.user) state = Object.assign({}, state, data.user);
+          if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
           showToast("رصيدك غير كافٍ أو وصلت للحد الأقصى");
         }
       } catch (e) {
@@ -1106,6 +1127,7 @@
       }
 
       try {
+        await awaitPendingTaps();
         const res = await fetch("/api/task", {
           method: "POST",
           headers: {
@@ -1124,6 +1146,7 @@
           document.getElementById("channelPrompt").style.display = "block";
           showToast(`انضم إلى القناة ${data.channel || ""} أولاً ثم أعد المحاولة`);
         } else {
+          if (data.user) state = Object.assign({}, state, data.user);
           showToast("لا يمكن تنفيذ المهمة الآن");
         }
       } catch (e) {
@@ -1154,6 +1177,7 @@
       const btn = document.getElementById("withdrawBtn");
       btn.disabled = true;
       try {
+        await awaitPendingTaps();
         const res = await fetch("/api/withdraw", {
           method: "POST",
           headers: {
@@ -1169,6 +1193,7 @@
           document.getElementById("amountInput").value = "";
           showToast("تم إرسال طلب السحب بنجاح");
         } else {
+          if (data.user) state = Object.assign({}, state, data.user);
           showToast("تعذر إتمام طلب السحب، راجع رصيدك");
         }
       } catch (e) {
