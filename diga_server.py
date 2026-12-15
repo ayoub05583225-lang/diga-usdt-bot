@@ -54,7 +54,7 @@ WHEEL_PRIZES = [
     {"id": "coins_350", "label": "+350 نقطة", "coins": 350, "energy_full": False, "weight": 2},
     {"id": "refill_energy", "label": "شحن الطاقة بالكامل ⚡", "coins": 0, "energy_full": True, "weight": 14},
     {"id": "coins_15", "label": "+15 نقطة", "coins": 15, "energy_full": False, "weight": 16},
-    {"id: "try_again", "label": "حظ أوفر في اللفة القادمة", "coins": 0, "energy_full": False, "weight": 10},
+    {"id": "try_again", "label": "حظ أوفر في اللفة القادمة", "coins": 0, "energy_full": False, "weight": 10},
 ]
 
 UPGRADE_BASE_COSTS = {
