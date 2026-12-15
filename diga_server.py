@@ -23,11 +23,9 @@ MIN_WITHDRAW = int(os.environ.get("MIN_WITHDRAW", "25000"))
 MIN_ADS_FOR_WITHDRAW = int(os.environ.get("MIN_ADS_FOR_WITHDRAW", "5"))
 MIN_REFS_FOR_WITHDRAW = int(os.environ.get("MIN_REFS_FOR_WITHDRAW", "1"))
 DAILY_AD_LIMIT = int(os.environ.get("DAILY_AD_LIMIT", "25"))
-DAILY_ENERGY_AD_LIMIT = int(os.environ.get("DAILY_ENERGY_AD_LIMIT", "5"))
 POINTS_PER_USDT = int(os.environ.get("POINTS_PER_USDT", "25000"))
 DZD_PER_USDT = float(os.environ.get("DZD_PER_USDT", "240"))
 
-ENERGY_REGEN_SECONDS = 5
 DAILY_BOX_TAPS = 100
 DAILY_CHALLENGE_TAPS = 3
 DAILY_CHALLENGE_SPINS = 1
@@ -39,26 +37,25 @@ ARCADE_REWARD_PER_STAR = 5
 ARCADE_MAX_REWARD = 45
 
 CARD_PRIZES = [
-    {"coins": 15, "energy_full": False, "wins_streak": True, "symbol": "🪙", "shortLabel": "+15", "msg": "+15 نقطة"},
-    {"coins": 30, "energy_full": False, "wins_streak": True, "symbol": "💎", "shortLabel": "+30", "msg": "+30 نقطة"},
-    {"coins": 55, "energy_full": False, "wins_streak": True, "symbol": "👑", "shortLabel": "+55", "msg": "+55 نقطة"},
-    {"coins": 0, "energy_full": True, "wins_streak": True, "symbol": "⚡", "shortLabel": "طاقة", "msg": "شحن طاقة كامل"},
-    {"coins": 0, "energy_full": False, "wins_streak": False, "symbol": "💨", "shortLabel": "فارغة", "msg": "بطاقة فارغة (تصفير السلسلة)"},
+    {"coins": 15, "wins_streak": True, "symbol": "🪙", "shortLabel": "+15", "msg": "+15 نقطة"},
+    {"coins": 30, "wins_streak": True, "symbol": "💎", "shortLabel": "+30", "msg": "+30 نقطة"},
+    {"coins": 55, "wins_streak": True, "symbol": "👑", "shortLabel": "+55", "msg": "+55 نقطة"},
+    {"coins": 20, "wins_streak": True, "symbol": "⭐", "shortLabel": "+20", "msg": "+20 نقطة"},
+    {"coins": 0, "wins_streak": False, "symbol": "💨", "shortLabel": "فارغة", "msg": "بطاقة فارغة (تصفير السلسلة)"},
 ]
 
 WHEEL_PRIZES = [
-    {"id": "coins_25", "label": "+25 نقطة", "coins": 25, "energy_full": False, "weight": 22},
-    {"id": "coins_50", "label": "+50 نقطة", "coins": 50, "energy_full": False, "weight": 18},
-    {"id": "coins_100", "label": "+100 نقطة", "coins": 100, "energy_full": False, "weight": 12},
-    {"id": "coins_200", "label": "+200 نقطة", "coins": 200, "energy_full": False, "weight": 6},
-    {"id": "coins_350", "label": "+350 نقطة", "coins": 350, "energy_full": False, "weight": 2},
-    {"id": "refill_energy", "label": "شحن الطاقة بالكامل ⚡", "coins": 0, "energy_full": True, "weight": 14},
-    {"id": "coins_15", "label": "+15 نقطة", "coins": 15, "energy_full": False, "weight": 16},
-    {"id": "try_again", "label": "حظ أوفر في اللفة القادمة", "coins": 0, "energy_full": False, "weight": 10},
+    {"id": "coins_25", "label": "+25 نقطة", "coins": 25, "weight": 24},
+    {"id": "coins_50", "label": "+50 نقطة", "coins": 50, "weight": 20},
+    {"id": "coins_100", "label": "+100 نقطة", "coins": 100, "weight": 14},
+    {"id": "coins_200", "label": "+200 نقطة", "coins": 200, "weight": 7},
+    {"id": "coins_350", "label": "+350 نقطة", "coins": 350, "weight": 3},
+    {"id": "coins_40", "label": "+40 نقطة", "coins": 40, "weight": 14},
+    {"id": "coins_15", "label": "+15 نقطة", "coins": 15, "weight": 16},
+    {"id": "try_again", "label": "حظ أوفر في اللفة القادمة", "coins": 0, "weight": 10},
 ]
 
 UPGRADE_BASE_COSTS = {
-    "max_energy": 300,
     "ad_spin_cap": 500,
 }
 
@@ -282,15 +279,11 @@ def save_withdraw_item(withdraw_item, all_withdraws_cache=None):
 
 
 def create_default_user(user_id, name="لاعب"):
-    now = int(time.time())
     t_key = today_str()
     return {
         "user_id": str(user_id),
         "name": name or "لاعب",
         "balance": 0,
-        "energy": 100,
-        "maxEnergy": 100,
-        "lastEnergyUpdate": now,
         "lastTapAt": 0,
         "clicks": 0,
         "dailyTaps": 0,
@@ -298,8 +291,6 @@ def create_default_user(user_id, name="لاعب"):
         "adsToday": 0,
         "totalAdsWatched": 0,
         "lastAdDate": t_key,
-        "energyAdRefillsToday": 0,
-        "lastEnergyAdDate": t_key,
         "freeSpinsToday": 1,
         "adSpinsEarnedToday": 0,
         "lastSpinDate": t_key,
@@ -328,15 +319,10 @@ def create_default_user(user_id, name="لاعب"):
 
 
 def normalize_user_state(u, name_hint=None):
-    now = int(time.time())
     t_key = today_str()
     y_key = yesterday_str()
 
     u.setdefault("balance", 0)
-    u.setdefault("maxEnergy", 100)
-    u["maxEnergy"] = max(100, min(500, int(u.get("maxEnergy") or 100)))
-    u.setdefault("energy", u["maxEnergy"])
-    u.setdefault("lastEnergyUpdate", now)
     u.setdefault("lastTapAt", 0)
     u.setdefault("clicks", 0)
     u.setdefault("dailyTaps", 0)
@@ -344,8 +330,6 @@ def normalize_user_state(u, name_hint=None):
     u.setdefault("adsToday", 0)
     u.setdefault("totalAdsWatched", 0)
     u.setdefault("lastAdDate", t_key)
-    u.setdefault("energyAdRefillsToday", 0)
-    u.setdefault("lastEnergyAdDate", t_key)
     u.setdefault("freeSpinsToday", 1)
     u.setdefault("adSpinsEarnedToday", 0)
     u.setdefault("lastSpinDate", t_key)
@@ -385,10 +369,6 @@ def normalize_user_state(u, name_hint=None):
         u["lastAdDate"] = t_key
         u["adsToday"] = 0
 
-    if u.get("lastEnergyAdDate") != t_key:
-        u["lastEnergyAdDate"] = t_key
-        u["energyAdRefillsToday"] = 0
-
     if u.get("lastSpinDate") != t_key:
         u["lastSpinDate"] = t_key
         u["freeSpinsToday"] = 1
@@ -416,15 +396,6 @@ def normalize_user_state(u, name_hint=None):
 
     if u.get("lastCheckinDate") and u.get("lastCheckinDate") not in (t_key, y_key):
         u["checkinStreak"] = 0
-
-    elapsed = max(0, now - int(u.get("lastEnergyUpdate") or now))
-    regen = elapsed // ENERGY_REGEN_SECONDS
-    if regen > 0 and u["energy"] < u["maxEnergy"]:
-        u["energy"] = min(u["maxEnergy"], int(u["energy"]) + regen)
-        u["lastEnergyUpdate"] = int(u.get("lastEnergyUpdate") or now) + regen * ENERGY_REGEN_SECONDS
-    elif u["energy"] >= u["maxEnergy"]:
-        u["energy"] = u["maxEnergy"]
-        u["lastEnergyUpdate"] = now
 
     u["balance"] = max(0, int(u.get("balance") or 0))
     return u
@@ -495,10 +466,8 @@ def get_next_checkin_reward(u):
 
 
 def get_upgrade_costs(u):
-    eng_steps = max(0, (int(u.get("maxEnergy") or 100) - 100) // 50)
     spin_steps = max(0, (int(u.get("adSpinCap") or 3) - 3))
     return {
-        "max_energy": UPGRADE_BASE_COSTS["max_energy"] + eng_steps * 150,
         "ad_spin_cap": UPGRADE_BASE_COSTS["ad_spin_cap"] + spin_steps * 250,
     }
 
@@ -746,7 +715,6 @@ class GameHandler(BaseHTTPRequestHandler):
                 "minAdsForWithdraw": MIN_ADS_FOR_WITHDRAW,
                 "minRefsForWithdraw": MIN_REFS_FOR_WITHDRAW,
                 "dailyAdLimit": DAILY_AD_LIMIT,
-                "dailyEnergyAdLimit": DAILY_ENERGY_AD_LIMIT,
                 "pointsPerUsdt": POINTS_PER_USDT,
                 "dzdPerUsdt": DZD_PER_USDT,
                 "nextCheckinReward": get_next_checkin_reward(u),
@@ -789,9 +757,6 @@ class GameHandler(BaseHTTPRequestHandler):
             total_coins = int(prize["coins"]) + streak_bonus
             if total_coins > 0:
                 u["balance"] = int(u.get("balance") or 0) + total_coins
-            if prize.get("energy_full"):
-                u["energy"] = int(u.get("maxEnergy") or 100)
-                u["lastEnergyUpdate"] = int(time.time())
 
             bonus_txt = f" (+{streak_bonus} مكافأة سلسلة)" if streak_bonus > 0 else ""
             msg = f"{prize['msg']}{bonus_txt}"
@@ -858,23 +823,8 @@ class GameHandler(BaseHTTPRequestHandler):
                 return
 
             requested_taps = int(body.get("taps") or 1)
-            requested_taps = max(1, min(20, requested_taps))
-            applied_taps = min(requested_taps, int(u.get("energy") or 0))
+            applied_taps = max(1, min(25, requested_taps))
 
-            if applied_taps <= 0:
-                self.send_json(200, {
-                    "ok": False,
-                    "error": "no_energy",
-                    "user": u,
-                    "mysteryBox": get_box_info(u),
-                    "dailyChallenge": get_daily_challenge_info(u),
-                    "rank": get_rank_info(u["balance"]),
-                    "achievements": get_achievements_payload(u),
-                })
-                return
-
-            u["energy"] = int(u["energy"]) - applied_taps
-            u["lastEnergyUpdate"] = now
             u["lastTapAt"] = now
             u["clicks"] = int(u.get("clicks") or 0) + applied_taps
             u["dailyTaps"] = int(u.get("dailyTaps") or 0) + applied_taps
@@ -891,17 +841,6 @@ class GameHandler(BaseHTTPRequestHandler):
             })
             return
 
-        if path == "/api/energy/refill-ad":
-            if int(u.get("energyAdRefillsToday") or 0) >= DAILY_ENERGY_AD_LIMIT:
-                self.send_json(200, {"ok": False, "error": "energy_ad_limit", "user": u})
-                return
-            u["energyAdRefillsToday"] = int(u.get("energyAdRefillsToday") or 0) + 1
-            u["energy"] = int(u.get("maxEnergy") or 100)
-            u["lastEnergyUpdate"] = int(time.time())
-            save_user(u, users)
-            self.send_json(200, {"ok": True, "user": u, "rank": get_rank_info(u["balance"])})
-            return
-
         if path == "/api/spin":
             if int(u.get("freeSpinsToday") or 0) <= 0:
                 self.send_json(200, {"ok": False, "error": "no_spins", "user": u, "spin": get_spin_info(u)})
@@ -911,9 +850,6 @@ class GameHandler(BaseHTTPRequestHandler):
             prize = pick_wheel_prize()
             if prize["coins"] > 0:
                 u["balance"] = int(u.get("balance") or 0) + int(prize["coins"])
-            if prize.get("energy_full"):
-                u["energy"] = int(u.get("maxEnergy") or 100)
-                u["lastEnergyUpdate"] = int(time.time())
             save_user(u, users)
             self.send_json(200, {
                 "ok": True,
@@ -1024,24 +960,6 @@ class GameHandler(BaseHTTPRequestHandler):
         if path == "/api/upgrade":
             upg_type = str(body.get("type") or "")
             costs = get_upgrade_costs(u)
-            if upg_type == "max_energy":
-                cur_max = int(u.get("maxEnergy") or 100)
-                cost = int(costs["max_energy"])
-                if cur_max >= 500 or int(u.get("balance") or 0) < cost:
-                    self.send_json(200, {"ok": False, "error": "cannot_upgrade", "user": u, "upgradeCosts": costs})
-                    return
-                u["balance"] = int(u["balance"]) - cost
-                u["maxEnergy"] = min(500, cur_max + 50)
-                u["energy"] = u["maxEnergy"]
-                save_user(u, users)
-                self.send_json(200, {
-                    "ok": True,
-                    "user": u,
-                    "upgradeCosts": get_upgrade_costs(u),
-                    "rank": get_rank_info(u["balance"]),
-                })
-                return
-
             if upg_type == "ad_spin_cap":
                 cur_cap = int(u.get("adSpinCap") or 3)
                 cost = int(costs["ad_spin_cap"])
