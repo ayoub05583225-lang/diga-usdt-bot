@@ -51,12 +51,12 @@ CARD_PRIZES = [
 WHEEL_PRIZES = [
     {"id": "coins_25", "label": "+25 نقطة", "coins": 25, "weight": 24},
     {"id": "coins_50", "label": "+50 نقطة", "coins": 50, "weight": 20},
-    {"id: "coins_100", "label": "+100 نقطة", "coins": 100, "weight": 15},
+    {"id": "coins_100", "label": "+100 نقطة", "coins": 100, "weight": 15},
     {"id": "coins_200", "label": "+200 نقطة", "coins": 200, "weight": 8},
     {"id": "coins_350", "label": "+350 نقطة", "coins": 350, "weight": 4},
-    {"id: "coins_75", "label": "+75 نقطة", "coins": 75, "weight": 12},
+    {"id": "coins_75", "label": "+75 نقطة", "coins": 75, "weight": 12},
     {"id": "coins_40", "label": "+40 نقطة", "coins": 40, "weight": 14},
-    {"id: "coins_15", "label": "+15 نقطة", "coins": 15, "weight": 16},
+    {"id": "coins_15", "label": "+15 نقطة", "coins": 15, "weight": 16},
 ]
 
 UPGRADE_BASE_COSTS = {
