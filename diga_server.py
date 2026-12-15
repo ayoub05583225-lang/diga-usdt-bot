@@ -27,11 +27,15 @@ POINTS_PER_USDT = int(os.environ.get("POINTS_PER_USDT", "25000"))
 DZD_PER_USDT = float(os.environ.get("DZD_PER_USDT", "240"))
 
 DAILY_BOX_TAPS = 100
-DAILY_CHALLENGE_TAPS = 3
+DAILY_CHALLENGE_TAPS = 100
 DAILY_CHALLENGE_SPINS = 1
 DAILY_CHALLENGE_REWARD = 75
 DAILY_TOP_TAP_ACH_IDS = {"taps_100", "taps_500", "taps_1500"}
 
+WHEEL_MILESTONE_SPINS = 5
+WHEEL_MILESTONE_REWARD = 100
+
+FREE_GAME_ROUNDS = 3
 GAME_AD_ROUNDS_LIMIT = 3
 ARCADE_REWARD_PER_STAR = 5
 ARCADE_MAX_REWARD = 45
@@ -47,12 +51,12 @@ CARD_PRIZES = [
 WHEEL_PRIZES = [
     {"id": "coins_25", "label": "+25 نقطة", "coins": 25, "weight": 24},
     {"id": "coins_50", "label": "+50 نقطة", "coins": 50, "weight": 20},
-    {"id": "coins_100", "label": "+100 نقطة", "coins": 100, "weight": 14},
-    {"id": "coins_200", "label": "+200 نقطة", "coins": 200, "weight": 7},
-    {"id": "coins_350", "label": "+350 نقطة", "coins": 350, "weight": 3},
+    {"id: "coins_100", "label": "+100 نقطة", "coins": 100, "weight": 15},
+    {"id": "coins_200", "label": "+200 نقطة", "coins": 200, "weight": 8},
+    {"id": "coins_350", "label": "+350 نقطة", "coins": 350, "weight": 4},
+    {"id: "coins_75", "label": "+75 نقطة", "coins": 75, "weight": 12},
     {"id": "coins_40", "label": "+40 نقطة", "coins": 40, "weight": 14},
-    {"id": "coins_15", "label": "+15 نقطة", "coins": 15, "weight": 16},
-    {"id": "try_again", "label": "حظ أوفر في اللفة القادمة", "coins": 0, "weight": 10},
+    {"id: "coins_15", "label": "+15 نقطة", "coins": 15, "weight": 16},
 ]
 
 UPGRADE_BASE_COSTS = {
@@ -71,11 +75,11 @@ ACHIEVEMENTS_DEF = [
 ]
 
 RANKS = [
-    (0, "مبتدئ"),
-    (2500, "مستكشف"),
-    (5000, "صياد"),
-    (10000, "محترف DiGa"),
-    (25000, "أسطورة DiGa"),
+    (0, "🥉 برونزي"),
+    (2500, "🥈 فضي"),
+    (5000, "🥇 ذهبي"),
+    (10000, "💠 بلاتيني"),
+    (25000, "💎 ماسي"),
 ]
 
 
@@ -295,15 +299,17 @@ def create_default_user(user_id, name="لاعب"):
         "adSpinsEarnedToday": 0,
         "lastSpinDate": t_key,
         "dailySpinsCount": 0,
+        "wheelMilestoneSpins": 0,
+        "wheelMilestoneReady": False,
         "dailyChallengeClaimedDate": "",
         "boxOpenedToday": False,
         "boxDoubledToday": False,
         "lastBoxCoinsReward": 0,
         "lastBoxDate": t_key,
-        "cardsLeftToday": 1,
+        "cardsLeftToday": FREE_GAME_ROUNDS,
         "cardsAdUsedToday": 0,
         "cardsStreakToday": 0,
-        "arcadeLeftToday": 3,
+        "arcadeLeftToday": FREE_GAME_ROUNDS,
         "arcadeAdUsedToday": 0,
         "lastGamesDate": t_key,
         "adSpinCap": 3,
@@ -334,15 +340,17 @@ def normalize_user_state(u, name_hint=None):
     u.setdefault("adSpinsEarnedToday", 0)
     u.setdefault("lastSpinDate", t_key)
     u.setdefault("dailySpinsCount", 0)
+    u.setdefault("wheelMilestoneSpins", 0)
+    u.setdefault("wheelMilestoneReady", False)
     u.setdefault("dailyChallengeClaimedDate", "")
     u.setdefault("boxOpenedToday", False)
     u.setdefault("boxDoubledToday", False)
     u.setdefault("lastBoxCoinsReward", 0)
     u.setdefault("lastBoxDate", t_key)
-    u.setdefault("cardsLeftToday", 1)
+    u.setdefault("cardsLeftToday", FREE_GAME_ROUNDS)
     u.setdefault("cardsAdUsedToday", 0)
     u.setdefault("cardsStreakToday", 0)
-    u.setdefault("arcadeLeftToday", 3)
+    u.setdefault("arcadeLeftToday", FREE_GAME_ROUNDS)
     u.setdefault("arcadeAdUsedToday", 0)
     u.setdefault("lastGamesDate", t_key)
     u.setdefault("adSpinCap", 3)
@@ -383,10 +391,10 @@ def normalize_user_state(u, name_hint=None):
 
     if u.get("lastGamesDate") != t_key:
         u["lastGamesDate"] = t_key
-        u["cardsLeftToday"] = 1
+        u["cardsLeftToday"] = FREE_GAME_ROUNDS
         u["cardsAdUsedToday"] = 0
         u["cardsStreakToday"] = 0
-        u["arcadeLeftToday"] = 3
+        u["arcadeLeftToday"] = FREE_GAME_ROUNDS
         u["arcadeAdUsedToday"] = 0
 
     if u.get("dailyTopTapAchDate") != t_key:
@@ -476,10 +484,16 @@ def get_spin_info(u):
     cap = int(u.get("adSpinCap") or 3)
     earned_today = int(u.get("adSpinsEarnedToday") or 0)
     free_left = int(u.get("freeSpinsToday") or 0)
+    milestone_prog = max(0, min(WHEEL_MILESTONE_SPINS, int(u.get("wheelMilestoneSpins") or 0)))
+    milestone_ready = bool(u.get("wheelMilestoneReady")) or (milestone_prog >= WHEEL_MILESTONE_SPINS)
     return {
         "totalLeft": max(0, free_left),
         "adSpinsEarnedToday": earned_today,
         "adSpinsLimit": cap,
+        "milestoneTarget": WHEEL_MILESTONE_SPINS,
+        "milestoneProgress": milestone_prog,
+        "milestoneReady": milestone_ready,
+        "milestoneReward": WHEEL_MILESTONE_REWARD,
     }
 
 
@@ -847,6 +861,15 @@ class GameHandler(BaseHTTPRequestHandler):
                 return
             u["freeSpinsToday"] = int(u["freeSpinsToday"]) - 1
             u["dailySpinsCount"] = int(u.get("dailySpinsCount") or 0) + 1
+
+            if not bool(u.get("wheelMilestoneReady")):
+                next_prog = int(u.get("wheelMilestoneSpins") or 0) + 1
+                if next_prog >= WHEEL_MILESTONE_SPINS:
+                    u["wheelMilestoneSpins"] = WHEEL_MILESTONE_SPINS
+                    u["wheelMilestoneReady"] = True
+                else:
+                    u["wheelMilestoneSpins"] = next_prog
+
             prize = pick_wheel_prize()
             if prize["coins"] > 0:
                 u["balance"] = int(u.get("balance") or 0) + int(prize["coins"])
@@ -857,6 +880,25 @@ class GameHandler(BaseHTTPRequestHandler):
                 "user": u,
                 "spin": get_spin_info(u),
                 "dailyChallenge": get_daily_challenge_info(u),
+                "rank": get_rank_info(u["balance"]),
+            })
+            return
+
+        if path == "/api/spin/claim-milestone":
+            sp_info = get_spin_info(u)
+            if not sp_info["milestoneReady"]:
+                self.send_json(200, {"ok": False, "error": "milestone_not_ready", "user": u, "spin": sp_info})
+                return
+            reward = WHEEL_MILESTONE_REWARD
+            u["wheelMilestoneReady"] = False
+            u["wheelMilestoneSpins"] = 0
+            u["balance"] = int(u.get("balance") or 0) + reward
+            save_user(u, users)
+            self.send_json(200, {
+                "ok": True,
+                "reward": reward,
+                "user": u,
+                "spin": get_spin_info(u),
                 "rank": get_rank_info(u["balance"]),
             })
             return
@@ -1038,7 +1080,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
                     self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
                     return
-                reward = 25
+                reward = 100
                 u["adsToday"] = int(u.get("adsToday") or 0) + 1
                 u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
                 u["balance"] = int(u.get("balance") or 0) + reward
