@@ -230,7 +230,6 @@
       font-size: 12px;
     }
 
-    /* عجلة الحظ ذات 8 قطاعات */
     .wheel-stage {
       position: relative;
       width: 256px;
@@ -398,7 +397,6 @@
   <div class="toast" id="toast"></div>
 
   <main class="container">
-    <!-- الرئيسية -->
     <section class="page active" id="page-home">
       <div class="card">
         <div class="row-between">
@@ -447,7 +445,6 @@
       </div>
     </section>
 
-    <!-- المهام -->
     <section class="page" id="page-tasks">
       <div class="card">
         <h3 style="margin: 0 0 8px;">المهام والمكافآت</h3>
@@ -467,7 +464,7 @@
         </div>
         <div class="channel-box" id="channelPrompt">
           <div class="row-between">
-            <span>يجب الانضمام إلى القناة أولاً ثم إعادة التحقق:</span>
+            <span id="channelPromptText">يجب الانضمام إلى القناة أولاً ثم إعادة التحقق:</span>
             <button class="btn btn-secondary task-btn" onclick="openChannelLink()">فتح القناة</button>
           </div>
         </div>
@@ -518,7 +515,6 @@
       </div>
     </section>
 
-    <!-- الإحالة -->
     <section class="page" id="page-ref">
       <div class="card">
         <h3 style="margin: 0 0 6px;">نظام الإحالة</h3>
@@ -532,7 +528,6 @@
       </div>
     </section>
 
-    <!-- السحب -->
     <section class="page" id="page-withdraw">
       <div class="card">
         <h3 style="margin: 0 0 6px;">طلب سحب</h3>
@@ -543,7 +538,6 @@
       </div>
     </section>
 
-    <!-- المتصدرون -->
     <section class="page" id="page-leader">
       <div class="card">
         <div class="row-between" style="margin-bottom: 8px;">
@@ -628,7 +622,7 @@
       if (activeFlushPromise) {
         await activeFlushPromise;
       }
-      if (pendingTaps > 0) {
+      while (pendingTaps > 0) {
         await flushTaps();
       }
     }
@@ -703,20 +697,26 @@
       }
     }
 
+    function getDisplayBalance() {
+      const pow = Number(state.clickPow || 1);
+      return Number(state.balance || 0) + Number(pendingTaps || 0) * pow;
+    }
+
     function updateUpgradeUI() {
       const curPow = state.clickPow || 1;
       const curMaxEng = state.maxEnergy || 100;
+      const displayBal = getDisplayBalance();
       document.getElementById("upgPowCur").textContent = curPow;
       document.getElementById("upgPowCost").textContent = upgradeCosts.click_power;
       document.getElementById("upgEngCur").textContent = curMaxEng;
       document.getElementById("upgEngCost").textContent = upgradeCosts.max_energy;
 
       const btnPow = document.getElementById("btnUpgPow");
-      btnPow.disabled = isBusy("upg_click_power") || curPow >= 20 || Number(state.balance || 0) < upgradeCosts.click_power;
+      btnPow.disabled = isBusy("upg_click_power") || curPow >= 20 || displayBal < upgradeCosts.click_power;
       btnPow.textContent = curPow >= 20 ? "الحد الأقصى" : "ترقية";
 
       const btnEng = document.getElementById("btnUpgEng");
-      btnEng.disabled = isBusy("upg_max_energy") || curMaxEng >= 1000 || Number(state.balance || 0) < upgradeCosts.max_energy;
+      btnEng.disabled = isBusy("upg_max_energy") || curMaxEng >= 1000 || displayBal < upgradeCosts.max_energy;
       btnEng.textContent = curMaxEng >= 1000 ? "الحد الأقصى" : "ترقية";
     }
 
@@ -770,10 +770,12 @@
 
     function renderUI() {
       document.getElementById("userBadge").textContent = state.name || "لاعب";
-      document.getElementById("balanceTxt").textContent = Number(state.balance || 0).toLocaleString("en-US");
+      document.getElementById("balanceTxt").textContent = Number(getDisplayBalance()).toLocaleString("en-US");
       document.getElementById("clickPowTxt").textContent = state.clickPow || 1;
-      document.getElementById("energyTxt").textContent = `${state.energy} / ${state.maxEnergy}`;
-      const pct = Math.max(0, Math.min(100, (state.energy / Math.max(1, state.maxEnergy)) * 100));
+      const safeMaxEnergy = Math.max(1, Number(state.maxEnergy || 100));
+      const safeEnergy = Math.max(0, Math.min(safeMaxEnergy, Number(state.energy ?? safeMaxEnergy)));
+      document.getElementById("energyTxt").textContent = `${safeEnergy} / ${safeMaxEnergy}`;
+      const pct = Math.max(0, Math.min(100, (safeEnergy / safeMaxEnergy) * 100));
       document.getElementById("energyFill").style.width = pct + "%";
 
       document.getElementById("adsTxt").textContent = `${state.adsToday || 0} / ${dailyAdLimit}`;
@@ -845,9 +847,9 @@
       if (activeFlushPromise) {
         return activeFlushPromise;
       }
-      const countToSend = pendingTaps;
-      pendingTaps = 0;
+      const countToSend = Math.min(20, pendingTaps);
       if (countToSend <= 0) return;
+      pendingTaps -= countToSend;
 
       isFlushingTaps = true;
       activeFlushPromise = (async () => {
@@ -868,12 +870,7 @@
             renderUI();
           } else if (data.error === "too_fast") {
             pendingTaps += countToSend;
-            await new Promise(r => setTimeout(r, 450));
-            if (pendingTaps > 0) {
-              activeFlushPromise = null;
-              isFlushingTaps = false;
-              return flushTaps();
-            }
+            await new Promise(r => setTimeout(r, 300));
           } else if (data.user) {
             state = Object.assign({}, state, data.user);
             renderUI();
@@ -884,6 +881,10 @@
         } finally {
           isFlushingTaps = false;
           activeFlushPromise = null;
+          if (pendingTaps > 0) {
+            clearTimeout(tapFlushTimer);
+            tapFlushTimer = setTimeout(flushTaps, 350);
+          }
         }
       })();
 
@@ -898,7 +899,6 @@
       const pow = state.clickPow || 1;
       state.energy -= 1;
       state.clicks = Number(state.clicks || 0) + 1;
-      state.balance = Number(state.balance || 0) + pow;
       boxInfo.dailyTaps = Number(boxInfo.dailyTaps || 0) + 1;
       if (!boxInfo.openedToday && boxInfo.dailyTaps >= (boxInfo.requiredTaps || 30)) {
         boxInfo.ready = true;
@@ -918,7 +918,7 @@
       spawnFloatingText(clientX, clientY, `+${pow}`);
 
       clearTimeout(tapFlushTimer);
-      tapFlushTimer = setTimeout(flushTaps, 550);
+      tapFlushTimer = setTimeout(flushTaps, 650);
     });
 
     async function spinWheel() {
@@ -1147,11 +1147,16 @@
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
+          document.getElementById("channelPrompt").style.display = "none";
           showToast(`تمت إضافة +${data.reward} نقطة`);
-        } else if (data.error === "not_channel_member") {
+        } else if (taskId === "join_channel") {
           if (data.channel) channelHandle = data.channel;
           document.getElementById("channelPrompt").style.display = "block";
-          showToast(`انضم إلى القناة ${data.channel || ""} أولاً ثم أعد المحاولة`);
+          if (data.error === "not_channel_member") {
+            showToast(`انضم إلى القناة ${data.channel || ""} أولاً ثم اضغط إتمام`);
+          } else {
+            showToast("تعذر التحقق من القناة، تأكد من إضافة البوت مشرفاً فيها");
+          }
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
           showToast("لا يمكن تنفيذ المهمة الآن");
