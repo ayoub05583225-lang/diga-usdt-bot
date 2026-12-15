@@ -3,6 +3,7 @@ import hmac
 import json
 import os
 import random
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -22,6 +23,7 @@ WITHDRAWS_FILE = "withdraws.json"
 
 MAX_TAPS_PER_REQUEST = 30
 MIN_TAP_INTERVAL_SEC = 0.15
+AD_REWARD_COOLDOWN_SEC = 5
 MAX_ENERGY_DEFAULT = 100
 ENERGY_REGEN_PER_SEC = 1.0
 REFERRAL_BONUS = 100
@@ -51,8 +53,12 @@ MYSTERY_BOX_REWARDS = [
 
 ACHIEVEMENTS = {
     "taps_100": {"title": "أول 100 نقرة", "reward": 150, "target": 100},
+    "taps_500": {"title": "500 نقرة", "reward": 300, "target": 500},
+    "taps_1500": {"title": "1,500 نقرة", "reward": 600, "target": 1500},
     "power_5": {"title": "قوة نقرة 5", "reward": 200, "target": 5},
+    "power_10": {"title": "قوة نقرة 10", "reward": 450, "target": 10},
     "first_ref": {"title": "أول إحالة ناجحة", "reward": 250, "target": 1},
+    "refs_3": {"title": "3 إحالات ناجحة", "reward": 500, "target": 3},
 }
 
 SPIN_PRIZES = [
@@ -71,6 +77,19 @@ TASKS = {
     "daily_checkin": {"title": "تسجيل الدخول اليومي", "reward": DAILY_CHECKIN_BASE},
     "watch_ad": {"title": "مشاهدة إعلان اليوم", "reward": DAILY_AD_REWARD},
 }
+
+_LOCKS_GUARD = threading.Lock()
+_USER_LOCKS: dict[str, threading.RLock] = {}
+
+
+def get_user_lock(uid: str) -> threading.RLock:
+    key = str(uid)
+    with _LOCKS_GUARD:
+        lock = _USER_LOCKS.get(key)
+        if lock is None:
+            lock = threading.RLock()
+            _USER_LOCKS[key] = lock
+        return lock
 
 
 def today_key() -> str:
@@ -159,8 +178,12 @@ def get_achievements_state(rec: dict) -> list[dict]:
 
     progress_map = {
         "taps_100": clicks,
+        "taps_500": clicks,
+        "taps_1500": clicks,
         "power_5": click_pow,
+        "power_10": click_pow,
         "first_ref": ref_count,
+        "refs_3": ref_count,
     }
 
     result = []
@@ -502,6 +525,7 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
         "clicks": max(0, int(d.get("clicks", 0))),
         "adsToday": max(0, ads_today),
         "adsDate": today,
+        "lastAdTs": float(d.get("lastAdTs", 0.0)),
         "lastCheckinDate": checkin_date,
         "checkinStreak": checkin_streak,
         "claimed": claimed,
@@ -599,25 +623,26 @@ def api_session():
     uid = str(tg_user["id"])
     full_name = extract_tg_name(tg_user, fallback="لاعب")
 
-    rec = load_single_user(uid, name=full_name)
-    persist_single_user(rec)
-    cost_power, cost_energy = get_upgrade_costs(rec)
-    next_streak = (int(rec.get("checkinStreak", 0)) + 1) if rec.get("lastCheckinDate") == yesterday_key() else 1
+    with get_user_lock(uid):
+        rec = load_single_user(uid, name=full_name)
+        persist_single_user(rec)
+        cost_power, cost_energy = get_upgrade_costs(rec)
+        next_streak = (int(rec.get("checkinStreak", 0)) + 1) if rec.get("lastCheckinDate") == yesterday_key() else 1
 
-    return jsonify({
-        "ok": True,
-        "user": rec,
-        "channel": CHANNEL_USERNAME,
-        "minWithdraw": MIN_WITHDRAW,
-        "dailyAdLimit": DAILY_AD_LIMIT,
-        "nextCheckinReward": calc_checkin_reward(next_streak),
-        "spin": get_spin_state(rec),
-        "mysteryBox": get_mystery_box_state(rec),
-        "achievements": get_achievements_state(rec),
-        "withdraws": list_user_withdraws(uid, limit=15),
-        "tasks": TASKS,
-        "upgradeCosts": {"click_power": cost_power, "max_energy": cost_energy},
-    })
+        return jsonify({
+            "ok": True,
+            "user": rec,
+            "channel": CHANNEL_USERNAME,
+            "minWithdraw": MIN_WITHDRAW,
+            "dailyAdLimit": DAILY_AD_LIMIT,
+            "nextCheckinReward": calc_checkin_reward(next_streak),
+            "spin": get_spin_state(rec),
+            "mysteryBox": get_mystery_box_state(rec),
+            "achievements": get_achievements_state(rec),
+            "withdraws": list_user_withdraws(uid, limit=15),
+            "tasks": TASKS,
+            "upgradeCosts": {"click_power": cost_power, "max_energy": cost_energy},
+        })
 
 
 @app.route("/api/tap", methods=["POST"])
@@ -632,36 +657,37 @@ def api_tap():
         return jsonify({"ok": False, "error": "invalid_taps"}), 400
 
     uid = str(tg_user["id"])
-    rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
+    with get_user_lock(uid):
+        rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
 
-    now_ts = time.time()
-    if now_ts - float(rec.get("lastTapTs", 0.0)) < MIN_TAP_INTERVAL_SEC:
-        return jsonify({"ok": False, "error": "too_fast", "user": rec}), 429
+        now_ts = time.time()
+        if now_ts - float(rec.get("lastTapTs", 0.0)) < MIN_TAP_INTERVAL_SEC:
+            return jsonify({"ok": False, "error": "too_fast", "user": rec}), 429
 
-    available_energy = int(rec.get("energy", 0))
-    actual_taps = min(taps, available_energy)
-    if actual_taps <= 0:
-        return jsonify({"ok": False, "error": "no_energy", "user": rec}), 400
+        available_energy = int(rec.get("energy", 0))
+        actual_taps = min(taps, available_energy)
+        if actual_taps <= 0:
+            return jsonify({"ok": False, "error": "no_energy", "user": rec}), 400
 
-    earned = actual_taps * int(rec.get("clickPow", 1))
-    rec["energy"] = available_energy - actual_taps
-    rec["energyUpdatedAt"] = int(now_ts)
-    rec["clicks"] = int(rec.get("clicks", 0)) + actual_taps
-    rec["boxDate"] = today_key()
-    rec["dailyTaps"] = int(rec.get("dailyTaps", 0)) + actual_taps
-    rec["balance"] = int(rec.get("balance", 0)) + earned
-    rec["lastTapTs"] = now_ts
-    rec["lastSeen"] = int(now_ts)
+        earned = actual_taps * int(rec.get("clickPow", 1))
+        rec["energy"] = available_energy - actual_taps
+        rec["energyUpdatedAt"] = int(now_ts)
+        rec["clicks"] = int(rec.get("clicks", 0)) + actual_taps
+        rec["boxDate"] = today_key()
+        rec["dailyTaps"] = int(rec.get("dailyTaps", 0)) + actual_taps
+        rec["balance"] = int(rec.get("balance", 0)) + earned
+        rec["lastTapTs"] = now_ts
+        rec["lastSeen"] = int(now_ts)
 
-    persist_single_user(rec)
-    return jsonify({
-        "ok": True,
-        "earned": earned,
-        "appliedTaps": actual_taps,
-        "user": rec,
-        "mysteryBox": get_mystery_box_state(rec),
-        "achievements": get_achievements_state(rec),
-    })
+        persist_single_user(rec)
+        return jsonify({
+            "ok": True,
+            "earned": earned,
+            "appliedTaps": actual_taps,
+            "user": rec,
+            "mysteryBox": get_mystery_box_state(rec),
+            "achievements": get_achievements_state(rec),
+        })
 
 
 @app.route("/api/task", methods=["POST"])
@@ -676,55 +702,60 @@ def api_task():
         return jsonify({"ok": False, "error": "unknown_task"}), 400
 
     uid = str(tg_user["id"])
-    rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
-    today = today_key()
-    reward = TASKS[task_id]["reward"]
+    with get_user_lock(uid):
+        rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
+        today = today_key()
+        reward = TASKS[task_id]["reward"]
 
-    if task_id == "daily_checkin":
-        if rec.get("lastCheckinDate") == today:
-            return jsonify({"ok": False, "error": "already_claimed_today", "user": rec}), 400
-        streak = (int(rec.get("checkinStreak", 0)) + 1) if rec.get("lastCheckinDate") == yesterday_key() else 1
-        reward = calc_checkin_reward(streak)
-        rec["checkinStreak"] = streak
-        rec["lastCheckinDate"] = today
-        rec["balance"] = int(rec.get("balance", 0)) + reward
-    elif task_id == "watch_ad":
-        if int(rec.get("adsToday", 0)) >= DAILY_AD_LIMIT:
-            return jsonify({"ok": False, "error": "daily_ad_limit_reached", "user": rec}), 400
-        rec["adsToday"] = int(rec.get("adsToday", 0)) + 1
-        rec["adsDate"] = today
-        rec["balance"] = int(rec.get("balance", 0)) + reward
-    elif task_id == "join_channel":
-        claimed = rec.get("claimed", {})
-        if not isinstance(claimed, dict):
-            claimed = {}
-        if claimed.get(task_id):
-            return jsonify({"ok": False, "error": "already_claimed", "user": rec}), 400
+        if task_id == "daily_checkin":
+            if rec.get("lastCheckinDate") == today:
+                return jsonify({"ok": False, "error": "already_claimed_today", "user": rec}), 400
+            streak = (int(rec.get("checkinStreak", 0)) + 1) if rec.get("lastCheckinDate") == yesterday_key() else 1
+            reward = calc_checkin_reward(streak)
+            rec["checkinStreak"] = streak
+            rec["lastCheckinDate"] = today
+            rec["balance"] = int(rec.get("balance", 0)) + reward
+        elif task_id == "watch_ad":
+            now_ts = time.time()
+            if now_ts - float(rec.get("lastAdTs", 0.0)) < AD_REWARD_COOLDOWN_SEC:
+                return jsonify({"ok": False, "error": "ad_cooldown", "user": rec}), 429
+            if int(rec.get("adsToday", 0)) >= DAILY_AD_LIMIT:
+                return jsonify({"ok": False, "error": "daily_ad_limit_reached", "user": rec}), 400
+            rec["lastAdTs"] = now_ts
+            rec["adsToday"] = int(rec.get("adsToday", 0)) + 1
+            rec["adsDate"] = today
+            rec["balance"] = int(rec.get("balance", 0)) + reward
+        elif task_id == "join_channel":
+            claimed = rec.get("claimed", {})
+            if not isinstance(claimed, dict):
+                claimed = {}
+            if claimed.get(task_id):
+                return jsonify({"ok": False, "error": "already_claimed", "user": rec}), 400
 
-        joined, reason = is_user_channel_member(uid)
-        if not joined:
-            return jsonify({
-                "ok": False,
-                "error": reason,
-                "channel": CHANNEL_USERNAME,
-                "user": rec,
-            }), 400
+            joined, reason = is_user_channel_member(uid)
+            if not joined:
+                return jsonify({
+                    "ok": False,
+                    "error": reason,
+                    "channel": CHANNEL_USERNAME,
+                    "user": rec,
+                }), 400
 
-        claimed[task_id] = True
-        rec["claimed"] = claimed
-        rec["balance"] = int(rec.get("balance", 0)) + reward
-    else:
-        claimed = rec.get("claimed", {})
-        if not isinstance(claimed, dict):
-            claimed = {}
-        if claimed.get(task_id):
-            return jsonify({"ok": False, "error": "already_claimed", "user": rec}), 400
-        claimed[task_id] = True
-        rec["claimed"] = claimed
-        rec["balance"] = int(rec.get("balance", 0)) + reward
+            claimed[task_id] = True
+            rec["claimed"] = claimed
+            rec["balance"] = int(rec.get("balance", 0)) + reward
+        else:
+            claimed = rec.get("claimed", {})
+            if not isinstance(claimed, dict):
+                claimed = {}
+            if claimed.get(task_id):
+                return jsonify({"ok": False, "error": "already_claimed", "user": rec}), 400
+            claimed[task_id] = True
+            rec["claimed"] = claimed
+            rec["balance"] = int(rec.get("balance", 0)) + reward
 
-    persist_single_user(rec)
-    return jsonify({"ok": True, "reward": reward, "user": rec})
+        persist_single_user(rec)
+        return jsonify({"ok": True, "reward": reward, "user": rec})
 
 
 @app.route("/api/spin/grant-ad", methods=["POST"])
@@ -734,17 +765,23 @@ def api_spin_grant_ad():
         return jsonify({"ok": False, "error": "unauthorized"}), 401
 
     uid = str(tg_user["id"])
-    rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
-    today = today_key()
-    rec["spinsDate"] = today
+    with get_user_lock(uid):
+        rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
+        now_ts = time.time()
+        if now_ts - float(rec.get("lastAdTs", 0.0)) < AD_REWARD_COOLDOWN_SEC:
+            return jsonify({"ok": False, "error": "ad_cooldown", "spin": get_spin_state(rec)}), 429
 
-    earned_today = int(rec.get("adSpinsEarnedToday", 0))
-    if earned_today >= DAILY_AD_SPINS_LIMIT:
-        return jsonify({"ok": False, "error": "ad_spin_limit_reached", "spin": get_spin_state(rec)}), 400
+        today = today_key()
+        rec["spinsDate"] = today
+        rec["lastAdTs"] = now_ts
 
-    rec["adSpinsEarnedToday"] = earned_today + 1
-    persist_single_user(rec)
-    return jsonify({"ok": True, "user": rec, "spin": get_spin_state(rec)})
+        earned_today = int(rec.get("adSpinsEarnedToday", 0))
+        if earned_today >= DAILY_AD_SPINS_LIMIT:
+            return jsonify({"ok": False, "error": "ad_spin_limit_reached", "spin": get_spin_state(rec)}), 400
+
+        rec["adSpinsEarnedToday"] = earned_today + 1
+        persist_single_user(rec)
+        return jsonify({"ok": True, "user": rec, "spin": get_spin_state(rec)})
 
 
 @app.route("/api/spin", methods=["POST"])
@@ -754,35 +791,36 @@ def api_spin():
         return jsonify({"ok": False, "error": "unauthorized"}), 401
 
     uid = str(tg_user["id"])
-    rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
-    today = today_key()
-    rec["spinsDate"] = today
+    with get_user_lock(uid):
+        rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
+        today = today_key()
+        rec["spinsDate"] = today
 
-    free_used = int(rec.get("freeSpinsUsedToday", 0))
-    ad_earned = int(rec.get("adSpinsEarnedToday", 0))
-    ad_used = int(rec.get("adSpinsUsedToday", 0))
+        free_used = int(rec.get("freeSpinsUsedToday", 0))
+        ad_earned = int(rec.get("adSpinsEarnedToday", 0))
+        ad_used = int(rec.get("adSpinsUsedToday", 0))
 
-    if free_used < DAILY_FREE_SPINS:
-        rec["freeSpinsUsedToday"] = free_used + 1
-    elif ad_used < ad_earned:
-        rec["adSpinsUsedToday"] = ad_used + 1
-    else:
-        return jsonify({"ok": False, "error": "no_spins_left", "user": rec, "spin": get_spin_state(rec)}), 400
+        if free_used < DAILY_FREE_SPINS:
+            rec["freeSpinsUsedToday"] = free_used + 1
+        elif ad_used < ad_earned:
+            rec["adSpinsUsedToday"] = ad_used + 1
+        else:
+            return jsonify({"ok": False, "error": "no_spins_left", "user": rec, "spin": get_spin_state(rec)}), 400
 
-    prize = pick_spin_prize()
-    if prize["type"] == "coins":
-        rec["balance"] = int(rec.get("balance", 0)) + int(prize["amount"])
-    elif prize["type"] == "energy":
-        rec["energy"] = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
-        rec["energyUpdatedAt"] = int(time.time())
+        prize = pick_spin_prize()
+        if prize["type"] == "coins":
+            rec["balance"] = int(rec.get("balance", 0)) + int(prize["amount"])
+        elif prize["type"] == "energy":
+            rec["energy"] = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
+            rec["energyUpdatedAt"] = int(time.time())
 
-    persist_single_user(rec)
-    return jsonify({
-        "ok": True,
-        "prize": prize,
-        "user": rec,
-        "spin": get_spin_state(rec),
-    })
+        persist_single_user(rec)
+        return jsonify({
+            "ok": True,
+            "prize": prize,
+            "user": rec,
+            "spin": get_spin_state(rec),
+        })
 
 
 @app.route("/api/mystery-box/open", methods=["POST"])
@@ -792,33 +830,34 @@ def api_open_mystery_box():
         return jsonify({"ok": False, "error": "unauthorized"}), 401
 
     uid = str(tg_user["id"])
-    rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
-    today = today_key()
-    rec["boxDate"] = today
-    daily_taps = int(rec.get("dailyTaps", 0))
+    with get_user_lock(uid):
+        rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
+        today = today_key()
+        rec["boxDate"] = today
+        daily_taps = int(rec.get("dailyTaps", 0))
 
-    if rec.get("boxOpenedToday"):
-        return jsonify({"ok": False, "error": "already_opened_today", "mysteryBox": get_mystery_box_state(rec)}), 400
-    if daily_taps < MYSTERY_BOX_REQUIRED_TAPS:
-        return jsonify({"ok": False, "error": "not_enough_taps", "mysteryBox": get_mystery_box_state(rec)}), 400
+        if rec.get("boxOpenedToday"):
+            return jsonify({"ok": False, "error": "already_opened_today", "mysteryBox": get_mystery_box_state(rec)}), 400
+        if daily_taps < MYSTERY_BOX_REQUIRED_TAPS:
+            return jsonify({"ok": False, "error": "not_enough_taps", "mysteryBox": get_mystery_box_state(rec)}), 400
 
-    chosen = pick_weighted_reward(MYSTERY_BOX_REWARDS)
+        chosen = pick_weighted_reward(MYSTERY_BOX_REWARDS)
 
-    if chosen["type"] == "coins":
-        rec["balance"] = int(rec.get("balance", 0)) + int(chosen["amount"])
-    elif chosen["type"] == "energy":
-        rec["energy"] = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
-        rec["energyUpdatedAt"] = int(time.time())
+        if chosen["type"] == "coins":
+            rec["balance"] = int(rec.get("balance", 0)) + int(chosen["amount"])
+        elif chosen["type"] == "energy":
+            rec["energy"] = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
+            rec["energyUpdatedAt"] = int(time.time())
 
-    rec["boxOpenedToday"] = True
-    persist_single_user(rec)
+        rec["boxOpenedToday"] = True
+        persist_single_user(rec)
 
-    return jsonify({
-        "ok": True,
-        "reward": chosen,
-        "user": rec,
-        "mysteryBox": get_mystery_box_state(rec),
-    })
+        return jsonify({
+            "ok": True,
+            "reward": chosen,
+            "user": rec,
+            "mysteryBox": get_mystery_box_state(rec),
+        })
 
 
 @app.route("/api/achievement/claim", methods=["POST"])
@@ -833,31 +872,32 @@ def api_claim_achievement():
         return jsonify({"ok": False, "error": "unknown_achievement"}), 400
 
     uid = str(tg_user["id"])
-    rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
-    claimed_ach = rec.get("claimedAchievements")
-    if not isinstance(claimed_ach, dict):
-        claimed_ach = {}
+    with get_user_lock(uid):
+        rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
+        claimed_ach = rec.get("claimedAchievements")
+        if not isinstance(claimed_ach, dict):
+            claimed_ach = {}
 
-    if claimed_ach.get(ach_id):
-        return jsonify({"ok": False, "error": "already_claimed", "achievements": get_achievements_state(rec)}), 400
+        if claimed_ach.get(ach_id):
+            return jsonify({"ok": False, "error": "already_claimed", "achievements": get_achievements_state(rec)}), 400
 
-    items = {item["id"]: item for item in get_achievements_state(rec)}
-    target_item = items.get(ach_id)
-    if not target_item or not target_item.get("unlocked"):
-        return jsonify({"ok": False, "error": "not_unlocked", "achievements": get_achievements_state(rec)}), 400
+        items = {item["id"]: item for item in get_achievements_state(rec)}
+        target_item = items.get(ach_id)
+        if not target_item or not target_item.get("unlocked"):
+            return jsonify({"ok": False, "error": "not_unlocked", "achievements": get_achievements_state(rec)}), 400
 
-    reward = int(ACHIEVEMENTS[ach_id]["reward"])
-    claimed_ach[ach_id] = True
-    rec["claimedAchievements"] = claimed_ach
-    rec["balance"] = int(rec.get("balance", 0)) + reward
-    persist_single_user(rec)
+        reward = int(ACHIEVEMENTS[ach_id]["reward"])
+        claimed_ach[ach_id] = True
+        rec["claimedAchievements"] = claimed_ach
+        rec["balance"] = int(rec.get("balance", 0)) + reward
+        persist_single_user(rec)
 
-    return jsonify({
-        "ok": True,
-        "reward": reward,
-        "user": rec,
-        "achievements": get_achievements_state(rec),
-    })
+        return jsonify({
+            "ok": True,
+            "reward": reward,
+            "user": rec,
+            "achievements": get_achievements_state(rec),
+        })
 
 
 @app.route("/api/upgrade", methods=["POST"])
@@ -872,37 +912,38 @@ def api_upgrade():
         return jsonify({"ok": False, "error": "invalid_upgrade_type"}), 400
 
     uid = str(tg_user["id"])
-    rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
-    cost_power, cost_energy = get_upgrade_costs(rec)
-    balance = int(rec.get("balance", 0))
+    with get_user_lock(uid):
+        rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
+        cost_power, cost_energy = get_upgrade_costs(rec)
+        balance = int(rec.get("balance", 0))
 
-    if upgrade_type == "click_power":
-        cur_pow = int(rec.get("clickPow", 1))
-        if cur_pow >= MAX_CLICK_POW:
-            return jsonify({"ok": False, "error": "max_level_reached", "user": rec}), 400
-        if balance < cost_power:
-            return jsonify({"ok": False, "error": "insufficient_balance", "user": rec}), 400
-        rec["balance"] = balance - cost_power
-        rec["clickPow"] = cur_pow + 1
-    else:
-        cur_max = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
-        if cur_max >= MAX_ENERGY_CAP:
-            return jsonify({"ok": False, "error": "max_level_reached", "user": rec}), 400
-        if balance < cost_energy:
-            return jsonify({"ok": False, "error": "insufficient_balance", "user": rec}), 400
-        rec["balance"] = balance - cost_energy
-        rec["maxEnergy"] = min(MAX_ENERGY_CAP, cur_max + ENERGY_STEP_UPGRADE)
-        rec["energy"] = min(rec["maxEnergy"], int(rec.get("energy", 0)) + ENERGY_STEP_UPGRADE)
-        rec["energyUpdatedAt"] = int(time.time())
+        if upgrade_type == "click_power":
+            cur_pow = int(rec.get("clickPow", 1))
+            if cur_pow >= MAX_CLICK_POW:
+                return jsonify({"ok": False, "error": "max_level_reached", "user": rec}), 400
+            if balance < cost_power:
+                return jsonify({"ok": False, "error": "insufficient_balance", "user": rec}), 400
+            rec["balance"] = balance - cost_power
+            rec["clickPow"] = cur_pow + 1
+        else:
+            cur_max = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
+            if cur_max >= MAX_ENERGY_CAP:
+                return jsonify({"ok": False, "error": "max_level_reached", "user": rec}), 400
+            if balance < cost_energy:
+                return jsonify({"ok": False, "error": "insufficient_balance", "user": rec}), 400
+            rec["balance"] = balance - cost_energy
+            rec["maxEnergy"] = min(MAX_ENERGY_CAP, cur_max + ENERGY_STEP_UPGRADE)
+            rec["energy"] = min(rec["maxEnergy"], int(rec.get("energy", 0)) + ENERGY_STEP_UPGRADE)
+            rec["energyUpdatedAt"] = int(time.time())
 
-    persist_single_user(rec)
-    new_cost_power, new_cost_energy = get_upgrade_costs(rec)
-    return jsonify({
-        "ok": True,
-        "user": rec,
-        "achievements": get_achievements_state(rec),
-        "upgradeCosts": {"click_power": new_cost_power, "max_energy": new_cost_energy},
-    })
+        persist_single_user(rec)
+        new_cost_power, new_cost_energy = get_upgrade_costs(rec)
+        return jsonify({
+            "ok": True,
+            "user": rec,
+            "achievements": get_achievements_state(rec),
+            "upgradeCosts": {"click_power": new_cost_power, "max_energy": new_cost_energy},
+        })
 
 
 @app.route("/api/referral", methods=["POST"])
@@ -918,23 +959,26 @@ def api_referral():
     if not referrer_id or referrer_id == new_uid:
         return jsonify({"ok": False, "error": "invalid_referrer"}), 400
 
-    new_user_rec = load_single_user(new_uid, name=extract_tg_name(tg_user, fallback="لاعب"))
-    if new_user_rec.get("referredBy"):
-        return jsonify({"ok": False, "error": "already_referred", "user": new_user_rec}), 400
+    first_lock, second_lock = sorted([new_uid, referrer_id])
+    with get_user_lock(first_lock):
+        with get_user_lock(second_lock):
+            new_user_rec = load_single_user(new_uid, name=extract_tg_name(tg_user, fallback="لاعب"))
+            if new_user_rec.get("referredBy"):
+                return jsonify({"ok": False, "error": "already_referred", "user": new_user_rec}), 400
 
-    if not user_exists(referrer_id):
-        return jsonify({"ok": False, "error": "referrer_not_found"}), 404
+            if not user_exists(referrer_id):
+                return jsonify({"ok": False, "error": "referrer_not_found"}), 404
 
-    ref_user_rec = load_single_user(referrer_id)
-    new_user_rec["referredBy"] = referrer_id
-    ref_user_rec["refCount"] = int(ref_user_rec.get("refCount", 0)) + 1
-    ref_user_rec["refEarn"] = int(ref_user_rec.get("refEarn", 0)) + REFERRAL_BONUS
-    ref_user_rec["balance"] = int(ref_user_rec.get("balance", 0)) + REFERRAL_BONUS
+            ref_user_rec = load_single_user(referrer_id)
+            new_user_rec["referredBy"] = referrer_id
+            ref_user_rec["refCount"] = int(ref_user_rec.get("refCount", 0)) + 1
+            ref_user_rec["refEarn"] = int(ref_user_rec.get("refEarn", 0)) + REFERRAL_BONUS
+            ref_user_rec["balance"] = int(ref_user_rec.get("balance", 0)) + REFERRAL_BONUS
 
-    persist_single_user(new_user_rec)
-    persist_single_user(ref_user_rec)
+            persist_single_user(new_user_rec)
+            persist_single_user(ref_user_rec)
 
-    return jsonify({"ok": True, "bonus": REFERRAL_BONUS, "user": new_user_rec})
+            return jsonify({"ok": True, "bonus": REFERRAL_BONUS, "user": new_user_rec})
 
 
 @app.route("/api/withdraws", methods=["GET"])
@@ -962,30 +1006,31 @@ def api_withdraw():
         return jsonify({"ok": False, "error": "below_minimum"}), 400
 
     uid = str(tg_user["id"])
-    rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
-    if int(rec.get("balance", 0)) < amount:
-        return jsonify({"ok": False, "error": "insufficient_balance"}), 400
+    with get_user_lock(uid):
+        rec = load_single_user(uid, name=extract_tg_name(tg_user, fallback="لاعب"))
+        if int(rec.get("balance", 0)) < amount:
+            return jsonify({"ok": False, "error": "insufficient_balance"}), 400
 
-    rec["balance"] = int(rec.get("balance", 0)) - amount
-    persist_single_user(rec)
+        rec["balance"] = int(rec.get("balance", 0)) - amount
+        persist_single_user(rec)
 
-    withdraw_entry = {
-        "user_id": uid,
-        "name": rec.get("name", "لاعب"),
-        "wallet": wallet,
-        "amount": amount,
-        "status": "pending",
-        "created_at": int(time.time()),
-    }
+        withdraw_entry = {
+            "user_id": uid,
+            "name": rec.get("name", "لاعب"),
+            "wallet": wallet,
+            "amount": amount,
+            "status": "pending",
+            "created_at": int(time.time()),
+        }
 
-    if not sb_insert_withdraw(withdraw_entry):
-        try:
-            with open(WITHDRAWS_FILE, "a", encoding="utf-8") as f:
-                f.write(json.dumps(withdraw_entry, ensure_ascii=False) + "\n")
-        except Exception as exc:
-            print("Withdraw local save error:", exc)
+        if not sb_insert_withdraw(withdraw_entry):
+            try:
+                with open(WITHDRAWS_FILE, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(withdraw_entry, ensure_ascii=False) + "\n")
+            except Exception as exc:
+                print("Withdraw local save error:", exc)
 
-    return jsonify({"ok": True, "withdraw": withdraw_entry, "user": rec})
+        return jsonify({"ok": True, "withdraw": withdraw_entry, "user": rec})
 
 
 @app.route("/api/leaderboard")
