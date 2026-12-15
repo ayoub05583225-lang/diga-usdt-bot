@@ -42,7 +42,7 @@ UPGRADE_BASE_COST_POWER = 400
 UPGRADE_BASE_COST_ENERGY = 300
 UPGRADE_BASE_COST_SPIN_CAP = 500
 ENERGY_STEP_UPGRADE = 50
-MAX_CLICK_POW = 3
+MAX_CLICK_POW = 0
 MAX_ENERGY_CAP = 500
 DEFAULT_AD_SPIN_CAP = 3
 MAX_AD_SPIN_CAP = 7
@@ -57,11 +57,9 @@ MYSTERY_BOX_REWARDS = [
 ]
 
 ACHIEVEMENTS = {
-    "taps_100": {"title": "أول 100 نقرة", "reward": 150, "target": 100},
-    "taps_500": {"title": "500 نقرة", "reward": 300, "target": 500},
-    "taps_1500": {"title": "1,500 نقرة", "reward": 600, "target": 1500},
-    "power_5": {"title": "قوة نقرة 5", "reward": 200, "target": 5},
-    "power_10": {"title": "قوة نقرة 10", "reward": 450, "target": 10},
+    "taps_100": {"title": "100 ضغطة على الصندوق", "reward": 150, "target": 100},
+    "taps_500": {"title": "500 ضغطة على الصندوق", "reward": 300, "target": 500},
+    "taps_1500": {"title": "1,500 ضغطة على الصندوق", "reward": 600, "target": 1500},
     "first_ref": {"title": "أول إحالة ناجحة", "reward": 250, "target": 1},
     "refs_3": {"title": "3 إحالات ناجحة", "reward": 500, "target": 3},
 }
@@ -132,11 +130,11 @@ def calc_checkin_reward(streak: int) -> int:
 
 
 def get_upgrade_costs(rec: dict) -> tuple[int, int, int]:
-    cur_pow = int(rec.get("clickPow", 1))
+    cur_pow = int(rec.get("clickPow", 0))
     cur_max_energy = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
     cur_spin_cap = int(rec.get("adSpinCap", DEFAULT_AD_SPIN_CAP))
 
-    power_level = max(0, cur_pow - 1)
+    power_level = max(0, cur_pow)
     energy_level = max(0, (cur_max_energy - MAX_ENERGY_DEFAULT) // ENERGY_STEP_UPGRADE)
     spin_cap_level = max(0, cur_spin_cap - DEFAULT_AD_SPIN_CAP)
 
@@ -188,15 +186,12 @@ def get_achievements_state(rec: dict) -> list[dict]:
     if not isinstance(claimed_ach, dict):
         claimed_ach = {}
     clicks = int(rec.get("clicks", 0))
-    click_pow = int(rec.get("clickPow", 1))
     ref_count = int(rec.get("refCount", 0))
 
     progress_map = {
         "taps_100": clicks,
         "taps_500": clicks,
         "taps_1500": clicks,
-        "power_5": click_pow,
-        "power_10": click_pow,
         "first_ref": ref_count,
         "refs_3": ref_count,
     }
@@ -538,7 +533,7 @@ def normalize_user_record(uid: str, d: dict | None = None, name: str = "لاعب
         "balance": max(0, int(d.get("balance", 0))),
         "energy": energy,
         "maxEnergy": max_energy,
-        "clickPow": max(1, min(MAX_CLICK_POW, int(d.get("clickPow", 1)))),
+        "clickPow": 0,
         "clicks": max(0, int(d.get("clicks", 0))),
         "adsToday": max(0, ads_today),
         "totalAdsWatched": max(0, total_ads),
@@ -698,13 +693,12 @@ def api_tap():
         if actual_taps <= 0:
             return jsonify({"ok": False, "error": "no_energy", "user": rec}), 400
 
-        earned = actual_taps * int(rec.get("clickPow", 1))
+        earned = 0
         rec["energy"] = available_energy - actual_taps
         rec["energyUpdatedAt"] = int(now_ts)
         rec["clicks"] = int(rec.get("clicks", 0)) + actual_taps
         rec["boxDate"] = today_key()
         rec["dailyTaps"] = int(rec.get("dailyTaps", 0)) + actual_taps
-        rec["balance"] = int(rec.get("balance", 0)) + earned
         rec["lastTapTs"] = now_ts
         rec["lastSeen"] = int(now_ts)
 
@@ -1011,7 +1005,7 @@ def api_upgrade():
 
     payload = request.get_json(silent=True) or {}
     upgrade_type = str(payload.get("type", "")).strip()
-    if upgrade_type not in ("click_power", "max_energy", "ad_spin_cap"):
+    if upgrade_type not in ("max_energy", "ad_spin_cap"):
         return jsonify({"ok": False, "error": "invalid_upgrade_type"}), 400
 
     uid = str(tg_user["id"])
@@ -1020,15 +1014,7 @@ def api_upgrade():
         cost_power, cost_energy, cost_spin_cap = get_upgrade_costs(rec)
         balance = int(rec.get("balance", 0))
 
-        if upgrade_type == "click_power":
-            cur_pow = int(rec.get("clickPow", 1))
-            if cur_pow >= MAX_CLICK_POW:
-                return jsonify({"ok": False, "error": "max_level_reached", "user": rec}), 400
-            if balance < cost_power:
-                return jsonify({"ok": False, "error": "insufficient_balance", "user": rec}), 400
-            rec["balance"] = balance - cost_power
-            rec["clickPow"] = cur_pow + 1
-        elif upgrade_type == "max_energy":
+        if upgrade_type == "max_energy":
             cur_max = int(rec.get("maxEnergy", MAX_ENERGY_DEFAULT))
             if cur_max >= MAX_ENERGY_CAP:
                 return jsonify({"ok": False, "error": "max_level_reached", "user": rec}), 400
