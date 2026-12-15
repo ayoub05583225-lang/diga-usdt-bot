@@ -425,7 +425,7 @@
         </div>
         <div class="row-between" style="margin-top: 10px;">
           <span class="muted">إعلانات اليوم: <b id="adsTxt" style="color:#fff">0 / 25</b></span>
-          <span class="muted">الحد الأدنى للسحب: <b id="minWithdrawTxt" style="color:#fff">2500</b></span>
+          <span class="muted">الحد الأدنى للسحب: <b id="minWithdrawTxt" style="color:#fff">25000</b></span>
         </div>
         <div class="row-between" style="margin-top: 10px;">
           <button class="btn btn-secondary task-btn" style="flex: 1;" id="btnQuickAdRefill" onclick="completeTask('watch_ad')">📺 إعلان (+25)</button>
@@ -553,12 +553,12 @@
     <section class="page" id="page-withdraw">
       <div class="card">
         <h3 style="margin: 0 0 6px;">تحويل النقاط وطلب السحب</h3>
-        <p class="muted" style="margin: 0 0 10px;">الحد الأدنى: <span id="withdrawMinLabel">2500</span> نقطة | <b id="minAdsWithdrawLabel" style="color:#fff">5</b> إعلانات | <b id="minRefsWithdrawLabel" style="color:#fff">1</b> إحالة</p>
+        <p class="muted" style="margin: 0 0 10px;">الحد الأدنى: <span id="withdrawMinLabel">25000</span> نقطة | <b id="minAdsWithdrawLabel" style="color:#fff">5</b> إعلانات | <b id="minRefsWithdrawLabel" style="color:#fff">1</b> إحالة</p>
 
         <div class="convert-box">
           <div class="row-between">
             <span class="muted">سعر التحويل:</span>
-            <b id="rateInfoTxt" style="color:var(--gold)">1000 نقطة = 0.05 USDT</b>
+            <b id="rateInfoTxt" style="color:var(--gold)">25,000 نقطة = 1.000 USDT</b>
           </div>
           <div class="row-between" style="margin-top: 6px;">
             <span class="muted">قيمة المبلغ المدخل:</span>
@@ -573,7 +573,7 @@
         </select>
 
         <input type="text" id="walletInput" placeholder="أدخل Binance ID أو عنوان محفظة USDT">
-        <input type="number" id="amountInput" placeholder="المبلغ المطلوب سحبه بالنقاط (مثال: 2500)" oninput="updateWithdrawPreview()">
+        <input type="number" id="amountInput" placeholder="المبلغ المطلوب سحبه بالنقاط (مثال: 25000)" oninput="updateWithdrawPreview()">
         <button class="btn" id="withdrawBtn" onclick="submitWithdraw()">إرسال طلب السحب</button>
       </div>
 
@@ -654,12 +654,12 @@
     let withdrawHistory = [];
     let channelHandle = "@ayoubhub";
     let nextCheckinReward = 100;
-    let minWithdraw = 2500;
+    let minWithdraw = 25000;
     let minAdsForWithdraw = 5;
     let minRefsForWithdraw = 1;
     let dailyAdLimit = 25;
     let dailyEnergyAdLimit = 5;
-    let usdtPer1000Points = 0.05;
+    let pointsPerUsdt = 25000;
     let dzdPerUsdt = 240;
     let pendingTaps = 0;
     let tapFlushTimer = null;
@@ -670,7 +670,8 @@
     let busyActions = {};
 
     function pointsToUsdt(pts) {
-      return (Number(pts || 0) / 1000) * Number(usdtPer1000Points || 0.05);
+      const rate = Math.max(1, Number(pointsPerUsdt || 25000));
+      return Number(pts || 0) / rate;
     }
 
     function usdtToDzd(usdt) {
@@ -691,8 +692,9 @@
 
     function updateWithdrawPreview() {
       const rateEl = document.getElementById("rateInfoTxt");
+      const rate = Math.max(1, Number(pointsPerUsdt || 25000));
       if (rateEl) {
-        rateEl.textContent = `1000 نقطة = ${Number(usdtPer1000Points).toFixed(3)} USDT`;
+        rateEl.textContent = `${rate.toLocaleString("en-US")} نقطة = 1.000 USDT`;
       }
       const amtInput = document.getElementById("amountInput");
       const previewEl = document.getElementById("calcPreviewTxt");
@@ -1649,7 +1651,7 @@
           if (typeof data.minRefsForWithdraw === "number") minRefsForWithdraw = data.minRefsForWithdraw;
           if (data.dailyAdLimit) dailyAdLimit = data.dailyAdLimit;
           if (typeof data.dailyEnergyAdLimit === "number") dailyEnergyAdLimit = data.dailyEnergyAdLimit;
-          if (typeof data.usdtPer1000Points === "number") usdtPer1000Points = data.usdtPer1000Points;
+          if (typeof data.pointsPerUsdt === "number") pointsPerUsdt = data.pointsPerUsdt;
           if (typeof data.dzdPerUsdt === "number") dzdPerUsdt = data.dzdPerUsdt;
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
           if (data.spin) spinInfo = data.spin;
