@@ -610,6 +610,7 @@
     let pendingTaps = 0;
     let tapFlushTimer = null;
     let isFlushingTaps = false;
+    let activeFlushPromise = null;
     let currentWheelAngle = 0;
     let isSpinning = false;
     let busyActions = {};
@@ -624,13 +625,11 @@
 
     async function awaitPendingTaps() {
       clearTimeout(tapFlushTimer);
+      if (activeFlushPromise) {
+        await activeFlushPromise;
+      }
       if (pendingTaps > 0) {
         await flushTaps();
-      }
-      let guard = 0;
-      while (isFlushingTaps && guard < 40) {
-        await new Promise(r => setTimeout(r, 80));
-        guard += 1;
       }
     }
 
@@ -843,45 +842,52 @@
     }
 
     async function flushTaps() {
-      if (isFlushingTaps) {
-        clearTimeout(tapFlushTimer);
-        tapFlushTimer = setTimeout(flushTaps, 550);
-        return;
+      if (activeFlushPromise) {
+        return activeFlushPromise;
       }
       const countToSend = pendingTaps;
       pendingTaps = 0;
       if (countToSend <= 0) return;
 
       isFlushingTaps = true;
-      try {
-        const res = await fetch("/api/tap", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Telegram-Init-Data": getInitData()
-          },
-          body: JSON.stringify({ taps: countToSend })
-        });
-        const data = await res.json();
-        if (data.ok && data.user) {
-          state = Object.assign({}, state, data.user);
-          if (data.mysteryBox) boxInfo = data.mysteryBox;
-          if (data.achievements) achievementsList = data.achievements;
-          renderUI();
-        } else if (data.error === "too_fast") {
+      activeFlushPromise = (async () => {
+        try {
+          const res = await fetch("/api/tap", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Telegram-Init-Data": getInitData()
+            },
+            body: JSON.stringify({ taps: countToSend })
+          });
+          const data = await res.json();
+          if (data.ok && data.user) {
+            state = Object.assign({}, state, data.user);
+            if (data.mysteryBox) boxInfo = data.mysteryBox;
+            if (data.achievements) achievementsList = data.achievements;
+            renderUI();
+          } else if (data.error === "too_fast") {
+            pendingTaps += countToSend;
+            await new Promise(r => setTimeout(r, 450));
+            if (pendingTaps > 0) {
+              activeFlushPromise = null;
+              isFlushingTaps = false;
+              return flushTaps();
+            }
+          } else if (data.user) {
+            state = Object.assign({}, state, data.user);
+            renderUI();
+          }
+        } catch (e) {
           pendingTaps += countToSend;
-          clearTimeout(tapFlushTimer);
-          tapFlushTimer = setTimeout(flushTaps, 600);
-        } else if (data.user) {
-          state = Object.assign({}, state, data.user);
-          renderUI();
+          showToast("تعذر مزامنة النقرات");
+        } finally {
+          isFlushingTaps = false;
+          activeFlushPromise = null;
         }
-      } catch (e) {
-        pendingTaps += countToSend;
-        showToast("تعذر مزامنة النقرات");
-      } finally {
-        isFlushingTaps = false;
-      }
+      })();
+
+      return activeFlushPromise;
     }
 
     document.getElementById("coinBtn").addEventListener("click", (e) => {
@@ -1074,6 +1080,7 @@
       updateUpgradeUI();
       try {
         await awaitPendingTaps();
+
         const res = await fetch("/api/upgrade", {
           method: "POST",
           headers: {
