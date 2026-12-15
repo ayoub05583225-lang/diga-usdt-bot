@@ -416,7 +416,10 @@
         </div>
         <div class="row-between" style="margin-top: 10px;">
           <span class="muted">إعلانات اليوم: <b id="adsTxt" style="color:#fff">0 / 25</b></span>
-          <span class="muted">الحد الأدنى للسحب: <b id="minWithdrawTxt" style="color:#fff">1000</b></span>
+          <span class="muted">الحد الأدنى للسحب: <b id="minWithdrawTxt" style="color:#fff">2500</b></span>
+        </div>
+        <div style="margin-top: 10px;">
+          <button class="btn btn-secondary" id="btnQuickAdRefill" onclick="completeTask('watch_ad')">📺 مشاهدة إعلان (+25 نقطة)</button>
         </div>
       </div>
 
@@ -424,21 +427,21 @@
         <button class="coin-btn" id="coinBtn" type="button" aria-label="اضغط لجمع النقاط">🪙</button>
       </div>
 
-      <p class="muted" style="text-align: center;">اضغط على العملة لجمع النقاط واستهلاك الطاقة</p>
+      <p class="muted" style="text-align: center;">النقر محدود بالطاقة — الإعلانات والمهام والإحالات هي المصدر الأسرع للنقاط</p>
 
       <div class="card" style="margin-top: 12px;">
         <h3 style="margin: 0 0 8px;">الترقيات</h3>
         <div class="task-item">
           <div>
             <b>قوة النقرة</b>
-            <div class="muted">الحالية: +<span id="upgPowCur">1</span> | التكلفة: <b id="upgPowCost" style="color:#fff">250</b></div>
+            <div class="muted">الحالية: +<span id="upgPowCur">1</span> (حد 3) | التكلفة: <b id="upgPowCost" style="color:#fff">400</b></div>
           </div>
           <button class="btn task-btn" id="btnUpgPow" onclick="buyUpgrade('click_power')">ترقية</button>
         </div>
         <div class="task-item">
           <div>
             <b>سعة الطاقة</b>
-            <div class="muted">الحالية: <span id="upgEngCur">100</span> | التكلفة: <b id="upgEngCost" style="color:#fff">200</b></div>
+            <div class="muted">الحالية: <span id="upgEngCur">100</span> | التكلفة: <b id="upgEngCost" style="color:#fff">300</b></div>
           </div>
           <button class="btn task-btn" id="btnUpgEng" onclick="buyUpgrade('max_energy')">ترقية</button>
         </div>
@@ -537,7 +540,7 @@
     <section class="page" id="page-withdraw">
       <div class="card">
         <h3 style="margin: 0 0 6px;">طلب سحب</h3>
-        <p class="muted" style="margin: 0 0 10px;">الحد الأدنى للسحب: <span id="withdrawMinLabel">1000</span> نقطة</p>
+        <p class="muted" style="margin: 0 0 10px;">الحد الأدنى للسحب: <span id="withdrawMinLabel">2500</span> نقطة | مطلوب <b id="minAdsWithdrawLabel" style="color:#fff">5</b> إعلانات على الأقل</p>
         <input type="text" id="walletInput" placeholder="عنوان المحفظة أو المعرف">
         <input type="number" id="amountInput" placeholder="المبلغ المطلوب سحبه">
         <button class="btn" id="withdrawBtn" onclick="submitWithdraw()">إرسال طلب السحب</button>
@@ -573,6 +576,7 @@
 
   <script>
     const ADSGRAM_BLOCK_ID = "65466";
+    const ENERGY_REGEN_INTERVAL_MS = 5000;
     const WHEEL_SLICES = [
       { id: "coins_25", label: "+25" },
       { id: "coins_50", label: "+50" },
@@ -599,6 +603,7 @@
       clickPow: 1,
       clicks: 0,
       adsToday: 0,
+      totalAdsWatched: 0,
       refCount: 0,
       refEarn: 0,
       referredBy: "",
@@ -607,14 +612,15 @@
       lastCheckinDate: ""
     };
 
-    let upgradeCosts = { click_power: 250, max_energy: 200 };
+    let upgradeCosts = { click_power: 400, max_energy: 300 };
     let spinInfo = { totalLeft: 1, adSpinsEarnedToday: 0, adSpinsLimit: 3 };
     let boxInfo = { requiredTaps: 30, dailyTaps: 0, ready: false, openedToday: false };
     let achievementsList = [];
     let withdrawHistory = [];
     let channelHandle = "@ayoubhub";
     let nextCheckinReward = 100;
-    let minWithdraw = 1000;
+    let minWithdraw = 2500;
+    let minAdsForWithdraw = 5;
     let dailyAdLimit = 25;
     let pendingTaps = 0;
     let tapFlushTimer = null;
@@ -827,12 +833,12 @@
       document.getElementById("upgEngCost").textContent = upgradeCosts.max_energy;
 
       const btnPow = document.getElementById("btnUpgPow");
-      btnPow.disabled = isBusy("upg_click_power") || curPow >= 20 || displayBal < upgradeCosts.click_power;
-      btnPow.textContent = curPow >= 20 ? "الحد الأقصى" : "ترقية";
+      btnPow.disabled = isBusy("upg_click_power") || curPow >= 3 || displayBal < upgradeCosts.click_power;
+      btnPow.textContent = curPow >= 3 ? "الحد الأقصى" : "ترقية";
 
       const btnEng = document.getElementById("btnUpgEng");
-      btnEng.disabled = isBusy("upg_max_energy") || curMaxEng >= 1000 || displayBal < upgradeCosts.max_energy;
-      btnEng.textContent = curMaxEng >= 1000 ? "الحد الأقصى" : "ترقية";
+      btnEng.disabled = isBusy("upg_max_energy") || curMaxEng >= 500 || displayBal < upgradeCosts.max_energy;
+      btnEng.textContent = curMaxEng >= 500 ? "الحد الأقصى" : "ترقية";
     }
 
     function updateSpinUI() {
@@ -896,6 +902,12 @@
       document.getElementById("adsTxt").textContent = `${state.adsToday || 0} / ${dailyAdLimit}`;
       document.getElementById("minWithdrawTxt").textContent = minWithdraw;
       document.getElementById("withdrawMinLabel").textContent = minWithdraw;
+      document.getElementById("minAdsWithdrawLabel").textContent = minAdsForWithdraw;
+
+      const quickAdBtn = document.getElementById("btnQuickAdRefill");
+      if (quickAdBtn) {
+        quickAdBtn.disabled = isBusy("task_watch_ad") || (state.adsToday || 0) >= dailyAdLimit;
+      }
 
       document.getElementById("refCountTxt").textContent = state.refCount || 0;
       document.getElementById("refEarnTxt").textContent = state.refEarn || 0;
@@ -1010,7 +1022,7 @@
 
     document.getElementById("coinBtn").addEventListener("click", (e) => {
       if (state.energy <= 0) {
-        showToast("الطاقة نفدت، انتظر إعادة الشحن");
+        showToast("الطاقة نفدت — شاهد إعلاناً أو انتظر التجديد");
         return;
       }
       const pow = state.clickPow || 1;
@@ -1311,6 +1323,10 @@
         showToast(`تحقق من المحفظة والحد الأدنى (${minWithdraw})`);
         return;
       }
+      if ((state.totalAdsWatched || 0) < minAdsForWithdraw) {
+        showToast(`شاهد ${minAdsForWithdraw} إعلانات على الأقل لتفعيل السحب`);
+        return;
+      }
 
       setBusy("withdraw", true);
       const btn = document.getElementById("withdrawBtn");
@@ -1334,6 +1350,8 @@
           document.getElementById("walletInput").value = "";
           document.getElementById("amountInput").value = "";
           showToast("تم إرسال طلب السحب بنجاح");
+        } else if (data.error === "ads_requirement_not_met") {
+          showToast(`يجب مشاهدة ${data.requiredAds || minAdsForWithdraw} إعلانات على الأقل`);
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
           showToast("تعذر إتمام طلب السحب، راجع رصيدك");
@@ -1375,11 +1393,14 @@
 
     setInterval(() => {
       updateDailyCountdown();
+    }, 1000);
+
+    setInterval(() => {
       if (pendingTaps === 0 && !isFlushingTaps && state.energy < state.maxEnergy) {
         state.energy = Math.min(state.maxEnergy, Number(state.energy || 0) + 1);
         renderUI();
       }
-    }, 1000);
+    }, ENERGY_REGEN_INTERVAL_MS);
 
     async function initSession() {
       buildWheelLabels();
@@ -1405,6 +1426,7 @@
           state = Object.assign({}, state, data.user);
           if (data.channel) channelHandle = data.channel;
           if (data.minWithdraw) minWithdraw = data.minWithdraw;
+          if (typeof data.minAdsForWithdraw === "number") minAdsForWithdraw = data.minAdsForWithdraw;
           if (data.dailyAdLimit) dailyAdLimit = data.dailyAdLimit;
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
           if (data.spin) spinInfo = data.spin;
