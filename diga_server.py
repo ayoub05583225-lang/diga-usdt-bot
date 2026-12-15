@@ -21,7 +21,7 @@ DB_FILE = "diga_db.json"
 WITHDRAWS_FILE = "withdraws.json"
 
 MAX_TAPS_PER_REQUEST = 30
-MIN_TAP_INTERVAL_SEC = 0.25
+MIN_TAP_INTERVAL_SEC = 0.15
 MAX_ENERGY_DEFAULT = 100
 ENERGY_REGEN_PER_SEC = 1.0
 REFERRAL_BONUS = 100
@@ -299,7 +299,7 @@ def is_user_channel_member(user_id: str) -> tuple[bool, str]:
             return False, "telegram_api_error"
 
         status = (data.get("result") or {}).get("status", "")
-        if status in ("member", "administrator", "creator"):
+        if status in ("member", "administrator", "creator", "restricted"):
             return True, "ok"
         return False, "not_channel_member"
     except urllib.error.HTTPError as exc:
