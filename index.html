@@ -200,6 +200,11 @@
       padding: 10px 12px;
     }
 
+    .stage-panel.boss-stage {
+      border-color: rgba(244, 63, 94, 0.55);
+      background: linear-gradient(160deg, #26121b, #14121c);
+    }
+
     .stage-panel-top {
       display: flex;
       align-items: center;
@@ -719,13 +724,13 @@
       </div>
 
       <div class="tap-zone" id="tapZone">
-        <div class="stage-panel">
+        <div class="stage-panel" id="stagePanelBox">
           <div class="stage-panel-top">
             <span id="stageTitleTxt">المرحلة 1</span>
             <span id="stageRewardRangeTxt">الجائزة: 100 - 500</span>
           </div>
           <div class="stage-panel-sub">
-            <span id="stageRangeSpanTxt">عداد المرحلة: 0 / 500 نقرة</span>
+            <span id="stageRangeSpanTxt">المرحلة 1: 0 → 500 نقرة</span>
             <span id="stageStreakTxt">انفجارات اليوم: 0🔥</span>
           </div>
         </div>
@@ -1006,9 +1011,9 @@
     ];
 
     const FUN_TAP_SUBTITLES = [
-      "كل ضغطة تملأ شريط المرحلة حتى الانفجار مع إعلان قبل استلام الجائزة وتغيير الإيموجي",
+      "كل ضغطة تملأ شريط المرحلة من 0 حتى هدف المرحلة مع إعلان قبل استلام الجائزة",
       "فعّل التوربو 30ث أو اجمع ضغطاتك للانفجار واستلم جائزتك بعد الإعلان ⚡",
-      "راقب شريط المرحلة وسلسلة الانفجارات اليومية لتحقيق أعلى ربح 🎁"
+      "كل 3 مراحل تظهر غارة ديقا بمكافأة مضاعفة وسلسلة انفجارات يومية 🔥"
     ];
     const FUN_WHEEL_LINES = [
       "كل خانة في العجلة تمنحك نقاطاً مضمونة — وبلكي تجيك نفحة حظ غير متوقعة 🎡",
@@ -1095,6 +1100,7 @@
       balance: 0,
       clickPow: 0,
       clicks: 0,
+      currentStage: 1,
       stageClicks: 0,
       stageStep: 500,
       dailyBurstStreak: 0,
@@ -1157,7 +1163,6 @@
     let dzdPerUsdt = 240;
     let pendingTaps = 0;
     let tapFlushTimer = null;
-    let isFlushingTaps = false;
     let activeFlushPromise = null;
     let currentWheelAngle = 0;
     let isSpinning = false;
@@ -1175,6 +1180,14 @@
     let arcadeTimeLeft = 12;
     let arcadeItems = [];
 
+    function stopArcadeTimers() {
+      clearInterval(arcadeLoop);
+      arcadeLoop = null;
+      clearTimeout(arcadeTimer);
+      arcadeTimer = null;
+      arcadeRunning = false;
+    }
+
     function getStageStep() {
       const s = Number(state.stageStep || 500);
       return Math.max(400, Math.min(500, s));
@@ -1184,16 +1197,53 @@
       return Math.max(1, Number(state.currentStage || 1));
     }
 
-    function getCurrentStageGoal() {
-      return getCurrentStageNumber() * getStageStep();
-    }
-
     function isTurboActive() {
       return Date.now() < turboEndsAt;
     }
 
     function getTapWeight() {
       return isTurboActive() ? 2 : 1;
+    }
+
+    async function requestVerifiedAdToken(purpose) {
+      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
+        showToast("تعذر تحميل خدمة الإعلانات");
+        return null;
+      }
+      if ((state.adsToday || 0) >= dailyAdLimit) {
+        showToast("اكتمل الحد اليومي للإعلانات");
+        return null;
+      }
+
+      let challengeToken = "";
+      try {
+        const prepRes = await fetch("/api/ad/challenge", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          },
+          body: JSON.stringify({ purpose })
+        });
+        const prepData = await prepRes.json();
+        if (!prepData.ok || !prepData.adToken) {
+          showToast("اكتمل الحد اليومي للإعلانات أو تعذر بدء الجلسة");
+          return null;
+        }
+        challengeToken = prepData.adToken;
+      } catch (e) {
+        showToast("تعذر تهيئة جلسة الإعلان");
+        return null;
+      }
+
+      try {
+        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
+        await adController.show();
+        return challengeToken;
+      } catch (e) {
+        showToast("لم يكتمل الإعلان — لم تُضف أي مكافأة");
+        return null;
+      }
     }
 
     function updateTurboButtonUI() {
@@ -1216,23 +1266,12 @@
 
     async function activateTurboTap() {
       if (isTurboActive() || isBusy("turbo_tap")) return;
-      if ((state.adsToday || 0) >= dailyAdLimit) {
-        showToast("اكتمل الحد اليومي للإعلانات");
-        return;
-      }
-      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
-        showToast("تعذر تحميل خدمة الإعلانات");
-        return;
-      }
       setBusy("turbo_tap", true);
       updateTurboButtonUI();
-      try {
-        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
-        await adController.show();
-      } catch (e) {
+      const adToken = await requestVerifiedAdToken("turbo");
+      if (!adToken) {
         setBusy("turbo_tap", false);
         updateTurboButtonUI();
-        showToast("لم يكتمل الإعلان لتفعيل التوربو");
         return;
       }
 
@@ -1242,7 +1281,8 @@
           headers: {
             "Content-Type": "application/json",
             "X-Telegram-Init-Data": getInitData()
-          }
+          },
+          body: JSON.stringify({ adToken })
         });
         const data = await res.json();
         if (data.ok && data.user) {
@@ -1277,9 +1317,10 @@
       const shownClicks = Math.min(stageGoal, stageClicks);
       const remainingInStage = Math.max(0, stageGoal - shownClicks);
       const percent = Math.min(100, Math.round((shownClicks / Math.max(1, stageGoal)) * 100));
+      const isBossStage = stageNumber % 3 === 0;
       const minReward = stageNumber * 100;
-      const maxReward = stageNumber * 100 + 400;
-      const emoji = GIFT_EMOJIS[(stageNumber - 1) % GIFT_EMOJIS.length];
+      const maxReward = stageNumber * 100 + 400 + (isBossStage ? 200 : 0);
+      const emoji = isBossStage ? "🐉" : GIFT_EMOJIS[(stageNumber - 1) % GIFT_EMOJIS.length];
       return {
         step,
         stageNumber,
@@ -1287,6 +1328,7 @@
         shownClicks,
         remainingInStage,
         percent,
+        isBossStage,
         minReward,
         maxReward,
         emoji
@@ -1301,6 +1343,7 @@
       const streak = Number(state.dailyBurstStreak || 0);
 
       const coinBtn = document.getElementById("coinBtn");
+      const panelBox = document.getElementById("stagePanelBox");
       const titleEl = document.getElementById("stageTitleTxt");
       const rewardRangeEl = document.getElementById("stageRewardRangeTxt");
       const spanEl = document.getElementById("stageRangeSpanTxt");
@@ -1313,6 +1356,9 @@
 
       if (coinBtn) {
         coinBtn.textContent = meta.emoji;
+      }
+      if (panelBox) {
+        panelBox.classList.toggle("boss-stage", meta.isBossStage);
       }
       if (streakEl) {
         streakEl.textContent = `انفجارات اليوم: ${streak}🔥`;
@@ -1337,7 +1383,11 @@
             : `📺 إعلان واستلام (${bMin}-${bMax})`;
         }
       } else {
-        if (titleEl) titleEl.textContent = `المرحلة ${meta.stageNumber}`;
+        if (titleEl) {
+          titleEl.textContent = meta.isBossStage
+            ? `🐉 غارة المرحلة ${meta.stageNumber}`
+            : `المرحلة ${meta.stageNumber}`;
+        }
         if (rewardRangeEl) rewardRangeEl.textContent = `الجائزة: ${meta.minReward} - ${meta.maxReward}`;
         if (spanEl) spanEl.textContent = `المرحلة ${meta.stageNumber}: 0 → ${meta.stageGoal} نقرة`;
         if (fillEl) fillEl.style.width = `${meta.percent}%`;
@@ -1409,24 +1459,12 @@
         showToast("لا توجد جائزة انفجار بانتظار الاستلام حالياً");
         return;
       }
-      if ((state.adsToday || 0) >= dailyAdLimit) {
-        showToast("اكتمل الحد اليومي للإعلانات");
-        return;
-      }
-      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
-        showToast("تعذر تحميل خدمة الإعلانات — لم يتم استلام الجائزة");
-        return;
-      }
-
       setBusy("claim_stage_burst", true);
       updateGiftCircleUI();
-      try {
-        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
-        await adController.show();
-      } catch (e) {
+      const adToken = await requestVerifiedAdToken("stage_burst");
+      if (!adToken) {
         setBusy("claim_stage_burst", false);
         updateGiftCircleUI();
-        showToast("لم يكتمل الإعلان — لم تُضف أي جائزة");
         return;
       }
 
@@ -1437,15 +1475,19 @@
           headers: {
             "Content-Type": "application/json",
             "X-Telegram-Init-Data": getInitData()
-          }
+          },
+          body: JSON.stringify({ adToken })
         });
         const data = await res.json();
         if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.rank) rankInfo = data.rank;
           playTone("win");
-          const streakBonusTxt = Number(data.streakBonus || 0) > 0 ? ` (+${data.streakBonus} سلسلة)` : "";
-          showToast(`🎉 تم تأكيد الإعلان واستلام +${data.reward || 0} نقطة${streakBonusTxt}!`);
+          const extras = [];
+          if (Number(data.streakBonus || 0) > 0) extras.push(`+${data.streakBonus} سلسلة`);
+          if (Number(data.bossBonus || 0) > 0) extras.push(`+${data.bossBonus} غارة`);
+          const extraTxt = extras.length ? ` (${extras.join(" | ")})` : "";
+          showToast(`🎉 تم تأكيد الإعلان واستلام +${data.reward || 0} نقطة${extraTxt}!`);
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
           showToast("تعذر استلام الجائزة بعد الإعلان");
@@ -1464,24 +1506,12 @@
         showToast("لا توجد جائزة انفجار قابلة للمضاعفة الآن");
         return;
       }
-      if ((state.adsToday || 0) >= dailyAdLimit) {
-        showToast("اكتمل الحد اليومي للإعلانات");
-        return;
-      }
-      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
-        showToast("تعذر تحميل خدمة الإعلانات");
-        return;
-      }
-
       setBusy("double_stage_burst", true);
       updateGiftCircleUI();
-      try {
-        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
-        await adController.show();
-      } catch (e) {
+      const adToken = await requestVerifiedAdToken("double_burst");
+      if (!adToken) {
         setBusy("double_stage_burst", false);
         updateGiftCircleUI();
-        showToast("لم يكتمل الإعلان — لم تُضف نقاط المضاعفة");
         return;
       }
 
@@ -1492,7 +1522,8 @@
           headers: {
             "Content-Type": "application/json",
             "X-Telegram-Init-Data": getInitData()
-          }
+          },
+          body: JSON.stringify({ adToken })
         });
         const data = await res.json();
         if (data.ok && data.user) {
@@ -1635,6 +1666,7 @@
 
     window.addEventListener("pagehide", () => {
       clearTimeout(tapFlushTimer);
+      stopArcadeTimers();
       flushTapsOnExit();
     });
 
@@ -1688,6 +1720,9 @@
 
     function switchPage(pageId, btnEl) {
       playTone("tap");
+      if (pageId !== "games" && arcadeRunning) {
+        stopArcadeTimers();
+      }
       document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
       document.getElementById("page-" + pageId).classList.add("active");
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
@@ -1696,6 +1731,10 @@
       if (pageId === "withdraw") {
         updateWithdrawMethodUI();
         loadWithdrawHistory();
+      }
+      if (pageId === "games") {
+        renderGamesUI();
+        drawArcadeScene();
       }
     }
 
@@ -1927,6 +1966,7 @@
         showToast("لا توجد جولات أركيد متاحة حالياً");
         return;
       }
+      stopArcadeTimers();
       playTone("tap");
       arcadeRunning = true;
       arcadeStars = 0;
@@ -1985,9 +2025,7 @@
       }, 60);
 
       arcadeTimer = setTimeout(async () => {
-        clearInterval(arcadeLoop);
-        arcadeLoop = null;
-        arcadeRunning = false;
+        stopArcadeTimers();
         arcadeTimeLeft = 0;
         drawArcadeScene();
         setBusy("game_arcade", true);
@@ -2025,19 +2063,12 @@
     async function grantGameAdRound(gameName) {
       const busyKey = "game_ad_" + gameName;
       if (isBusy(busyKey)) return;
-      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
-        showToast("تعذر تحميل خدمة الإعلانات");
-        return;
-      }
       setBusy(busyKey, true);
       renderGamesUI();
-      try {
-        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
-        await adController.show();
-      } catch (e) {
+      const adToken = await requestVerifiedAdToken("game_round_" + gameName);
+      if (!adToken) {
         setBusy(busyKey, false);
         renderGamesUI();
-        showToast("لم يكتمل الإعلان أو تعذر تحميله");
         return;
       }
 
@@ -2048,7 +2079,7 @@
             "Content-Type": "application/json",
             "X-Telegram-Init-Data": getInitData()
           },
-          body: JSON.stringify({ game: gameName })
+          body: JSON.stringify({ game: gameName, adToken })
         });
         const data = await res.json();
         if (data.ok) {
@@ -2425,7 +2456,6 @@
       if (countToSend <= 0) return;
       pendingTaps -= countToSend;
 
-      isFlushingTaps = true;
       activeFlushPromise = (async () => {
         try {
           const res = await fetch("/api/tap", {
@@ -2459,11 +2489,10 @@
           pendingTaps += countToSend;
           showToast("تعذر مزامنة العدّاد");
         } finally {
-          isFlushingTaps = false;
           activeFlushPromise = null;
           if (pendingTaps > 0) {
             clearTimeout(tapFlushTimer);
-            tapFlushTimer = setTimeout(flushTaps, 350);
+            tapFlushTimer = setTimeout(flushTaps, 250);
           }
         }
       })();
@@ -2477,6 +2506,7 @@
       const tapGain = getTapWeight();
       const stageNumber = getCurrentStageNumber();
       const stageGoal = stageNumber * step;
+      const isBossStage = stageNumber % 3 === 0;
       const prevStageClicks = Math.max(0, Number(state.stageClicks || 0));
       const nextStageClicks = prevStageClicks + tapGain;
       const reachedGoal = nextStageClicks >= stageGoal;
@@ -2505,7 +2535,7 @@
 
       if (reachedGoal) {
         const minR = stageNumber * 100;
-        const maxR = stageNumber * 100 + 400;
+        const maxR = stageNumber * 100 + 400 + (isBossStage ? 200 : 0);
         if (!state.pendingStageBurst) {
           state.pendingStageBurst = {
             stageNumber: stageNumber,
@@ -2514,19 +2544,19 @@
             maxReward: maxR
           };
         }
-        const curEmoji = GIFT_EMOJIS[(stageNumber - 1) % GIFT_EMOJIS.length];
+        const curEmoji = isBossStage ? "🐉" : GIFT_EMOJIS[(stageNumber - 1) % GIFT_EMOJIS.length];
         renderUI();
         triggerGiftExplosionEffect(stageNumber, stageGoal, curEmoji, minR, maxR);
       } else {
         renderUI();
         const clientX = e.clientX || 180;
         const clientY = e.clientY || 320;
-        const curEmoji = GIFT_EMOJIS[(stageNumber - 1) % GIFT_EMOJIS.length];
+        const curEmoji = isBossStage ? "🐉" : GIFT_EMOJIS[(stageNumber - 1) % GIFT_EMOJIS.length];
         spawnFloatingText(clientX, clientY, `${curEmoji} +${tapGain}`);
       }
 
       clearTimeout(tapFlushTimer);
-      tapFlushTimer = setTimeout(flushTaps, reachedGoal ? 120 : 650);
+      tapFlushTimer = setTimeout(flushTaps, reachedGoal ? 100 : 600);
     });
 
     async function spinWheel() {
@@ -2584,19 +2614,12 @@
         showToast("أكمل 5 لفات أولاً لفتح الجائزة");
         return;
       }
-      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
-        showToast("تعذر تحميل خدمة الإعلانات");
-        return;
-      }
       setBusy("wheel_milestone", true);
       updateSpinUI();
-      try {
-        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
-        await adController.show();
-      } catch (e) {
+      const adToken = await requestVerifiedAdToken("wheel_milestone");
+      if (!adToken) {
         setBusy("wheel_milestone", false);
         updateSpinUI();
-        showToast("لم يكتمل الإعلان أو تعذر تحميله");
         return;
       }
 
@@ -2607,7 +2630,8 @@
           headers: {
             "Content-Type": "application/json",
             "X-Telegram-Init-Data": getInitData()
-          }
+          },
+          body: JSON.stringify({ adToken })
         });
         const data = await res.json();
         if (data.ok && data.user) {
@@ -2630,19 +2654,12 @@
 
     async function unlockAdSpin() {
       if (isSpinning || isBusy("ad_spin")) return;
-      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
-        showToast("تعذر تحميل خدمة الإعلانات");
-        return;
-      }
       setBusy("ad_spin", true);
       updateSpinUI();
-      try {
-        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
-        await adController.show();
-      } catch (e) {
+      const adToken = await requestVerifiedAdToken("ad_spin");
+      if (!adToken) {
         setBusy("ad_spin", false);
         updateSpinUI();
-        showToast("لم يكتمل الإعلان أو الوحدة قيد المراجعة");
         return;
       }
 
@@ -2652,7 +2669,8 @@
           headers: {
             "Content-Type": "application/json",
             "X-Telegram-Init-Data": getInitData()
-          }
+          },
+          body: JSON.stringify({ adToken })
         });
         const data = await res.json();
         if (data.ok) {
@@ -2709,19 +2727,12 @@
 
     async function doubleMysteryBoxWithAd() {
       if (isBusy("double_box")) return;
-      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
-        showToast("تعذر تحميل خدمة الإعلانات");
-        return;
-      }
       setBusy("double_box", true);
       renderBoxAndAchievements();
-      try {
-        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
-        await adController.show();
-      } catch (e) {
+      const adToken = await requestVerifiedAdToken("double_box");
+      if (!adToken) {
         setBusy("double_box", false);
         renderBoxAndAchievements();
-        showToast("لم يكتمل الإعلان أو تعذر تحميله");
         return;
       }
 
@@ -2732,7 +2743,8 @@
           headers: {
             "Content-Type": "application/json",
             "X-Telegram-Init-Data": getInitData()
-          }
+          },
+          body: JSON.stringify({ adToken })
         });
         const data = await res.json();
         if (data.ok && data.user) {
@@ -2832,20 +2844,14 @@
       const key = "task_" + taskId;
       if (isBusy(key)) return;
 
+      let adToken = "";
       if (taskId === "watch_ad") {
-        if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
-          showToast("تعذر تحميل خدمة الإعلانات");
-          return;
-        }
         setBusy(key, true);
         renderUI();
-        try {
-          const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
-          await adController.show();
-        } catch (e) {
+        adToken = await requestVerifiedAdToken("task_watch_ad");
+        if (!adToken) {
           setBusy(key, false);
           renderUI();
-          showToast("لم يكتمل الإعلان أو تعذر تحميله");
           return;
         }
       } else {
@@ -2861,7 +2867,7 @@
             "Content-Type": "application/json",
             "X-Telegram-Init-Data": getInitData()
           },
-          body: JSON.stringify({ taskId })
+          body: JSON.stringify({ taskId, adToken })
         });
         const data = await res.json();
         if (data.ok && data.user) {
