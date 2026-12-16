@@ -26,7 +26,9 @@ DAILY_AD_LIMIT = int(os.environ.get("DAILY_AD_LIMIT", "25"))
 POINTS_PER_USDT = int(os.environ.get("POINTS_PER_USDT", "25000"))
 DZD_PER_USDT = float(os.environ.get("DZD_PER_USDT", "240"))
 
-GIFT_STAGE_STEP = 500
+DEFAULT_STAGE_STEP = 500
+MIN_STAGE_STEP = 400
+STAGE_STEP_DECREMENT = 50
 DAILY_BOX_TAPS = 100
 DAILY_CHALLENGE_TAPS = 100
 DAILY_CHALLENGE_SPINS = 1
@@ -69,6 +71,7 @@ SURPRISE_MESSAGES = [
 
 UPGRADE_BASE_COSTS = {
     "ad_spin_cap": 500,
+    "stage_step": 600,
 }
 
 ACHIEVEMENTS_DEF = [
@@ -316,6 +319,11 @@ def create_default_user(user_id, name="لاعب"):
         "balance": 0,
         "lastTapAt": 0,
         "clicks": 0,
+        "stageStep": DEFAULT_STAGE_STEP,
+        "dailyBurstStreak": 0,
+        "lastStageBurstDate": t_key,
+        "lastStageBurstReward": 0,
+        "lastStageBurstDoubled": False,
         "pendingStageBurst": None,
         "dailyTaps": 0,
         "dailyTapDate": t_key,
@@ -359,6 +367,12 @@ def normalize_user_state(u, name_hint=None):
     u.setdefault("balance", 0)
     u.setdefault("lastTapAt", 0)
     u.setdefault("clicks", 0)
+    u.setdefault("stageStep", DEFAULT_STAGE_STEP)
+    u["stageStep"] = max(MIN_STAGE_STEP, min(DEFAULT_STAGE_STEP, int(u.get("stageStep") or DEFAULT_STAGE_STEP)))
+    u.setdefault("dailyBurstStreak", 0)
+    u.setdefault("lastStageBurstDate", t_key)
+    u.setdefault("lastStageBurstReward", 0)
+    u.setdefault("lastStageBurstDoubled", False)
     u.setdefault("pendingStageBurst", None)
     u.setdefault("dailyTaps", 0)
     u.setdefault("dailyTapDate", t_key)
@@ -402,6 +416,12 @@ def normalize_user_state(u, name_hint=None):
     if u.get("dailyTapDate") != t_key:
         u["dailyTapDate"] = t_key
         u["dailyTaps"] = 0
+
+    if u.get("lastStageBurstDate") != t_key:
+        u["lastStageBurstDate"] = t_key
+        u["dailyBurstStreak"] = 0
+        u["lastStageBurstReward"] = 0
+        u["lastStageBurstDoubled"] = False
 
     if u.get("lastAdDate") != t_key:
         u["lastAdDate"] = t_key
@@ -505,8 +525,10 @@ def get_next_checkin_reward(u):
 
 def get_upgrade_costs(u):
     spin_steps = max(0, (int(u.get("adSpinCap") or 3) - 3))
+    step_reductions = max(0, (DEFAULT_STAGE_STEP - int(u.get("stageStep") or DEFAULT_STAGE_STEP)) // STAGE_STEP_DECREMENT)
     return {
         "ad_spin_cap": UPGRADE_BASE_COSTS["ad_spin_cap"] + spin_steps * 250,
+        "stage_step": UPGRADE_BASE_COSTS["stage_step"] + step_reductions * 300,
     }
 
 
@@ -774,6 +796,22 @@ class GameHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/turbo/activate":
+            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
+                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
+                return
+            u["adsToday"] = int(u.get("adsToday") or 0) + 1
+            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
+            save_user(u, users)
+            self.send_json(200, {
+                "ok": True,
+                "durationSec": 30,
+                "multiplier": 2,
+                "user": u,
+                "rank": get_rank_info(u["balance"]),
+            })
+            return
+
         if path == "/api/daily-luck-card/claim":
             t_key = today_str()
             if u.get("dailyLuckCardClaimedDate") == t_key:
@@ -887,13 +925,14 @@ class GameHandler(BaseHTTPRequestHandler):
                 self.send_json(429, {"ok": False, "error": "too_fast", "user": u})
                 return
 
+            step = int(u.get("stageStep") or DEFAULT_STAGE_STEP)
             requested_taps = int(body.get("taps") or 1)
-            applied_taps = max(1, min(25, requested_taps))
+            applied_taps = max(1, min(40, requested_taps))
 
             prev_clicks = max(0, int(u.get("clicks") or 0))
             next_clicks = prev_clicks + applied_taps
-            prev_stage_idx = prev_clicks // GIFT_STAGE_STEP
-            next_stage_idx = next_clicks // GIFT_STAGE_STEP
+            prev_stage_idx = prev_clicks // step
+            next_stage_idx = next_clicks // step
 
             if next_stage_idx > prev_stage_idx and not isinstance(u.get("pendingStageBurst"), dict):
                 first_stage_num = prev_stage_idx + 1
@@ -929,17 +968,64 @@ class GameHandler(BaseHTTPRequestHandler):
                 return
 
             stage_num = int(pending.get("stageNumber") or 1)
-            reward = compute_stage_burst_reward(stage_num)
+            base_reward = compute_stage_burst_reward(stage_num)
+
+            t_key = today_str()
+            if u.get("lastStageBurstDate") != t_key:
+                u["lastStageBurstDate"] = t_key
+                u["dailyBurstStreak"] = 0
+
+            next_streak = int(u.get("dailyBurstStreak") or 0) + 1
+            u["dailyBurstStreak"] = next_streak
+
+            streak_bonus = 0
+            if next_streak == 3:
+                streak_bonus = 150
+            elif next_streak == 5:
+                streak_bonus = 300
+
+            total_reward = base_reward + streak_bonus
             u["pendingStageBurst"] = None
+            u["lastStageBurstReward"] = base_reward
+            u["lastStageBurstDoubled"] = False
             u["adsToday"] = int(u.get("adsToday") or 0) + 1
             u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
-            u["balance"] = int(u.get("balance") or 0) + reward
+            u["balance"] = int(u.get("balance") or 0) + total_reward
             save_user(u, users)
 
             self.send_json(200, {
                 "ok": True,
-                "reward": reward,
+                "reward": total_reward,
+                "baseReward": base_reward,
+                "streakBonus": streak_bonus,
+                "dailyBurstStreak": next_streak,
                 "stageNumber": stage_num,
+                "user": u,
+                "rank": get_rank_info(u["balance"]),
+            })
+            return
+
+        if path == "/api/stage-burst/double-ad":
+            if bool(u.get("lastStageBurstDoubled")):
+                self.send_json(200, {"ok": False, "error": "already_doubled", "user": u})
+                return
+            bonus = int(u.get("lastStageBurstReward") or 0)
+            if bonus <= 0:
+                self.send_json(200, {"ok": False, "error": "no_burst_to_double", "user": u})
+                return
+            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
+                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
+                return
+
+            u["lastStageBurstDoubled"] = True
+            u["adsToday"] = int(u.get("adsToday") or 0) + 1
+            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
+            u["balance"] = int(u.get("balance") or 0) + bonus
+            save_user(u, users)
+
+            self.send_json(200, {
+                "ok": True,
+                "bonus": bonus,
                 "user": u,
                 "rank": get_rank_info(u["balance"]),
             })
@@ -1111,6 +1197,24 @@ class GameHandler(BaseHTTPRequestHandler):
                     return
                 u["balance"] = int(u["balance"]) - cost
                 u["adSpinCap"] = min(7, cur_cap + 1)
+                save_user(u, users)
+                self.send_json(200, {
+                    "ok": True,
+                    "user": u,
+                    "spin": get_spin_info(u),
+                    "upgradeCosts": get_upgrade_costs(u),
+                    "rank": get_rank_info(u["balance"]),
+                })
+                return
+
+            if upg_type == "stage_step":
+                cur_step = int(u.get("stageStep") or DEFAULT_STAGE_STEP)
+                cost = int(costs["stage_step"])
+                if cur_step <= MIN_STAGE_STEP or int(u.get("balance") or 0) < cost:
+                    self.send_json(200, {"ok": False, "error": "cannot_upgrade", "user": u, "upgradeCosts": costs})
+                    return
+                u["balance"] = int(u["balance"]) - cost
+                u["stageStep"] = max(MIN_STAGE_STEP, cur_step - STAGE_STEP_DECREMENT)
                 save_user(u, users)
                 self.send_json(200, {
                     "ok": True,
