@@ -30,6 +30,7 @@ DAILY_BOX_TAPS = 100
 DAILY_CHALLENGE_TAPS = 100
 DAILY_CHALLENGE_SPINS = 1
 DAILY_CHALLENGE_REWARD = 75
+DAILY_LUCK_CARD_REWARD = 80
 DAILY_TOP_TAP_ACH_IDS = {"taps_100", "taps_500", "taps_1500"}
 
 WHEEL_MILESTONE_SPINS = 5
@@ -59,19 +60,25 @@ WHEEL_PRIZES = [
     {"id": "coins_15", "label": "+15 نقطة", "coins": 15, "weight": 16},
 ]
 
+SURPRISE_MESSAGES = [
+    "✨ نفحة حظ غير متوقعة",
+    "🎉 مفاجأة ديجا الإضافية",
+    "🔥 ضربة حظ إضافية",
+]
+
 UPGRADE_BASE_COSTS = {
     "ad_spin_cap": 500,
 }
 
 ACHIEVEMENTS_DEF = [
-    {"id": "taps_100", "title": "100 ضغطة على الصندوق", "target": 100, "reward": 120, "metric": "clicks"},
-    {"id": "taps_500", "title": "500 ضغطة على الصندوق", "target": 500, "reward": 350, "metric": "clicks"},
-    {"id": "taps_1500", "title": "1,500 ضغطة على الصندوق", "target": 1500, "reward": 900, "metric": "clicks"},
-    {"id": "ads_10", "title": "مشاهدة 10 إعلانات", "target": 10, "reward": 200, "metric": "totalAdsWatched"},
-    {"id": "ads_50", "title": "مشاهدة 50 إعلاناً", "target": 50, "reward": 800, "metric": "totalAdsWatched"},
-    {"id": "refs_1", "title": "إحالة صديق واحد", "target": 1, "reward": 150, "metric": "refCount"},
-    {"id": "refs_5", "title": "إحالة 5 أصدقاء", "target": 5, "reward": 600, "metric": "refCount"},
-    {"id": "bal_5000", "title": "الوصول إلى 5,000 نقطة", "target": 5000, "reward": 250, "metric": "balance"},
+    {"id": "taps_100", "title": "100 ضغطة على الصندوق (بطل الصندوق)", "target": 100, "reward": 120, "metric": "clicks"},
+    {"id": "taps_500", "title": "500 ضغطة على الصندوق (أسطورة الضغط)", "target": 500, "reward": 350, "metric": "clicks"},
+    {"id": "taps_1500", "title": "1,500 ضغطة (ماكينة الصندوق)", "target": 1500, "reward": 900, "metric": "clicks"},
+    {"id": "ads_10", "title": "مشاهدة 10 إعلانات (صائد الإعلانات)", "target": 10, "reward": 200, "metric": "totalAdsWatched"},
+    {"id": "ads_50", "title": "مشاهدة 50 إعلاناً (محترف الشاشات)", "target": 50, "reward": 800, "metric": "totalAdsWatched"},
+    {"id": "refs_1", "title": "إحالة صديق واحد (مفتتح الدعوات)", "target": 1, "reward": 150, "metric": "refCount"},
+    {"id": "refs_5", "title": "إحالة 5 أصدقاء (قائد الشبكة)", "target": 5, "reward": 600, "metric": "refCount"},
+    {"id": "bal_5000", "title": "الوصول إلى 5,000 نقطة (خزنة واعدة)", "target": 5000, "reward": 250, "metric": "balance"},
 ]
 
 RANKS = [
@@ -89,6 +96,16 @@ def today_str():
 
 def yesterday_str():
     return datetime.fromtimestamp(time.time() - 86400, tz=timezone.utc).strftime("%Y-%m-%d")
+
+
+def roll_random_surprise(chance_percent=18, min_bonus=15, max_bonus=45):
+    roll = int.from_bytes(os.urandom(2), "big") % 100
+    if roll >= chance_percent:
+        return 0, ""
+    span = max(1, max_bonus - min_bonus + 1)
+    bonus = min_bonus + (int.from_bytes(os.urandom(2), "big") % span)
+    prefix = SURPRISE_MESSAGES[int.from_bytes(os.urandom(1), "big") % len(SURPRISE_MESSAGES)]
+    return bonus, f"{prefix}: +{bonus}"
 
 
 def supabase_enabled():
@@ -302,6 +319,7 @@ def create_default_user(user_id, name="لاعب"):
         "wheelMilestoneSpins": 0,
         "wheelMilestoneReady": False,
         "dailyChallengeClaimedDate": "",
+        "dailyLuckCardClaimedDate": "",
         "boxOpenedToday": False,
         "boxDoubledToday": False,
         "lastBoxCoinsReward": 0,
@@ -343,6 +361,7 @@ def normalize_user_state(u, name_hint=None):
     u.setdefault("wheelMilestoneSpins", 0)
     u.setdefault("wheelMilestoneReady", False)
     u.setdefault("dailyChallengeClaimedDate", "")
+    u.setdefault("dailyLuckCardClaimedDate", "")
     u.setdefault("boxOpenedToday", False)
     u.setdefault("boxDoubledToday", False)
     u.setdefault("lastBoxCoinsReward", 0)
@@ -732,6 +751,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 "pointsPerUsdt": POINTS_PER_USDT,
                 "dzdPerUsdt": DZD_PER_USDT,
                 "nextCheckinReward": get_next_checkin_reward(u),
+                "dailyLuckCardReward": DAILY_LUCK_CARD_REWARD,
                 "spin": get_spin_info(u),
                 "mysteryBox": get_box_info(u),
                 "games": get_games_info(u),
@@ -740,6 +760,26 @@ class GameHandler(BaseHTTPRequestHandler):
                 "achievements": get_achievements_payload(u),
                 "upgradeCosts": get_upgrade_costs(u),
                 "withdraws": user_withdraws_list(withdraws, tg_user["id"]),
+            })
+            return
+
+        if path == "/api/daily-luck-card/claim":
+            t_key = today_str()
+            if u.get("dailyLuckCardClaimedDate") == t_key:
+                self.send_json(200, {"ok": False, "error": "already_claimed", "user": u})
+                return
+            bonus, note = roll_random_surprise(chance_percent=22, min_bonus=15, max_bonus=40)
+            reward = DAILY_LUCK_CARD_REWARD + bonus
+            u["dailyLuckCardClaimedDate"] = t_key
+            u["balance"] = int(u.get("balance") or 0) + reward
+            save_user(u, users)
+            msg = f"🃏 بطاقة حظ اليوم: +{reward} نقطة" + (f" ({note})" if note else "")
+            self.send_json(200, {
+                "ok": True,
+                "reward": reward,
+                "message": msg,
+                "user": u,
+                "rank": get_rank_info(u["balance"]),
             })
             return
 
@@ -871,12 +911,16 @@ class GameHandler(BaseHTTPRequestHandler):
                     u["wheelMilestoneSpins"] = next_prog
 
             prize = pick_wheel_prize()
-            if prize["coins"] > 0:
-                u["balance"] = int(u.get("balance") or 0) + int(prize["coins"])
+            bonus, note = roll_random_surprise(chance_percent=18, min_bonus=15, max_bonus=45)
+            total_coins = int(prize["coins"]) + bonus
+            if total_coins > 0:
+                u["balance"] = int(u.get("balance") or 0) + total_coins
             save_user(u, users)
             self.send_json(200, {
                 "ok": True,
                 "prize": prize,
+                "surpriseBonus": bonus,
+                "surpriseNote": note,
                 "user": u,
                 "spin": get_spin_info(u),
                 "dailyChallenge": get_daily_challenge_info(u),
@@ -920,7 +964,9 @@ class GameHandler(BaseHTTPRequestHandler):
             if box["openedToday"] or not box["ready"]:
                 self.send_json(200, {"ok": False, "error": "box_not_ready", "user": u, "mysteryBox": box})
                 return
-            coins_reward = 120
+            base_coins = 120
+            bonus, note = roll_random_surprise(chance_percent=25, min_bonus=20, max_bonus=50)
+            coins_reward = base_coins + bonus
             u["boxOpenedToday"] = True
             u["lastBoxCoinsReward"] = coins_reward
             u["balance"] = int(u.get("balance") or 0) + coins_reward
@@ -928,6 +974,8 @@ class GameHandler(BaseHTTPRequestHandler):
             self.send_json(200, {
                 "ok": True,
                 "reward": {"label": f"+{coins_reward} نقطة", "coins": coins_reward},
+                "surpriseBonus": bonus,
+                "surpriseNote": note,
                 "user": u,
                 "mysteryBox": get_box_info(u),
                 "rank": get_rank_info(u["balance"]),
@@ -957,13 +1005,16 @@ class GameHandler(BaseHTTPRequestHandler):
             if ch["claimed"] or not ch["completed"]:
                 self.send_json(200, {"ok": False, "error": "challenge_not_ready", "user": u, "dailyChallenge": ch})
                 return
-            reward = int(ch["reward"])
+            bonus, note = roll_random_surprise(chance_percent=20, min_bonus=15, max_bonus=35)
+            reward = int(ch["reward"]) + bonus
             u["dailyChallengeClaimedDate"] = today_str()
             u["balance"] = int(u.get("balance") or 0) + reward
             save_user(u, users)
             self.send_json(200, {
                 "ok": True,
                 "reward": reward,
+                "surpriseBonus": bonus,
+                "surpriseNote": note,
                 "user": u,
                 "dailyChallenge": get_daily_challenge_info(u),
                 "rank": get_rank_info(u["balance"]),
