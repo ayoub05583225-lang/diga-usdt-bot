@@ -186,25 +186,43 @@
       flex-direction: column;
       justify-content: center;
       align-items: center;
-      padding: 16px 0 10px;
-      min-height: 245px;
+      padding: 14px 0 10px;
+      min-height: 255px;
       gap: 10px;
     }
 
-    .gift-stage-badge {
+    .stage-panel {
+      width: 100%;
+      max-width: 356px;
+      background: linear-gradient(160deg, #191924, #12121a);
+      border: 1px solid rgba(255, 215, 0, 0.24);
+      border-radius: 16px;
+      padding: 10px 12px;
+    }
+
+    .stage-panel-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       font-size: 12px;
       font-weight: 800;
       color: var(--gold);
-      background: rgba(255, 215, 0, 0.1);
-      border: 1px solid rgba(255, 215, 0, 0.28);
-      padding: 4px 12px;
-      border-radius: 999px;
-      text-align: center;
+    }
+
+    .stage-panel-sub {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--muted);
     }
 
     .gift-bar-wrap {
       width: 100%;
-      max-width: 340px;
+      max-width: 356px;
       background: var(--surface-2);
       border: 1px solid rgba(255, 215, 0, 0.25);
       border-radius: 999px;
@@ -239,18 +257,49 @@
       padding: 0 4px;
     }
 
+    .burst-actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      max-width: 356px;
+    }
+
     .claim-burst-btn {
       display: none;
-      width: auto;
-      padding: 10px 18px;
+      flex: 1;
+      min-width: 180px;
+      padding: 10px 14px;
       border-radius: 999px;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 900;
       box-shadow: 0 6px 18px rgba(255, 215, 0, 0.35);
     }
 
     .claim-burst-btn.visible {
       display: inline-block;
+    }
+
+    .double-burst-btn {
+      display: none;
+      width: auto;
+      padding: 10px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .double-burst-btn.visible {
+      display: inline-block;
+    }
+
+    .turbo-btn {
+      width: auto;
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
     }
 
     .coin-btn {
@@ -268,6 +317,11 @@
       user-select: none;
       touch-action: manipulation;
       transition: transform 0.08s ease;
+    }
+
+    .coin-btn.turbo-active {
+      border-color: #38bdf8;
+      box-shadow: 0 10px 0 #0369a1, 0 0 24px rgba(56, 189, 248, 0.45);
     }
 
     .coin-btn:active {
@@ -665,23 +719,43 @@
       </div>
 
       <div class="tap-zone" id="tapZone">
-        <div class="gift-stage-badge" id="giftStageBadge">المرحلة 1 (0→500: 0/500) • 100-500</div>
+        <div class="stage-panel">
+          <div class="stage-panel-top">
+            <span id="stageTitleTxt">المرحلة 1</span>
+            <span id="stageRewardRangeTxt">الجائزة: 100 - 500</span>
+          </div>
+          <div class="stage-panel-sub">
+            <span id="stageRangeSpanTxt">النطاق: 0 → 500</span>
+            <span id="stageStreakTxt">انفجارات اليوم: 0🔥</span>
+          </div>
+        </div>
+
         <div class="gift-bar-wrap">
           <div class="gift-bar-track">
             <div class="gift-bar-fill" id="giftProgressFill"></div>
           </div>
           <div class="gift-bar-meta">
-            <span id="giftBarPctTxt">0%</span>
+            <span id="giftBarPctTxt">0% (0/500)</span>
             <span id="giftBarRemTxt">متبقي 500 للانفجار</span>
           </div>
         </div>
+
         <button class="coin-btn" id="coinBtn" type="button" aria-label="اضغط على الهدية">🎁</button>
-        <button class="btn claim-burst-btn" id="btnClaimStageBurst" type="button" onclick="claimPendingStageBurst()">
-          📺 شاهد إعلاناً واستلم جائزة الانفجار
-        </button>
+
+        <div class="burst-actions-row">
+          <button class="btn claim-burst-btn" id="btnClaimStageBurst" type="button" onclick="claimPendingStageBurst()">
+            📺 إعلان واستلام الجائزة
+          </button>
+          <button class="btn btn-secondary double-burst-btn" id="btnDoubleStageBurst" type="button" onclick="doubleLastStageBurstWithAd()">
+            ⚡ ×2 بإعلان
+          </button>
+          <button class="btn btn-secondary turbo-btn" id="btnTurboTap" type="button" onclick="activateTurboTap()">
+            🚀 توربو 30ث (×2)
+          </button>
+        </div>
       </div>
 
-      <p class="muted" id="tapSubtitleTxt" style="text-align: center;">كل ضغطة تملأ الشريط حتى 500 للانفجار ومشاهدة إعلان قبل استلام الجائزة وتغيير الإيموجي</p>
+      <p class="muted" id="tapSubtitleTxt" style="text-align: center;">كل ضغطة تملأ شريط المرحلة حتى الانفجار مع إعلان قبل استلام الجائزة وتغيير الإيموجي</p>
 
       <div class="card" style="margin-top: 12px;">
         <h3 style="margin: 0 0 6px;">نظام الإحالة</h3>
@@ -705,6 +779,13 @@
             <div class="muted">الحالي: <span id="upgSpinCapCur">3</span> (حد 7) | التكلفة: <b id="upgSpinCapCost" style="color:#fff">500</b></div>
           </div>
           <button class="btn task-btn" id="btnUpgSpinCap" onclick="buyUpgrade('ad_spin_cap')">ترقية</button>
+        </div>
+        <div class="task-item">
+          <div>
+            <b>تقليل ضغطات كل مرحلة</b>
+            <div class="muted">الحالي: <span id="upgStageStepCur">500</span> ضغطة (حد 400) | التكلفة: <b id="upgStageStepCost" style="color:#fff">600</b></div>
+          </div>
+          <button class="btn task-btn" id="btnUpgStageStep" onclick="buyUpgrade('stage_step')">ترقية</button>
         </div>
       </div>
     </section>
@@ -912,7 +993,6 @@
   <script>
     const ADSGRAM_BLOCK_ID = "65466";
     const DAILY_TOP_TAP_ACH_IDS = ["taps_100", "taps_500", "taps_1500"];
-    const GIFT_STAGE_STEP = 500;
     const GIFT_EMOJIS = ["🎁", "🔥", "⚡", "💎", "👑", "🚀", "🌟", "💥"];
     const WHEEL_SLICES = [
       { id: "coins_25", label: "+25" },
@@ -926,9 +1006,9 @@
     ];
 
     const FUN_TAP_SUBTITLES = [
-      "كل ضغطة تملأ الشريط حتى 500 للانفجار ومشاهدة إعلان قبل استلام الجائزة وتغيير الإيموجي",
-      "اشحن شريط المرحلة بالنقرات — وعند 500 ينفجر وتبدأ من 500 إلى 1000 بإعلان وجائزة أكبر ⚡",
-      "راقب امتلاء الشريط مع كل ضغطة — أكمل الـ 500 وشاهد إعلاناً لاستلام جائزتك 🎁"
+      "كل ضغطة تملأ شريط المرحلة حتى الانفجار مع إعلان قبل استلام الجائزة وتغيير الإيموجي",
+      "فعّل التوربو 30ث أو اجمع ضغطاتك للانفجار واستلم جائزتك بعد الإعلان ⚡",
+      "راقب شريط المرحلة وسلسلة الانفجارات اليومية لتحقيق أعلى ربح 🎁"
     ];
     const FUN_WHEEL_LINES = [
       "كل خانة في العجلة تمنحك نقاطاً مضمونة — وبلكي تجيك نفحة حظ غير متوقعة 🎡",
@@ -1015,6 +1095,10 @@
       balance: 0,
       clickPow: 0,
       clicks: 0,
+      stageStep: 500,
+      dailyBurstStreak: 0,
+      lastStageBurstReward: 0,
+      lastStageBurstDoubled: false,
       pendingStageBurst: null,
       adsToday: 0,
       totalAdsWatched: 0,
@@ -1030,7 +1114,7 @@
       dailyLuckCardClaimedDate: ""
     };
 
-    let upgradeCosts = { click_power: 400, ad_spin_cap: 500 };
+    let upgradeCosts = { click_power: 400, ad_spin_cap: 500, stage_step: 600 };
     let spinInfo = {
       totalLeft: 1,
       adSpinsEarnedToday: 0,
@@ -1078,6 +1162,9 @@
     let isSpinning = false;
     let busyActions = {};
 
+    let turboEndsAt = 0;
+    let turboTicker = null;
+
     let arcadeRunning = false;
     let arcadeTimer = null;
     let arcadeLoop = null;
@@ -1087,19 +1174,109 @@
     let arcadeTimeLeft = 12;
     let arcadeItems = [];
 
+    function getStageStep() {
+      const s = Number(state.stageStep || 500);
+      return Math.max(200, Math.min(500, s));
+    }
+
+    function isTurboActive() {
+      return Date.now() < turboEndsAt;
+    }
+
+    function getTapWeight() {
+      return isTurboActive() ? 2 : 1;
+    }
+
+    function updateTurboButtonUI() {
+      const btn = document.getElementById("btnTurboTap");
+      const coinBtn = document.getElementById("coinBtn");
+      if (!btn) return;
+      const active = isTurboActive();
+      if (coinBtn) {
+        coinBtn.classList.toggle("turbo-active", active);
+      }
+      if (active) {
+        const remSec = Math.max(1, Math.ceil((turboEndsAt - Date.now()) / 1000));
+        btn.textContent = `🚀 توربو نشط (${remSec}ث ×2)`;
+        btn.disabled = true;
+      } else {
+        btn.textContent = "🚀 توربو 30ث (×2)";
+        btn.disabled = isBusy("turbo_tap") || (state.adsToday || 0) >= dailyAdLimit;
+      }
+    }
+
+    async function activateTurboTap() {
+      if (isTurboActive() || isBusy("turbo_tap")) return;
+      if ((state.adsToday || 0) >= dailyAdLimit) {
+        showToast("اكتمل الحد اليومي للإعلانات");
+        return;
+      }
+      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
+        showToast("تعذر تحميل خدمة الإعلانات");
+        return;
+      }
+      setBusy("turbo_tap", true);
+      updateTurboButtonUI();
+      try {
+        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
+        await adController.show();
+      } catch (e) {
+        setBusy("turbo_tap", false);
+        updateTurboButtonUI();
+        showToast("لم يكتمل الإعلان لتفعيل التوربو");
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/turbo/activate", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          }
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+        } else {
+          state.adsToday = Number(state.adsToday || 0) + 1;
+          state.totalAdsWatched = Number(state.totalAdsWatched || 0) + 1;
+        }
+        turboEndsAt = Date.now() + 30000;
+        clearInterval(turboTicker);
+        turboTicker = setInterval(() => {
+          updateTurboButtonUI();
+          if (!isTurboActive()) {
+            clearInterval(turboTicker);
+            turboTicker = null;
+          }
+        }, 500);
+        playTone("win");
+        showToast("🚀 تم تفعيل التوربو 30 ثانية (كل نقرة = ×2)!");
+      } catch (e) {
+        turboEndsAt = Date.now() + 30000;
+        showToast("تم تفعيل التوربو 30 ثانية");
+      } finally {
+        setBusy("turbo_tap", false);
+        renderUI();
+      }
+    }
+
     function getGiftStageMeta(totalClicks) {
+      const step = getStageStep();
       const safeClicks = Math.max(0, Number(totalClicks || 0));
-      const stageIndex = Math.floor(safeClicks / GIFT_STAGE_STEP);
+      const stageIndex = Math.floor(safeClicks / step);
       const stageNumber = stageIndex + 1;
-      const rangeStart = stageIndex * GIFT_STAGE_STEP;
-      const rangeEnd = stageNumber * GIFT_STAGE_STEP;
+      const rangeStart = stageIndex * step;
+      const rangeEnd = stageNumber * step;
       const progressInStage = safeClicks - rangeStart;
-      const remainingInStage = Math.max(0, GIFT_STAGE_STEP - progressInStage);
-      const percent = Math.min(100, Math.round((progressInStage / GIFT_STAGE_STEP) * 100));
+      const remainingInStage = Math.max(0, step - progressInStage);
+      const percent = Math.min(100, Math.round((progressInStage / step) * 100));
       const minReward = stageNumber * 100;
       const maxReward = stageNumber * 100 + 400;
       const emoji = GIFT_EMOJIS[stageIndex % GIFT_EMOJIS.length];
       return {
+        step,
         stageIndex,
         stageNumber,
         rangeStart,
@@ -1118,47 +1295,71 @@
         ? state.pendingStageBurst
         : null;
       const meta = getGiftStageMeta(state.clicks || 0);
+      const streak = Number(state.dailyBurstStreak || 0);
+
       const coinBtn = document.getElementById("coinBtn");
-      const badgeEl = document.getElementById("giftStageBadge");
+      const titleEl = document.getElementById("stageTitleTxt");
+      const rewardRangeEl = document.getElementById("stageRewardRangeTxt");
+      const spanEl = document.getElementById("stageRangeSpanTxt");
+      const streakEl = document.getElementById("stageStreakTxt");
       const fillEl = document.getElementById("giftProgressFill");
       const pctEl = document.getElementById("giftBarPctTxt");
       const remEl = document.getElementById("giftBarRemTxt");
       const claimBtn = document.getElementById("btnClaimStageBurst");
+      const doubleBtn = document.getElementById("btnDoubleStageBurst");
 
       if (coinBtn) {
         coinBtn.textContent = meta.emoji;
+      }
+      if (streakEl) {
+        streakEl.textContent = `انفجارات اليوم: ${streak}🔥`;
       }
 
       if (pendingBurst && Number(pendingBurst.stageNumber || 0) > 0) {
         const bStage = Number(pendingBurst.stageNumber);
         const bMin = Number(pendingBurst.minReward || bStage * 100);
         const bMax = Number(pendingBurst.maxReward || bStage * 100 + 400);
-        if (badgeEl) {
-          badgeEl.textContent = `💥 انفجار المرحلة ${bStage} جاهز! شاهد إعلاناً لاستلام ${bMin}-${bMax}`;
-        }
+        if (titleEl) titleEl.textContent = `💥 انفجار المرحلة ${bStage}`;
+        if (rewardRangeEl) rewardRangeEl.textContent = `الجائزة: ${bMin} - ${bMax}`;
+        if (spanEl) spanEl.textContent = "بانتظار مشاهدة الإعلان";
         if (fillEl) fillEl.style.width = "100%";
         if (pctEl) pctEl.textContent = "100%";
-        if (remEl) remEl.textContent = "شاهد إعلاناً لاستلام الجائزة";
+        if (remEl) remEl.textContent = "جاهز للاستلام بإعلان";
         if (claimBtn) {
           claimBtn.classList.add("visible");
           claimBtn.disabled = isBusy("claim_stage_burst");
           claimBtn.textContent = isBusy("claim_stage_burst")
             ? "جاري عرض الإعلان..."
-            : `📺 إعلان واستلام جائزة المرحلة ${bStage} (${bMin}-${bMax})`;
+            : `📺 إعلان واستلام (${bMin}-${bMax})`;
         }
       } else {
-        if (badgeEl) {
-          badgeEl.textContent =
-            `المرحلة ${meta.stageNumber} (${meta.rangeStart}→${meta.rangeEnd}: ${meta.progressInStage}/${GIFT_STAGE_STEP}) • ${meta.minReward}-${meta.maxReward}`;
-        }
+        if (titleEl) titleEl.textContent = `المرحلة ${meta.stageNumber}`;
+        if (rewardRangeEl) rewardRangeEl.textContent = `الجائزة: ${meta.minReward} - ${meta.maxReward}`;
+        if (spanEl) spanEl.textContent = `النطاق: ${meta.rangeStart} → ${meta.rangeEnd}`;
         if (fillEl) fillEl.style.width = `${meta.percent}%`;
-        if (pctEl) pctEl.textContent = `${meta.percent}%`;
+        if (pctEl) pctEl.textContent = `${meta.percent}% (${meta.progressInStage}/${meta.step})`;
         if (remEl) remEl.textContent = `متبقي ${meta.remainingInStage} للانفجار`;
         if (claimBtn) {
           claimBtn.classList.remove("visible");
           claimBtn.disabled = true;
         }
       }
+
+      const canDoubleBurst =
+        !pendingBurst &&
+        !Boolean(state.lastStageBurstDoubled) &&
+        Number(state.lastStageBurstReward || 0) > 0 &&
+        (state.adsToday || 0) < dailyAdLimit;
+
+      if (doubleBtn) {
+        doubleBtn.classList.toggle("visible", canDoubleBurst);
+        doubleBtn.disabled = !canDoubleBurst || isBusy("double_stage_burst");
+        doubleBtn.textContent = isBusy("double_stage_burst")
+          ? "جاري..."
+          : `⚡ ×2 (+${Number(state.lastStageBurstReward || 0)})`;
+      }
+
+      updateTurboButtonUI();
     }
 
     function triggerGiftExplosionEffect(stageNumber, nextEmoji, minReward, maxReward) {
@@ -1239,7 +1440,8 @@
           state = Object.assign({}, state, data.user);
           if (data.rank) rankInfo = data.rank;
           playTone("win");
-          showToast(`🎉 ربحت +${data.reward || 0} نقطة وتم احتساب الإعلان!`);
+          const streakBonusTxt = Number(data.streakBonus || 0) > 0 ? ` (+${data.streakBonus} سلسلة)` : "";
+          showToast(`🎉 ربحت +${data.reward || 0} نقطة${streakBonusTxt}!`);
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
           showToast("تعذر استلام جائزة الانفجار الآن");
@@ -1248,6 +1450,60 @@
         showToast("خطأ أثناء استلام جائزة الانفجار");
       } finally {
         setBusy("claim_stage_burst", false);
+        renderUI();
+      }
+    }
+
+    async function doubleLastStageBurstWithAd() {
+      if (isBusy("double_stage_burst")) return;
+      if (state.lastStageBurstDoubled || Number(state.lastStageBurstReward || 0) <= 0) {
+        showToast("لا توجد جائزة انفجار قابلة للمضاعفة الآن");
+        return;
+      }
+      if ((state.adsToday || 0) >= dailyAdLimit) {
+        showToast("اكتمل الحد اليومي للإعلانات");
+        return;
+      }
+      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
+        showToast("تعذر تحميل خدمة الإعلانات");
+        return;
+      }
+
+      setBusy("double_stage_burst", true);
+      updateGiftCircleUI();
+      try {
+        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
+        await adController.show();
+      } catch (e) {
+        setBusy("double_stage_burst", false);
+        updateGiftCircleUI();
+        showToast("لم يكتمل الإعلان لمضاعفة الجائزة");
+        return;
+      }
+
+      try {
+        await awaitPendingTaps();
+        const res = await fetch("/api/stage-burst/double-ad", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          }
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.rank) rankInfo = data.rank;
+          playTone("win");
+          showToast(`⚡ تمت مضاعفة الجائزة (+${data.bonus || 0} نقطة)!`);
+        } else {
+          if (data.user) state = Object.assign({}, state, data.user);
+          showToast("تعذر مضاعفة جائزة الانفجار الآن");
+        }
+      } catch (e) {
+        showToast("خطأ أثناء مضاعفة الجائزة");
+      } finally {
+        setBusy("double_stage_burst", false);
         renderUI();
       }
     }
@@ -1353,7 +1609,7 @@
       if (pendingTaps <= 0) return;
       const initData = getInitData();
       if (!initData) return;
-      const countToSend = Math.min(25, pendingTaps);
+      const countToSend = Math.min(40, pendingTaps);
       pendingTaps -= countToSend;
       fetch("/api/tap", {
         method: "POST",
@@ -1912,6 +2168,7 @@
 
     function updateUpgradeUI() {
       const curSpinCap = state.adSpinCap || 3;
+      const curStep = getStageStep();
       const displayBal = getDisplayBalance();
 
       document.getElementById("upgSpinCapCur").textContent = curSpinCap;
@@ -1920,6 +2177,17 @@
       const btnSpinCap = document.getElementById("btnUpgSpinCap");
       btnSpinCap.disabled = isBusy("upg_ad_spin_cap") || curSpinCap >= 7 || displayBal < upgradeCosts.ad_spin_cap;
       btnSpinCap.textContent = curSpinCap >= 7 ? "الحد الأقصى" : "ترقية";
+
+      const stepCurEl = document.getElementById("upgStageStepCur");
+      const stepCostEl = document.getElementById("upgStageStepCost");
+      const btnStep = document.getElementById("btnUpgStageStep");
+      if (stepCurEl) stepCurEl.textContent = curStep;
+      if (stepCostEl) stepCostEl.textContent = upgradeCosts.stage_step || 600;
+      if (btnStep) {
+        const sCost = Number(upgradeCosts.stage_step || 600);
+        btnStep.disabled = isBusy("upg_stage_step") || curStep <= 400 || displayBal < sCost;
+        btnStep.textContent = curStep <= 400 ? "الحد الأقصى" : "ترقية";
+      }
     }
 
     function updateSpinUI() {
@@ -2149,7 +2417,7 @@
       if (activeFlushPromise) {
         return activeFlushPromise;
       }
-      const countToSend = Math.min(20, pendingTaps);
+      const countToSend = Math.min(40, pendingTaps);
       if (countToSend <= 0) return;
       pendingTaps -= countToSend;
 
@@ -2166,7 +2434,11 @@
           });
           const data = await res.json();
           if (data.ok && data.user) {
+            const localPendingBurst = state.pendingStageBurst;
             state = Object.assign({}, state, data.user);
+            if (localPendingBurst && !state.pendingStageBurst) {
+              state.pendingStageBurst = localPendingBurst;
+            }
             if (data.mysteryBox) boxInfo = data.mysteryBox;
             if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
             if (data.rank) rankInfo = data.rank;
@@ -2197,9 +2469,13 @@
 
     document.getElementById("coinBtn").addEventListener("click", (e) => {
       playTone("tap");
-      const prevStage = Math.floor(Math.max(0, Number(state.clicks || 0)) / GIFT_STAGE_STEP);
-      state.clicks = Number(state.clicks || 0) + 1;
-      const nextStage = Math.floor(Math.max(0, Number(state.clicks || 0)) / GIFT_STAGE_STEP);
+      const step = getStageStep();
+      const tapGain = getTapWeight();
+      const prevClicks = Math.max(0, Number(state.clicks || 0));
+      const prevStage = Math.floor(prevClicks / step);
+      const nextClicks = prevClicks + tapGain;
+      state.clicks = nextClicks;
+      const nextStage = Math.floor(nextClicks / step);
       const crossedStage = nextStage > prevStage;
 
       boxInfo.dailyTaps = Number(boxInfo.dailyTaps || 0) + 1;
@@ -2219,7 +2495,7 @@
         }
         return ach;
       });
-      pendingTaps += 1;
+      pendingTaps += tapGain;
 
       if (crossedStage) {
         const finishedStageNum = prevStage + 1;
@@ -2240,7 +2516,7 @@
         const clientX = e.clientX || 180;
         const clientY = e.clientY || 320;
         const curEmoji = GIFT_EMOJIS[nextStage % GIFT_EMOJIS.length];
-        spawnFloatingText(clientX, clientY, `${curEmoji} +1`);
+        spawnFloatingText(clientX, clientY, `${curEmoji} +${tapGain}`);
       }
 
       clearTimeout(tapFlushTimer);
