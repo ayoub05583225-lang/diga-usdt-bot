@@ -11,9 +11,9 @@
       --bg: #0a0a0f;
       --surface: #14141c;
       --surface-2: #1c1c27;
-      --border: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.11);
       --text: #ffffff;
-      --muted: #9898a8;
+      --muted: #b4b4c6;
       --gold: #ffd700;
       --cyan: #38bdf8;
     }
@@ -21,6 +21,11 @@
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
     }
 
     body {
@@ -39,7 +44,7 @@
       align-items: center;
       justify-content: space-between;
       padding: 12px 16px;
-      background: rgba(10, 10, 15, 0.88);
+      background: rgba(10, 10, 15, 0.92);
       backdrop-filter: blur(16px);
       border-bottom: 1px solid var(--border);
       gap: 8px;
@@ -86,6 +91,7 @@
       border: 1px solid var(--border);
       color: var(--text);
       padding: 6px 10px;
+      min-height: 32px;
       border-radius: 999px;
       font-size: 12px;
       font-weight: 800;
@@ -124,6 +130,7 @@
       font-weight: 900;
       color: var(--gold);
       line-height: 1.1;
+      text-shadow: 0 2px 14px rgba(255, 215, 0, 0.16);
     }
 
     .rank-progress-box {
@@ -214,7 +221,7 @@
       width: 100%;
       max-width: 356px;
       background: linear-gradient(160deg, #191924, #12121a);
-      border: 1px solid rgba(255, 215, 0, 0.24);
+      border: 1px solid rgba(255, 215, 0, 0.26);
       border-radius: 16px;
       padding: 10px 12px;
       transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -250,7 +257,7 @@
       width: 100%;
       max-width: 356px;
       background: var(--surface-2);
-      border: 1px solid rgba(255, 215, 0, 0.25);
+      border: 1px solid rgba(255, 215, 0, 0.26);
       border-radius: 999px;
       padding: 4px;
     }
@@ -271,7 +278,7 @@
       top: 0;
       bottom: 0;
       width: 1px;
-      background: rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.16);
       z-index: 2;
       pointer-events: none;
     }
@@ -319,6 +326,7 @@
       flex: 1;
       min-width: 180px;
       padding: 10px 14px;
+      min-height: 40px;
       border-radius: 999px;
       font-size: 12px;
       font-weight: 900;
@@ -342,6 +350,7 @@
       display: none;
       width: auto;
       padding: 10px 14px;
+      min-height: 40px;
       border-radius: 999px;
       font-size: 12px;
       font-weight: 800;
@@ -353,7 +362,8 @@
 
     .turbo-btn {
       width: auto;
-      padding: 7px 12px;
+      padding: 8px 13px;
+      min-height: 36px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 800;
@@ -363,7 +373,7 @@
       width: 164px;
       height: 164px;
       border-radius: 50%;
-      border: 3px solid rgba(255, 215, 0, 0.45);
+      border: 3px solid rgba(255, 215, 0, 0.48);
       background: radial-gradient(circle at 30% 28%, #fff7b2 0%, #ffd700 38%, #d98a00 85%, #7a4b00 100%);
       box-shadow: 0 10px 0 #694100, 0 18px 32px rgba(0, 0, 0, 0.55);
       display: flex;
@@ -432,9 +442,10 @@
 
     .btn {
       width: 100%;
+      min-height: 44px;
       border: none;
       border-radius: 14px;
-      padding: 13px 14px;
+      padding: 12px 14px;
       font-weight: 800;
       font-size: 14px;
       cursor: pointer;
@@ -474,6 +485,7 @@
 
     .task-btn {
       width: auto;
+      min-height: 40px;
       padding: 9px 14px;
       font-size: 12px;
       border-radius: 11px;
@@ -508,14 +520,14 @@
     .pick-card-btn {
       padding: 14px 6px;
       border-radius: 14px;
-      border: 1px solid rgba(255, 215, 0, 0.32);
+      border: 1px solid rgba(255, 215, 0, 0.34);
       background: linear-gradient(160deg, #252536, #151520);
       color: var(--gold);
       font-size: 18px;
       font-weight: 900;
       cursor: pointer;
       transition: transform 0.12s ease, border-color 0.15s ease;
-      min-height: 62px;
+      min-height: 64px;
     }
 
     .pick-card-btn.picked {
@@ -631,6 +643,7 @@
 
     input, select {
       width: 100%;
+      min-height: 44px;
       padding: 12px 14px;
       border-radius: 12px;
       border: 1px solid var(--border);
@@ -645,7 +658,7 @@
       padding: 10px 12px;
       border-radius: 12px;
       background: var(--surface-2);
-      border: 1px solid rgba(255, 215, 0, 0.22);
+      border: 1px solid rgba(255, 215, 0, 0.24);
       margin-bottom: 10px;
       font-size: 12px;
     }
@@ -669,8 +682,8 @@
     }
 
     .req-chip.ok {
-      border-color: rgba(16, 185, 129, 0.45);
-      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(16, 185, 129, 0.48);
+      background: rgba(16, 185, 129, 0.14);
       color: #6ee7b7;
     }
 
@@ -723,7 +736,7 @@
       right: 0;
       z-index: 60;
       display: flex;
-      background: rgba(14, 14, 22, 0.95);
+      background: rgba(14, 14, 22, 0.96);
       backdrop-filter: blur(18px);
       border-top: 1px solid var(--border);
       padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
@@ -731,6 +744,7 @@
 
     .nav-btn {
       flex: 1;
+      min-height: 44px;
       border: none;
       background: transparent;
       color: var(--muted);
@@ -743,7 +757,7 @@
 
     .nav-btn.active {
       color: var(--gold);
-      background: rgba(255, 215, 0, 0.1);
+      background: rgba(255, 215, 0, 0.12);
     }
 
     .toast {
@@ -753,7 +767,7 @@
       transform: translateX(-50%);
       background: var(--surface-2);
       color: var(--text);
-      border: 1px solid rgba(255, 215, 0, 0.35);
+      border: 1px solid rgba(255, 215, 0, 0.42);
       padding: 9px 16px;
       border-radius: 999px;
       font-size: 12px;
@@ -761,6 +775,34 @@
       z-index: 90;
       display: none;
       white-space: nowrap;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    .toast.success {
+      border-color: rgba(16, 185, 129, 0.55);
+      box-shadow: 0 8px 20px rgba(16, 185, 129, 0.18);
+    }
+
+    .toast.warn {
+      border-color: rgba(245, 158, 11, 0.6);
+      box-shadow: 0 8px 20px rgba(245, 158, 11, 0.18);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .claim-burst-btn.pulse-ready,
+      .coin-btn.explode,
+      .float-num,
+      .burst-spark {
+        animation: none !important;
+      }
+
+      .wheel-disc,
+      .gift-bar-fill,
+      .mini-fill,
+      .btn,
+      .coin-btn {
+        transition: none !important;
+      }
     }
   </style>
 </head>
@@ -774,7 +816,7 @@
     </div>
   </header>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <main class="container">
     <section class="page active" id="page-home">
@@ -1198,7 +1240,7 @@
       localStorage.setItem("diga_sound_enabled", soundEnabled ? "1" : "0");
       updateSoundBtn();
       if (soundEnabled) playTone("win");
-      showToast(soundEnabled ? "تم تشغيل المؤثرات الصوتية 🔊" : "تم كتم الصوت 🔇");
+      showToast(soundEnabled ? "تم تشغيل المؤثرات الصوتية 🔊" : "تم كتم الصوت 🔇", "success");
     }
 
     let state = {
@@ -1314,11 +1356,11 @@
 
     async function requestVerifiedAdToken(purpose) {
       if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
-        showToast("تعذر تحميل خدمة الإعلانات");
+        showToast("تعذر تحميل خدمة الإعلانات", "warn");
         return null;
       }
       if ((state.adsToday || 0) >= dailyAdLimit) {
-        showToast("اكتمل الحد اليومي للإعلانات");
+        showToast("اكتمل الحد اليومي للإعلانات", "warn");
         return null;
       }
 
@@ -1334,12 +1376,12 @@
         });
         const prepData = await prepRes.json();
         if (!prepData.ok || !prepData.adToken) {
-          showToast("اكتمل الحد اليومي للإعلانات أو تعذر بدء الجلسة");
+          showToast("اكتمل الحد اليومي للإعلانات أو تعذر بدء الجلسة", "warn");
           return null;
         }
         challengeToken = prepData.adToken;
       } catch (e) {
-        showToast("تعذر تهيئة جلسة الإعلان");
+        showToast("تعذر تهيئة جلسة الإعلان", "warn");
         return null;
       }
 
@@ -1348,7 +1390,7 @@
         await adController.show();
         return challengeToken;
       } catch (e) {
-        showToast("لم يكتمل الإعلان — لم تُضف أي مكافأة");
+        showToast("لم يكتمل الإعلان — لم تُضف أي مكافأة", "warn");
         return null;
       }
     }
@@ -1404,12 +1446,12 @@
             }
           }, 500);
           playTone("win");
-          showToast("🚀 تم تفعيل التوربو 30 ثانية (كل نقرة = ×2)!");
+          showToast("🚀 تم تفعيل التوربو 30 ثانية (كل نقرة = ×2)!", "success");
         } else {
-          showToast("تعذر تفعيل التوربو الآن");
+          showToast("تعذر تفعيل التوربو الآن", "warn");
         }
       } catch (e) {
-        showToast("خطأ أثناء تفعيل التوربو");
+        showToast("خطأ أثناء تفعيل التوربو", "warn");
       } finally {
         setBusy("turbo_tap", false);
         renderUI();
@@ -1560,13 +1602,13 @@
       burstTxt.textContent = `💥 ${stageGoal}/${stageGoal}`;
       zone.appendChild(burstTxt);
       setTimeout(() => burstTxt.remove(), 850);
-      showToast(`💥 اكتملت المرحلة ${stageNumber} (${stageGoal} نقرة)! شاهد إعلاناً لاستلام (${minReward}-${maxReward})`);
+      showToast(`💥 اكتملت المرحلة ${stageNumber} (${stageGoal} نقرة)! شاهد إعلاناً لاستلام (${minReward}-${maxReward})`, "success");
     }
 
     async function claimPendingStageBurst() {
       if (isBusy("claim_stage_burst")) return;
       if (!state.pendingStageBurst) {
-        showToast("لا توجد جائزة انفجار بانتظار الاستلام حالياً");
+        showToast("لا توجد جائزة انفجار بانتظار الاستلام حالياً", "warn");
         return;
       }
       setBusy("claim_stage_burst", true);
@@ -1597,13 +1639,13 @@
           if (Number(data.streakBonus || 0) > 0) extras.push(`+${data.streakBonus} سلسلة`);
           if (Number(data.bossBonus || 0) > 0) extras.push(`+${data.bossBonus} غارة`);
           const extraTxt = extras.length ? ` (${extras.join(" | ")})` : "";
-          showToast(`🎉 تم تأكيد الإعلان واستلام +${data.reward || 0} نقطة${extraTxt}!`);
+          showToast(`🎉 تم تأكيد الإعلان واستلام +${data.reward || 0} نقطة${extraTxt}!`, "success");
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
-          showToast("تعذر استلام الجائزة بعد الإعلان");
+          showToast("تعذر استلام الجائزة بعد الإعلان", "warn");
         }
       } catch (e) {
-        showToast("خطأ في الاتصال بالخادم — لم تُضف الجائزة");
+        showToast("خطأ في الاتصال بالخادم — لم تُضف الجائزة", "warn");
       } finally {
         setBusy("claim_stage_burst", false);
         renderUI();
@@ -1613,7 +1655,7 @@
     async function doubleLastStageBurstWithAd() {
       if (isBusy("double_stage_burst")) return;
       if (state.lastStageBurstDoubled || Number(state.lastStageBurstReward || 0) <= 0) {
-        showToast("لا توجد جائزة انفجار قابلة للمضاعفة الآن");
+        showToast("لا توجد جائزة انفجار قابلة للمضاعفة الآن", "warn");
         return;
       }
       setBusy("double_stage_burst", true);
@@ -1640,13 +1682,13 @@
           state = Object.assign({}, state, data.user);
           if (data.rank) rankInfo = data.rank;
           playTone("win");
-          showToast(`⚡ تمت مضاعفة الجائزة (+${data.bonus || 0} نقطة)!`);
+          showToast(`⚡ تمت مضاعفة الجائزة (+${data.bonus || 0} نقطة)!`, "success");
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
-          showToast("تعذر مضاعفة جائزة الانفجار الآن");
+          showToast("تعذر مضاعفة جائزة الانفجار الآن", "warn");
         }
       } catch (e) {
-        showToast("خطأ أثناء مضاعفة الجائزة");
+        showToast("خطأ أثناء مضاعفة الجائزة", "warn");
       } finally {
         setBusy("double_stage_burst", false);
         renderUI();
@@ -1847,9 +1889,12 @@
       return "";
     }
 
-    function showToast(msg) {
+    function showToast(msg, tone = "default") {
       const el = document.getElementById("toast");
       el.textContent = msg;
+      el.classList.remove("success", "warn");
+      if (tone === "success") el.classList.add("success");
+      else if (tone === "warn") el.classList.add("warn");
       el.style.display = "block";
       clearTimeout(showToast._t);
       showToast._t = setTimeout(() => { el.style.display = "none"; }, 2600);
@@ -1878,7 +1923,7 @@
     function openChannelLink() {
       const clean = String(channelHandle || "").replace(/^@/, "").replace(/^https?:\/\/t\.me\//, "");
       if (!clean) {
-        showToast("لم يتم تحديد رابط القناة بعد");
+        showToast("لم يتم تحديد رابط القناة بعد", "warn");
         return;
       }
       const url = `https://t.me/${clean}`;
@@ -2036,13 +2081,13 @@
             });
           }, 1600);
           playTone("win");
-          showToast(data.message || "تمت إضافة المكافأة");
+          showToast(data.message || "تمت إضافة المكافأة", "success");
         } else {
           if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
-          showToast("لا توجد جولات بطاقات متاحة حالياً");
+          showToast("لا توجد جولات بطاقات متاحة حالياً", "warn");
         }
       } catch (e) {
-        showToast("خطأ أثناء لعب بطاقات الحظ");
+        showToast("خطأ أثناء لعب بطاقات الحظ", "warn");
       } finally {
         setBusy("game_cards", false);
         renderUI();
@@ -2103,7 +2148,7 @@
     function startArcadeRound() {
       if (arcadeRunning || isBusy("game_arcade")) return;
       if (Number(gamesInfo.arcadeLeft ?? 0) <= 0) {
-        showToast("لا توجد جولات أركيد متاحة حالياً");
+        showToast("لا توجد جولات أركيد متاحة حالياً", "warn");
         return;
       }
       stopArcadeTimers();
@@ -2152,7 +2197,7 @@
               playTone("tap");
             } else {
               arcadeStars = 0;
-              showToast("💣 أصابتك قنبلة وتم تصفير نجوم الجولة!");
+              showToast("💣 أصابتك قنبلة وتم تصفير نجوم الجولة!", "warn");
             }
             continue;
           }
@@ -2186,13 +2231,13 @@
             if (data.rank) rankInfo = data.rank;
             if (statusEl) statusEl.textContent = data.message || `انتهت الجولة (+${data.reward || 0} نقطة)`;
             playTone("win");
-            showToast(data.message || `ربحت +${data.reward || 0} نقطة`);
+            showToast(data.message || `ربحت +${data.reward || 0} نقطة`, "success");
           } else {
             if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
-            showToast("تعذر احتساب نتيجة الجولة");
+            showToast("تعذر احتساب نتيجة الجولة", "warn");
           }
         } catch (e) {
-          showToast("خطأ أثناء حفظ نتيجة اللعبة");
+          showToast("خطأ أثناء حفظ نتيجة اللعبة", "warn");
         } finally {
           setBusy("game_arcade", false);
           renderUI();
@@ -2226,13 +2271,13 @@
           if (data.user) state = Object.assign({}, state, data.user);
           if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
           playTone("win");
-          showToast("تمت إضافة جولة إضافية");
+          showToast("تمت إضافة جولة إضافية", "success");
         } else {
           if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
-          showToast("وصلت للحد اليومي لجولات الإعلان لهذه اللعبة");
+          showToast("وصلت للحد اليومي لجولات الإعلان لهذه اللعبة", "warn");
         }
       } catch (e) {
-        showToast("تعذر إضافة الجولة الإضافية");
+        showToast("تعذر إضافة الجولة الإضافية", "warn");
       } finally {
         setBusy(busyKey, false);
         renderUI();
@@ -2296,14 +2341,14 @@
           if (data.rank) rankInfo = data.rank;
           playTone("win");
           const bonusMsg = data.surpriseNote ? ` (${data.surpriseNote})` : "";
-          showToast(`+${data.reward || dailyChallenge.reward || 75} نقطة${bonusMsg}`);
+          showToast(`+${data.reward || dailyChallenge.reward || 75} نقطة${bonusMsg}`, "success");
         } else {
           if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
           if (data.user) state = Object.assign({}, state, data.user);
-          showToast("لم تكتمل شروط التحدي بعد أو تم استلامه");
+          showToast("لم تكتمل شروط التحدي بعد أو تم استلامه", "warn");
         }
       } catch (e) {
-        showToast("خطأ أثناء استلام مكافأة التحدي");
+        showToast("خطأ أثناء استلام مكافأة التحدي", "warn");
       } finally {
         setBusy("claim_challenge", false);
         renderUI();
@@ -2328,13 +2373,13 @@
           state = Object.assign({}, state, data.user);
           if (data.rank) rankInfo = data.rank;
           playTone("win");
-          showToast(data.message || `🃏 ربحت +${data.reward || dailyLuckCardReward} نقطة!`);
+          showToast(data.message || `🃏 ربحت +${data.reward || dailyLuckCardReward} نقطة!`, "success");
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
-          showToast("تم كشف بطاقة حظ اليوم مسبقاً");
+          showToast("تم كشف بطاقة حظ اليوم مسبقاً", "warn");
         }
       } catch (e) {
-        showToast("خطأ أثناء فتح بطاقة الحظ اليومية");
+        showToast("خطأ أثناء فتح بطاقة الحظ اليومية", "warn");
       } finally {
         setBusy("daily_luck_card", false);
         renderUI();
@@ -2633,7 +2678,7 @@
           }
         } catch (e) {
           pendingTaps += countToSend;
-          showToast("تعذر مزامنة العدّاد");
+          showToast("تعذر مزامنة العدّاد", "warn");
         } finally {
           activeFlushPromise = null;
           if (pendingTaps > 0) {
@@ -2737,7 +2782,7 @@
             setBusy("spin", false);
             playTone("win");
             renderUI();
-            showToast(`${label}${bonusTxt}`);
+            showToast(`${label}${bonusTxt}`, "success");
           }, 3850);
         } else {
           if (data.spin) spinInfo = data.spin;
@@ -2745,20 +2790,20 @@
           isSpinning = false;
           setBusy("spin", false);
           renderUI();
-          showToast("لا توجد لفات متاحة حالياً");
+          showToast("لا توجد لفات متاحة حالياً", "warn");
         }
       } catch (e) {
         isSpinning = false;
         setBusy("spin", false);
         renderUI();
-        showToast("خطأ أثناء لف العجلة");
+        showToast("خطأ أثناء لف العجلة", "warn");
       }
     }
 
     async function claimWheelMilestoneWithAd() {
       if (isSpinning || isBusy("wheel_milestone")) return;
       if (!spinInfo.milestoneReady) {
-        showToast("أكمل 5 لفات أولاً لفتح الجائزة");
+        showToast("أكمل 5 لفات أولاً لفتح الجائزة", "warn");
         return;
       }
       setBusy("wheel_milestone", true);
@@ -2786,13 +2831,13 @@
           if (data.spin) spinInfo = data.spin;
           if (data.rank) rankInfo = data.rank;
           playTone("win");
-          showToast(`تم استلام +${data.reward || 100} نقطة!`);
+          showToast(`تم استلام +${data.reward || 100} نقطة!`, "success");
         } else {
           if (data.spin) spinInfo = data.spin;
-          showToast("الجائزة غير جاهزة بعد");
+          showToast("الجائزة غير جاهزة بعد", "warn");
         }
       } catch (e) {
-        showToast("خطأ أثناء المطالبة بالجائزة");
+        showToast("خطأ أثناء المطالبة بالجائزة", "warn");
       } finally {
         setBusy("wheel_milestone", false);
         renderUI();
@@ -2824,12 +2869,12 @@
           if (data.user) state = Object.assign({}, state, data.user);
           if (data.spin) spinInfo = data.spin;
           playTone("win");
-          showToast("تمت إضافة لفة إضافية");
+          showToast("تمت إضافة لفة إضافية", "success");
         } else {
-          showToast("وصلت للحد الأقصى للفات الإعلان اليوم");
+          showToast("وصلت للحد الأقصى للفات الإعلان اليوم", "warn");
         }
       } catch (e) {
-        showToast("تعذر إضافة اللفة الإضافية");
+        showToast("تعذر إضافة اللفة الإضافية", "warn");
       } finally {
         setBusy("ad_spin", false);
         renderUI();
@@ -2858,14 +2903,14 @@
           const bonusTxt = data.surpriseNote ? ` (${data.surpriseNote})` : "";
           document.getElementById("boxDescTxt").textContent = `مفاجأتك: ${label}${bonusTxt}`;
           playTone("win");
-          showToast(`${label}${bonusTxt}`);
+          showToast(`${label}${bonusTxt}`, "success");
         } else {
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.user) state = Object.assign({}, state, data.user);
-          showToast("الصندوق غير جاهز بعد");
+          showToast("الصندوق غير جاهز بعد", "warn");
         }
       } catch (e) {
-        showToast("خطأ أثناء فتح الصندوق");
+        showToast("خطأ أثناء فتح الصندوق", "warn");
       } finally {
         setBusy("open_box", false);
         renderUI();
@@ -2899,14 +2944,14 @@
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.rank) rankInfo = data.rank;
           playTone("win");
-          showToast(`تمت إضافة +${data.bonus} نقطة إضافية`);
+          showToast(`تمت إضافة +${data.bonus} نقطة إضافية`, "success");
         } else {
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.user) state = Object.assign({}, state, data.user);
-          showToast("لا يمكن مضاعفة الصندوق الآن");
+          showToast("لا يمكن مضاعفة الصندوق الآن", "warn");
         }
       } catch (e) {
-        showToast("خطأ أثناء مضاعفة المكافأة");
+        showToast("خطأ أثناء مضاعفة المكافأة", "warn");
       } finally {
         setBusy("double_box", false);
         renderUI();
@@ -2934,14 +2979,14 @@
           if (data.achievements) achievementsList = data.achievements;
           if (data.rank) rankInfo = data.rank;
           playTone("win");
-          showToast(`تم استلام +${data.reward} نقطة`);
+          showToast(`تم استلام +${data.reward} نقطة`, "success");
         } else {
           if (data.achievements) achievementsList = data.achievements;
           if (data.user) state = Object.assign({}, state, data.user);
-          showToast("لا يمكن استلام الإنجاز الآن");
+          showToast("لا يمكن استلام الإنجاز الآن", "warn");
         }
       } catch (e) {
-        showToast("خطأ أثناء استلام الإنجاز");
+        showToast("خطأ أثناء استلام الإنجاز", "warn");
       } finally {
         setBusy(key, false);
         renderUI();
@@ -2972,15 +3017,15 @@
           if (data.spin) spinInfo = data.spin;
           if (data.rank) rankInfo = data.rank;
           playTone("win");
-          showToast("تمت الترقية بنجاح");
+          showToast("تمت الترقية بنجاح", "success");
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
           if (data.spin) spinInfo = data.spin;
-          showToast("رصيدك غير كافٍ أو وصلت للحد الأقصى");
+          showToast("رصيدك غير كافٍ أو وصلت للحد الأقصى", "warn");
         }
       } catch (e) {
-        showToast("خطأ أثناء تنفيذ الترقية");
+        showToast("خطأ أثناء تنفيذ الترقية", "warn");
       } finally {
         setBusy(key, false);
         renderUI();
@@ -3023,19 +3068,19 @@
           if (data.rank) rankInfo = data.rank;
           document.getElementById("channelPrompt").style.display = "none";
           playTone("win");
-          showToast(`تمت إضافة +${data.reward} نقطة`);
+          showToast(`تمت إضافة +${data.reward} نقطة`, "success");
         } else if (taskId === "join_channel") {
           if (data.channel) channelHandle = data.channel;
           const detailMsg = getChannelErrorMessage(data.error, data.channel);
           document.getElementById("channelPromptText").textContent = detailMsg;
           document.getElementById("channelPrompt").style.display = "block";
-          showToast(detailMsg);
+          showToast(detailMsg, "warn");
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
-          showToast("لا يمكن تنفيذ المهمة الآن");
+          showToast("لا يمكن تنفيذ المهمة الآن", "warn");
         }
       } catch (e) {
-        showToast("خطأ في الاتصال بالخادم");
+        showToast("خطأ في الاتصال بالخادم", "warn");
       } finally {
         setBusy(key, false);
         renderUI();
@@ -3046,7 +3091,7 @@
       const input = document.getElementById("refLinkInput");
       input.select();
       navigator.clipboard?.writeText(input.value).catch(() => {});
-      showToast("تم نسخ رابط الإحالة");
+      showToast("تم نسخ رابط الإحالة", "success");
     }
 
     function shareRefLink() {
@@ -3067,15 +3112,15 @@
       const wallet = document.getElementById("walletInput").value.trim();
       const amount = parseInt(document.getElementById("amountInput").value, 10);
       if (!wallet || isNaN(amount) || amount < minWithdraw) {
-        showToast(`تحقق من بيانات الحساب والحد الأدنى (${minWithdraw})`);
+        showToast(`تحقق من بيانات الحساب والحد الأدنى (${minWithdraw})`, "warn");
         return;
       }
       if ((state.totalAdsWatched || 0) < minAdsForWithdraw) {
-        showToast(`شاهد ${minAdsForWithdraw} إعلانات على الأقل لتفعيل السحب`);
+        showToast(`شاهد ${minAdsForWithdraw} إعلانات على الأقل لتفعيل السحب`, "warn");
         return;
       }
       if ((state.refCount || 0) < minRefsForWithdraw) {
-        showToast(`أضف ${minRefsForWithdraw} إحالة ناجحة على الأقل لتفعيل السحب`);
+        showToast(`أضف ${minRefsForWithdraw} إحالة ناجحة على الأقل لتفعيل السحب`, "warn");
         return;
       }
 
@@ -3102,19 +3147,19 @@
           document.getElementById("walletInput").value = "";
           document.getElementById("amountInput").value = "";
           playTone("win");
-          showToast("تم إرسال طلب السحب بنجاح");
+          showToast("تم إرسال طلب السحب بنجاح", "success");
         } else if (data.error === "ads_requirement_not_met") {
-          showToast(`يجب مشاهدة ${data.requiredAds || minAdsForWithdraw} إعلانات على الأقل`);
+          showToast(`يجب مشاهدة ${data.requiredAds || minAdsForWithdraw} إعلانات على الأقل`, "warn");
         } else if (data.error === "refs_requirement_not_met") {
-          showToast(`يجب إتمام ${data.requiredRefs || minRefsForWithdraw} إحالة على الأقل`);
+          showToast(`يجب إتمام ${data.requiredRefs || minRefsForWithdraw} إحالة على الأقل`, "warn");
         } else if (data.error === "invalid_method") {
-          showToast("اختر طريقة سحب صحيحة (Binance أو CCP)");
+          showToast("اختر طريقة سحب صحيحة (Binance أو CCP)", "warn");
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
-          showToast("تعذر إتمام طلب السحب، راجع رصيدك");
+          showToast("تعذر إتمام طلب السحب، راجع رصيدك", "warn");
         }
       } catch (e) {
-        showToast("خطأ أثناء إرسال الطلب");
+        showToast("خطأ أثناء إرسال الطلب", "warn");
       } finally {
         setBusy("withdraw", false);
         btn.disabled = false;
@@ -3168,7 +3213,7 @@
       const initData = getInitData();
       if (!initData) {
         document.getElementById("userBadge").textContent = "خارج تيليغرام";
-        showToast("افتح التطبيق من داخل بوت تيليغرام");
+        showToast("افتح التطبيق من داخل بوت تيليغرام", "warn");
         renderUI();
         return;
       }
@@ -3202,10 +3247,10 @@
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
           if (Array.isArray(data.withdraws)) withdrawHistory = data.withdraws;
         } else {
-          showToast("تعذر التحقق من جلسة تيليغرام");
+          showToast("تعذر التحقق من جلسة تيليغرام", "warn");
         }
       } catch (e) {
-        showToast("تعذر تحميل بيانات الحساب");
+        showToast("تعذر تحميل بيانات الحساب", "warn");
       }
       renderUI();
 
