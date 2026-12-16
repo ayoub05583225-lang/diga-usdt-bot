@@ -186,9 +186,9 @@
       flex-direction: column;
       justify-content: center;
       align-items: center;
-      padding: 18px 0 10px;
-      min-height: 225px;
-      gap: 8px;
+      padding: 16px 0 10px;
+      min-height: 245px;
+      gap: 10px;
     }
 
     .gift-stage-badge {
@@ -199,6 +199,58 @@
       border: 1px solid rgba(255, 215, 0, 0.28);
       padding: 4px 12px;
       border-radius: 999px;
+      text-align: center;
+    }
+
+    .gift-bar-wrap {
+      width: 100%;
+      max-width: 340px;
+      background: var(--surface-2);
+      border: 1px solid rgba(255, 215, 0, 0.25);
+      border-radius: 999px;
+      padding: 4px;
+    }
+
+    .gift-bar-track {
+      position: relative;
+      width: 100%;
+      height: 14px;
+      border-radius: 999px;
+      background: #0d0d14;
+      overflow: hidden;
+    }
+
+    .gift-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f59e0b 0%, #ffd700 65%, #fff394 100%);
+      transition: width 0.14s ease-out;
+      box-shadow: 0 0 12px rgba(255, 215, 0, 0.55);
+    }
+
+    .gift-bar-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 5px;
+      padding: 0 4px;
+    }
+
+    .claim-burst-btn {
+      display: none;
+      width: auto;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 900;
+      box-shadow: 0 6px 18px rgba(255, 215, 0, 0.35);
+    }
+
+    .claim-burst-btn.visible {
+      display: inline-block;
     }
 
     .coin-btn {
@@ -613,11 +665,23 @@
       </div>
 
       <div class="tap-zone" id="tapZone">
-        <div class="gift-stage-badge" id="giftStageBadge">المرحلة 1 (0/500) • جائزة 100 - 500</div>
+        <div class="gift-stage-badge" id="giftStageBadge">المرحلة 1 (0→500: 0/500) • 100-500</div>
+        <div class="gift-bar-wrap">
+          <div class="gift-bar-track">
+            <div class="gift-bar-fill" id="giftProgressFill"></div>
+          </div>
+          <div class="gift-bar-meta">
+            <span id="giftBarPctTxt">0%</span>
+            <span id="giftBarRemTxt">متبقي 500 للانفجار</span>
+          </div>
+        </div>
         <button class="coin-btn" id="coinBtn" type="button" aria-label="اضغط على الهدية">🎁</button>
+        <button class="btn claim-burst-btn" id="btnClaimStageBurst" type="button" onclick="claimPendingStageBurst()">
+          📺 شاهد إعلاناً واستلم جائزة الانفجار
+        </button>
       </div>
 
-      <p class="muted" id="tapSubtitleTxt" style="text-align: center;">كل ضغطة تقربك من انفجار الدائرة — كل 500 ضغطة انفجار وجائزة متصاعدة وتغيير الإيموجي</p>
+      <p class="muted" id="tapSubtitleTxt" style="text-align: center;">كل ضغطة تملأ الشريط حتى 500 للانفجار ومشاهدة إعلان قبل استلام الجائزة وتغيير الإيموجي</p>
 
       <div class="card" style="margin-top: 12px;">
         <h3 style="margin: 0 0 6px;">نظام الإحالة</h3>
@@ -862,9 +926,9 @@
     ];
 
     const FUN_TAP_SUBTITLES = [
-      "كل ضغطة تقربك من انفجار الدائرة — كل 500 ضغطة انفجار وجائزة متصاعدة وتغيير الإيموجي",
-      "اضغط بشغف واشحن الدائرة — عند 500 ينفجر وتبدأ من 500 إلى 1000 بجائزة أكبر ⚡",
-      "عدّاد الدائرة يشتعل — كمّل الـ 500 ضغطة وخذ جائزتك وتبدّل الإيموجي 🎁"
+      "كل ضغطة تملأ الشريط حتى 500 للانفجار ومشاهدة إعلان قبل استلام الجائزة وتغيير الإيموجي",
+      "اشحن شريط المرحلة بالنقرات — وعند 500 ينفجر وتبدأ من 500 إلى 1000 بإعلان وجائزة أكبر ⚡",
+      "راقب امتلاء الشريط مع كل ضغطة — أكمل الـ 500 وشاهد إعلاناً لاستلام جائزتك 🎁"
     ];
     const FUN_WHEEL_LINES = [
       "كل خانة في العجلة تمنحك نقاطاً مضمونة — وبلكي تجيك نفحة حظ غير متوقعة 🎡",
@@ -951,6 +1015,7 @@
       balance: 0,
       clickPow: 0,
       clicks: 0,
+      pendingStageBurst: null,
       adsToday: 0,
       totalAdsWatched: 0,
       boxDoubledToday: false,
@@ -1029,6 +1094,8 @@
       const rangeStart = stageIndex * GIFT_STAGE_STEP;
       const rangeEnd = stageNumber * GIFT_STAGE_STEP;
       const progressInStage = safeClicks - rangeStart;
+      const remainingInStage = Math.max(0, GIFT_STAGE_STEP - progressInStage);
+      const percent = Math.min(100, Math.round((progressInStage / GIFT_STAGE_STEP) * 100));
       const minReward = stageNumber * 100;
       const maxReward = stageNumber * 100 + 400;
       const emoji = GIFT_EMOJIS[stageIndex % GIFT_EMOJIS.length];
@@ -1038,6 +1105,8 @@
         rangeStart,
         rangeEnd,
         progressInStage,
+        remainingInStage,
+        percent,
         minReward,
         maxReward,
         emoji
@@ -1045,19 +1114,54 @@
     }
 
     function updateGiftCircleUI() {
+      const pendingBurst = state.pendingStageBurst && typeof state.pendingStageBurst === "object"
+        ? state.pendingStageBurst
+        : null;
       const meta = getGiftStageMeta(state.clicks || 0);
       const coinBtn = document.getElementById("coinBtn");
       const badgeEl = document.getElementById("giftStageBadge");
+      const fillEl = document.getElementById("giftProgressFill");
+      const pctEl = document.getElementById("giftBarPctTxt");
+      const remEl = document.getElementById("giftBarRemTxt");
+      const claimBtn = document.getElementById("btnClaimStageBurst");
+
       if (coinBtn) {
         coinBtn.textContent = meta.emoji;
       }
-      if (badgeEl) {
-        badgeEl.textContent =
-          `المرحلة ${meta.stageNumber} (${meta.rangeStart}→${meta.rangeEnd}: ${meta.progressInStage}/${GIFT_STAGE_STEP}) • ${meta.minReward}-${meta.maxReward}`;
+
+      if (pendingBurst && Number(pendingBurst.stageNumber || 0) > 0) {
+        const bStage = Number(pendingBurst.stageNumber);
+        const bMin = Number(pendingBurst.minReward || bStage * 100);
+        const bMax = Number(pendingBurst.maxReward || bStage * 100 + 400);
+        if (badgeEl) {
+          badgeEl.textContent = `💥 انفجار المرحلة ${bStage} جاهز! شاهد إعلاناً لاستلام ${bMin}-${bMax}`;
+        }
+        if (fillEl) fillEl.style.width = "100%";
+        if (pctEl) pctEl.textContent = "100%";
+        if (remEl) remEl.textContent = "شاهد إعلاناً لاستلام الجائزة";
+        if (claimBtn) {
+          claimBtn.classList.add("visible");
+          claimBtn.disabled = isBusy("claim_stage_burst");
+          claimBtn.textContent = isBusy("claim_stage_burst")
+            ? "جاري عرض الإعلان..."
+            : `📺 إعلان واستلام جائزة المرحلة ${bStage} (${bMin}-${bMax})`;
+        }
+      } else {
+        if (badgeEl) {
+          badgeEl.textContent =
+            `المرحلة ${meta.stageNumber} (${meta.rangeStart}→${meta.rangeEnd}: ${meta.progressInStage}/${GIFT_STAGE_STEP}) • ${meta.minReward}-${meta.maxReward}`;
+        }
+        if (fillEl) fillEl.style.width = `${meta.percent}%`;
+        if (pctEl) pctEl.textContent = `${meta.percent}%`;
+        if (remEl) remEl.textContent = `متبقي ${meta.remainingInStage} للانفجار`;
+        if (claimBtn) {
+          claimBtn.classList.remove("visible");
+          claimBtn.disabled = true;
+        }
       }
     }
 
-    function triggerGiftExplosionEffect(rewardCoins, stageNumber, nextEmoji) {
+    function triggerGiftExplosionEffect(stageNumber, nextEmoji, minReward, maxReward) {
       const zone = document.getElementById("tapZone");
       const coinBtn = document.getElementById("coinBtn");
       if (!zone) return;
@@ -1083,16 +1187,68 @@
         zone.appendChild(sp);
         setTimeout(() => sp.remove(), 800);
       });
-      if (rewardCoins > 0) {
-        const burstTxt = document.createElement("span");
-        burstTxt.className = "float-num";
-        burstTxt.style.left = "50%";
-        burstTxt.style.top = "38%";
-        burstTxt.style.transform = "translateX(-50%)";
-        burstTxt.textContent = `💥 +${rewardCoins}`;
-        zone.appendChild(burstTxt);
-        setTimeout(() => burstTxt.remove(), 850);
-        showToast(`💥 انفجار المرحلة ${stageNumber}! ربحت +${rewardCoins} نقطة`);
+      const burstTxt = document.createElement("span");
+      burstTxt.className = "float-num";
+      burstTxt.style.left = "50%";
+      burstTxt.style.top = "38%";
+      burstTxt.style.transform = "translateX(-50%)";
+      burstTxt.textContent = `💥 ${minReward}-${maxReward}`;
+      zone.appendChild(burstTxt);
+      setTimeout(() => burstTxt.remove(), 850);
+      showToast(`💥 انفجار المرحلة ${stageNumber}! شاهد إعلاناً لاستلام (${minReward}-${maxReward})`);
+    }
+
+    async function claimPendingStageBurst() {
+      if (isBusy("claim_stage_burst")) return;
+      if (!state.pendingStageBurst) {
+        showToast("لا توجد جائزة انفجار بانتظار الاستلام حالياً");
+        return;
+      }
+      if ((state.adsToday || 0) >= dailyAdLimit) {
+        showToast("اكتمل الحد اليومي للإعلانات");
+        return;
+      }
+      if (!window.Adsgram || !ADSGRAM_BLOCK_ID) {
+        showToast("تعذر تحميل خدمة الإعلانات");
+        return;
+      }
+
+      setBusy("claim_stage_burst", true);
+      updateGiftCircleUI();
+      try {
+        const adController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
+        await adController.show();
+      } catch (e) {
+        setBusy("claim_stage_burst", false);
+        updateGiftCircleUI();
+        showToast("يجب إكمال مشاهدة الإعلان أولاً لاستلام الجائزة");
+        return;
+      }
+
+      try {
+        await awaitPendingTaps();
+        const res = await fetch("/api/stage-burst/claim", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          }
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.rank) rankInfo = data.rank;
+          playTone("win");
+          showToast(`🎉 ربحت +${data.reward || 0} نقطة وتم احتساب الإعلان!`);
+        } else {
+          if (data.user) state = Object.assign({}, state, data.user);
+          showToast("تعذر استلام جائزة الانفجار الآن");
+        }
+      } catch (e) {
+        showToast("خطأ أثناء استلام جائزة الانفجار");
+      } finally {
+        setBusy("claim_stage_burst", false);
+        renderUI();
       }
     }
 
@@ -2015,14 +2171,6 @@
             if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
             if (data.rank) rankInfo = data.rank;
             if (data.achievements) achievementsList = data.achievements;
-            if (Number(data.stageBurstReward || 0) > 0) {
-              const nextMeta = getGiftStageMeta(state.clicks || 0);
-              triggerGiftExplosionEffect(
-                Number(data.stageBurstReward),
-                Number(data.stageBurstNumber || 1),
-                nextMeta.emoji
-              );
-            }
             renderUI();
           } else if (data.error === "too_fast") {
             pendingTaps += countToSend;
@@ -2072,16 +2220,23 @@
         return ach;
       });
       pendingTaps += 1;
-      renderUI();
 
       if (crossedStage) {
         const finishedStageNum = prevStage + 1;
         const minR = finishedStageNum * 100;
         const maxR = finishedStageNum * 100 + 400;
-        const estReward = Math.round((minR + maxR) / 2);
+        if (!state.pendingStageBurst) {
+          state.pendingStageBurst = {
+            stageNumber: finishedStageNum,
+            minReward: minR,
+            maxReward: maxR
+          };
+        }
         const nextEmoji = GIFT_EMOJIS[nextStage % GIFT_EMOJIS.length];
-        triggerGiftExplosionEffect(estReward, finishedStageNum, nextEmoji);
+        renderUI();
+        triggerGiftExplosionEffect(finishedStageNum, nextEmoji, minR, maxR);
       } else {
+        renderUI();
         const clientX = e.clientX || 180;
         const clientY = e.clientY || 320;
         const curEmoji = GIFT_EMOJIS[nextStage % GIFT_EMOJIS.length];
