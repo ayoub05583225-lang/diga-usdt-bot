@@ -26,6 +26,7 @@ DAILY_AD_LIMIT = int(os.environ.get("DAILY_AD_LIMIT", "25"))
 POINTS_PER_USDT = int(os.environ.get("POINTS_PER_USDT", "25000"))
 DZD_PER_USDT = float(os.environ.get("DZD_PER_USDT", "240"))
 
+GIFT_STAGE_STEP = 500
 DAILY_BOX_TAPS = 100
 DAILY_CHALLENGE_TAPS = 100
 DAILY_CHALLENGE_SPINS = 1
@@ -106,6 +107,14 @@ def roll_random_surprise(chance_percent=18, min_bonus=15, max_bonus=45):
     bonus = min_bonus + (int.from_bytes(os.urandom(2), "big") % span)
     prefix = SURPRISE_MESSAGES[int.from_bytes(os.urandom(1), "big") % len(SURPRISE_MESSAGES)]
     return bonus, f"{prefix}: +{bonus}"
+
+
+def compute_stage_burst_reward(stage_number):
+    n = max(1, int(stage_number))
+    low = n * 100
+    high = n * 100 + 400
+    span = max(1, high - low + 1)
+    return low + (int.from_bytes(os.urandom(4), "big") % span)
 
 
 def supabase_enabled():
@@ -879,14 +888,29 @@ class GameHandler(BaseHTTPRequestHandler):
             requested_taps = int(body.get("taps") or 1)
             applied_taps = max(1, min(25, requested_taps))
 
+            prev_clicks = max(0, int(u.get("clicks") or 0))
+            next_clicks = prev_clicks + applied_taps
+            prev_stage_idx = prev_clicks // GIFT_STAGE_STEP
+            next_stage_idx = next_clicks // GIFT_STAGE_STEP
+
+            stage_burst_reward = 0
+            stage_burst_number = 0
+            if next_stage_idx > prev_stage_idx:
+                for st_idx in range(prev_stage_idx, next_stage_idx):
+                    stage_burst_number = st_idx + 1
+                    stage_burst_reward += compute_stage_burst_reward(stage_burst_number)
+                u["balance"] = int(u.get("balance") or 0) + stage_burst_reward
+
             u["lastTapAt"] = now
-            u["clicks"] = int(u.get("clicks") or 0) + applied_taps
+            u["clicks"] = next_clicks
             u["dailyTaps"] = int(u.get("dailyTaps") or 0) + applied_taps
             save_user(u, users)
 
             self.send_json(200, {
                 "ok": True,
                 "appliedTaps": applied_taps,
+                "stageBurstReward": stage_burst_reward,
+                "stageBurstNumber": stage_burst_number,
                 "user": u,
                 "mysteryBox": get_box_info(u),
                 "dailyChallenge": get_daily_challenge_info(u),
