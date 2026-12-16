@@ -319,6 +319,8 @@ def create_default_user(user_id, name="لاعب"):
         "balance": 0,
         "lastTapAt": 0,
         "clicks": 0,
+        "currentStage": 1,
+        "stageClicks": 0,
         "stageStep": DEFAULT_STAGE_STEP,
         "dailyBurstStreak": 0,
         "lastStageBurstDate": t_key,
@@ -369,6 +371,10 @@ def normalize_user_state(u, name_hint=None):
     u.setdefault("clicks", 0)
     u.setdefault("stageStep", DEFAULT_STAGE_STEP)
     u["stageStep"] = max(MIN_STAGE_STEP, min(DEFAULT_STAGE_STEP, int(u.get("stageStep") or DEFAULT_STAGE_STEP)))
+    u.setdefault("currentStage", 1)
+    u["currentStage"] = max(1, int(u.get("currentStage") or 1))
+    u.setdefault("stageClicks", 0)
+    u["stageClicks"] = max(0, int(u.get("stageClicks") or 0))
     u.setdefault("dailyBurstStreak", 0)
     u.setdefault("lastStageBurstDate", t_key)
     u.setdefault("lastStageBurstReward", 0)
@@ -926,25 +932,28 @@ class GameHandler(BaseHTTPRequestHandler):
                 return
 
             step = int(u.get("stageStep") or DEFAULT_STAGE_STEP)
+            stage_num = max(1, int(u.get("currentStage") or 1))
+            stage_goal = stage_num * step
             requested_taps = int(body.get("taps") or 1)
             applied_taps = max(1, min(40, requested_taps))
 
-            prev_clicks = max(0, int(u.get("clicks") or 0))
-            next_clicks = prev_clicks + applied_taps
-            prev_stage_idx = prev_clicks // step
-            next_stage_idx = next_clicks // step
+            prev_stage_clicks = max(0, int(u.get("stageClicks") or 0))
+            next_stage_clicks = prev_stage_clicks + applied_taps
 
-            if next_stage_idx > prev_stage_idx and not isinstance(u.get("pendingStageBurst"), dict):
-                first_stage_num = prev_stage_idx + 1
-                u["pendingStageBurst"] = {
-                    "stageNumber": first_stage_num,
-                    "stageTarget": first_stage_num * step,
-                    "minReward": first_stage_num * 100,
-                    "maxReward": first_stage_num * 100 + 400,
-                }
+            if next_stage_clicks >= stage_goal:
+                u["stageClicks"] = stage_goal
+                if not isinstance(u.get("pendingStageBurst"), dict):
+                    u["pendingStageBurst"] = {
+                        "stageNumber": stage_num,
+                        "stageGoal": stage_goal,
+                        "minReward": stage_num * 100,
+                        "maxReward": stage_num * 100 + 400,
+                    }
+            else:
+                u["stageClicks"] = next_stage_clicks
 
             u["lastTapAt"] = now
-            u["clicks"] = next_clicks
+            u["clicks"] = max(0, int(u.get("clicks") or 0)) + applied_taps
             u["dailyTaps"] = int(u.get("dailyTaps") or 0) + applied_taps
             save_user(u, users)
 
@@ -987,6 +996,8 @@ class GameHandler(BaseHTTPRequestHandler):
 
             total_reward = base_reward + streak_bonus
             u["pendingStageBurst"] = None
+            u["currentStage"] = stage_num + 1
+            u["stageClicks"] = 0
             u["lastStageBurstReward"] = base_reward
             u["lastStageBurstDoubled"] = False
             u["adsToday"] = int(u.get("adsToday") or 0) + 1
