@@ -183,10 +183,22 @@
     .tap-zone {
       position: relative;
       display: flex;
+      flex-direction: column;
       justify-content: center;
       align-items: center;
-      padding: 20px 0 12px;
-      min-height: 205px;
+      padding: 18px 0 10px;
+      min-height: 225px;
+      gap: 8px;
+    }
+
+    .gift-stage-badge {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--gold);
+      background: rgba(255, 215, 0, 0.1);
+      border: 1px solid rgba(255, 215, 0, 0.28);
+      padding: 4px 12px;
+      border-radius: 999px;
     }
 
     .coin-btn {
@@ -211,6 +223,17 @@
       box-shadow: 0 4px 0 #694100, 0 8px 16px rgba(0, 0, 0, 0.5);
     }
 
+    .coin-btn.explode {
+      animation: giftExplode 0.55s ease-out;
+    }
+
+    @keyframes giftExplode {
+      0% { transform: scale(1); filter: brightness(1); }
+      35% { transform: scale(1.24); filter: brightness(1.65); }
+      70% { transform: scale(0.9); filter: brightness(1.2); }
+      100% { transform: scale(1); filter: brightness(1); }
+    }
+
     .float-num {
       position: absolute;
       pointer-events: none;
@@ -218,8 +241,21 @@
       font-size: 20px;
       color: var(--gold);
       text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
-      animation: floatUp 0.75s ease-out forwards;
+      animation: floatUp 0.85s ease-out forwards;
       z-index: 15;
+    }
+
+    .burst-spark {
+      position: absolute;
+      pointer-events: none;
+      font-size: 20px;
+      z-index: 16;
+      animation: sparkFly 0.8s ease-out forwards;
+    }
+
+    @keyframes sparkFly {
+      0% { opacity: 1; transform: translate(0, 0) scale(1); }
+      100% { opacity: 0; transform: translate(var(--dx, 40px), var(--dy, -60px)) scale(1.35); }
     }
 
     @keyframes floatUp {
@@ -577,10 +613,11 @@
       </div>
 
       <div class="tap-zone" id="tapZone">
-        <button class="coin-btn" id="coinBtn" type="button" aria-label="اضغط لشحن عداد الصندوق اليومي">🎁</button>
+        <div class="gift-stage-badge" id="giftStageBadge">المرحلة 1 (0/500) • جائزة 100 - 500</div>
+        <button class="coin-btn" id="coinBtn" type="button" aria-label="اضغط على الهدية">🎁</button>
       </div>
 
-      <p class="muted" id="tapSubtitleTxt" style="text-align: center;">كل ضغطة تملأ عدّاد الصندوق اليومي — النقاط المباشرة من الإعلانات والمهام والعجلة والإحالات</p>
+      <p class="muted" id="tapSubtitleTxt" style="text-align: center;">كل ضغطة تقربك من انفجار الدائرة — كل 500 ضغطة انفجار وجائزة متصاعدة وتغيير الإيموجي</p>
 
       <div class="card" style="margin-top: 12px;">
         <h3 style="margin: 0 0 6px;">نظام الإحالة</h3>
@@ -811,6 +848,8 @@
   <script>
     const ADSGRAM_BLOCK_ID = "65466";
     const DAILY_TOP_TAP_ACH_IDS = ["taps_100", "taps_500", "taps_1500"];
+    const GIFT_STAGE_STEP = 500;
+    const GIFT_EMOJIS = ["🎁", "🔥", "⚡", "💎", "👑", "🚀", "🌟", "💥"];
     const WHEEL_SLICES = [
       { id: "coins_25", label: "+25" },
       { id: "coins_50", label: "+50" },
@@ -823,9 +862,9 @@
     ];
 
     const FUN_TAP_SUBTITLES = [
-      "كل ضغطة تملأ عدّاد الصندوق اليومي — النقاط المباشرة من الإعلانات والمهام والعجلة والإحالات",
-      "اضغط بشغف واشحن صندوق اليوم — المفاجآت تحب السريعين ⚡",
-      "عدّاد الصندوق يشتعل — كمّل الـ 100 ضغطة وافتح صندوقك اليومي 🎁"
+      "كل ضغطة تقربك من انفجار الدائرة — كل 500 ضغطة انفجار وجائزة متصاعدة وتغيير الإيموجي",
+      "اضغط بشغف واشحن الدائرة — عند 500 ينفجر وتبدأ من 500 إلى 1000 بجائزة أكبر ⚡",
+      "عدّاد الدائرة يشتعل — كمّل الـ 500 ضغطة وخذ جائزتك وتبدّل الإيموجي 🎁"
     ];
     const FUN_WHEEL_LINES = [
       "كل خانة في العجلة تمنحك نقاطاً مضمونة — وبلكي تجيك نفحة حظ غير متوقعة 🎡",
@@ -858,7 +897,17 @@
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
-        if (type === "win") {
+        if (type === "explode") {
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.25);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        } else if (type === "win") {
           osc.type = "triangle";
           osc.frequency.setValueAtTime(523.25, now);
           osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.16);
@@ -972,6 +1021,80 @@
     let arcadeLevel = 1;
     let arcadeTimeLeft = 12;
     let arcadeItems = [];
+
+    function getGiftStageMeta(totalClicks) {
+      const safeClicks = Math.max(0, Number(totalClicks || 0));
+      const stageIndex = Math.floor(safeClicks / GIFT_STAGE_STEP);
+      const stageNumber = stageIndex + 1;
+      const rangeStart = stageIndex * GIFT_STAGE_STEP;
+      const rangeEnd = stageNumber * GIFT_STAGE_STEP;
+      const progressInStage = safeClicks - rangeStart;
+      const minReward = stageNumber * 100;
+      const maxReward = stageNumber * 100 + 400;
+      const emoji = GIFT_EMOJIS[stageIndex % GIFT_EMOJIS.length];
+      return {
+        stageIndex,
+        stageNumber,
+        rangeStart,
+        rangeEnd,
+        progressInStage,
+        minReward,
+        maxReward,
+        emoji
+      };
+    }
+
+    function updateGiftCircleUI() {
+      const meta = getGiftStageMeta(state.clicks || 0);
+      const coinBtn = document.getElementById("coinBtn");
+      const badgeEl = document.getElementById("giftStageBadge");
+      if (coinBtn) {
+        coinBtn.textContent = meta.emoji;
+      }
+      if (badgeEl) {
+        badgeEl.textContent =
+          `المرحلة ${meta.stageNumber} (${meta.rangeStart}→${meta.rangeEnd}: ${meta.progressInStage}/${GIFT_STAGE_STEP}) • ${meta.minReward}-${meta.maxReward}`;
+      }
+    }
+
+    function triggerGiftExplosionEffect(rewardCoins, stageNumber, nextEmoji) {
+      const zone = document.getElementById("tapZone");
+      const coinBtn = document.getElementById("coinBtn");
+      if (!zone) return;
+      playTone("explode");
+      if (coinBtn) {
+        coinBtn.classList.remove("explode");
+        void coinBtn.offsetWidth;
+        coinBtn.classList.add("explode");
+        setTimeout(() => coinBtn.classList.remove("explode"), 600);
+      }
+      const sparks = ["💥", "✨", "🪙", "🎉", nextEmoji || "🎁"];
+      sparks.forEach((sym, i) => {
+        const sp = document.createElement("span");
+        sp.className = "burst-spark";
+        sp.textContent = sym;
+        const angle = (i / sparks.length) * Math.PI * 2;
+        const dx = Math.round(Math.cos(angle) * 75) + "px";
+        const dy = Math.round(Math.sin(angle) * 75 - 20) + "px";
+        sp.style.setProperty("--dx", dx);
+        sp.style.setProperty("--dy", dy);
+        sp.style.left = "50%";
+        sp.style.top = "55%";
+        zone.appendChild(sp);
+        setTimeout(() => sp.remove(), 800);
+      });
+      if (rewardCoins > 0) {
+        const burstTxt = document.createElement("span");
+        burstTxt.className = "float-num";
+        burstTxt.style.left = "50%";
+        burstTxt.style.top = "38%";
+        burstTxt.style.transform = "translateX(-50%)";
+        burstTxt.textContent = `💥 +${rewardCoins}`;
+        zone.appendChild(burstTxt);
+        setTimeout(() => burstTxt.remove(), 850);
+        showToast(`💥 انفجار المرحلة ${stageNumber}! ربحت +${rewardCoins} نقطة`);
+      }
+    }
 
     function computeClientRank(bal) {
       const n = Number(bal || 0);
@@ -1744,6 +1867,7 @@
     function renderUI() {
       updateSoundBtn();
       applyRotatingFunCopy();
+      updateGiftCircleUI();
       const bal = Number(getDisplayBalance());
       const activeRank = computeClientRank(bal);
       const rankBadgeEl = document.getElementById("rankBadge");
@@ -1891,6 +2015,14 @@
             if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
             if (data.rank) rankInfo = data.rank;
             if (data.achievements) achievementsList = data.achievements;
+            if (Number(data.stageBurstReward || 0) > 0) {
+              const nextMeta = getGiftStageMeta(state.clicks || 0);
+              triggerGiftExplosionEffect(
+                Number(data.stageBurstReward),
+                Number(data.stageBurstNumber || 1),
+                nextMeta.emoji
+              );
+            }
             renderUI();
           } else if (data.error === "too_fast") {
             pendingTaps += countToSend;
@@ -1917,7 +2049,11 @@
 
     document.getElementById("coinBtn").addEventListener("click", (e) => {
       playTone("tap");
+      const prevStage = Math.floor(Math.max(0, Number(state.clicks || 0)) / GIFT_STAGE_STEP);
       state.clicks = Number(state.clicks || 0) + 1;
+      const nextStage = Math.floor(Math.max(0, Number(state.clicks || 0)) / GIFT_STAGE_STEP);
+      const crossedStage = nextStage > prevStage;
+
       boxInfo.dailyTaps = Number(boxInfo.dailyTaps || 0) + 1;
       dailyChallenge.tapsToday = Number(dailyChallenge.tapsToday || 0) + 1;
       const reqT = Math.max(1, Number(dailyChallenge.requiredTaps || 100));
@@ -1938,12 +2074,22 @@
       pendingTaps += 1;
       renderUI();
 
-      const clientX = e.clientX || 180;
-      const clientY = e.clientY || 320;
-      spawnFloatingText(clientX, clientY, "🎁 +1");
+      if (crossedStage) {
+        const finishedStageNum = prevStage + 1;
+        const minR = finishedStageNum * 100;
+        const maxR = finishedStageNum * 100 + 400;
+        const estReward = Math.round((minR + maxR) / 2);
+        const nextEmoji = GIFT_EMOJIS[nextStage % GIFT_EMOJIS.length];
+        triggerGiftExplosionEffect(estReward, finishedStageNum, nextEmoji);
+      } else {
+        const clientX = e.clientX || 180;
+        const clientY = e.clientY || 320;
+        const curEmoji = GIFT_EMOJIS[nextStage % GIFT_EMOJIS.length];
+        spawnFloatingText(clientX, clientY, `${curEmoji} +1`);
+      }
 
       clearTimeout(tapFlushTimer);
-      tapFlushTimer = setTimeout(flushTaps, 650);
+      tapFlushTimer = setTimeout(flushTaps, crossedStage ? 120 : 650);
     });
 
     async function spinWheel() {
@@ -2427,6 +2573,7 @@
       updateDailyCountdown();
       updateWithdrawMethodUI();
       updateSoundBtn();
+      updateGiftCircleUI();
       const initData = getInitData();
       if (!initData) {
         document.getElementById("userBadge").textContent = "خارج تيليغرام";
