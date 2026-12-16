@@ -938,6 +938,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 first_stage_num = prev_stage_idx + 1
                 u["pendingStageBurst"] = {
                     "stageNumber": first_stage_num,
+                    "stageTarget": first_stage_num * step,
                     "minReward": first_stage_num * 100,
                     "maxReward": first_stage_num * 100 + 400,
                 }
