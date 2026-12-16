@@ -80,6 +80,17 @@
       white-space: nowrap;
     }
 
+    .sound-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
     .container {
       max-width: 440px;
       margin: 0 auto;
@@ -512,6 +523,7 @@
   <header class="topbar">
     <div class="brand">🪙 DiGa Coin</div>
     <div class="user-meta">
+      <button class="sound-btn" id="soundToggleBtn" type="button" onclick="toggleSound()">🔊 صوت</button>
       <span class="badge-rank" id="rankBadge">🥉 برونزي</span>
       <div class="badge-user" id="userBadge">جاري التحميل...</div>
     </div>
@@ -568,7 +580,7 @@
         <button class="coin-btn" id="coinBtn" type="button" aria-label="اضغط لشحن عداد الصندوق اليومي">🎁</button>
       </div>
 
-      <p class="muted" style="text-align: center;">كل ضغطة تملأ عدّاد الصندوق اليومي — النقاط المباشرة من الإعلانات والمهام والعجلة والإحالات</p>
+      <p class="muted" id="tapSubtitleTxt" style="text-align: center;">كل ضغطة تملأ عدّاد الصندوق اليومي — النقاط المباشرة من الإعلانات والمهام والعجلة والإحالات</p>
 
       <div class="card" style="margin-top: 12px;">
         <h3 style="margin: 0 0 6px;">نظام الإحالة</h3>
@@ -601,6 +613,13 @@
         <div class="row-between" style="margin-bottom: 8px;">
           <h3 style="margin: 0;">المهام والمكافآت</h3>
           <span class="muted">التجديد: <b id="dailyResetTxt" style="color:#fff">--:--:--</b></span>
+        </div>
+        <div class="task-item">
+          <div>
+            <b>🃏 بطاقة حظ اليوم</b>
+            <div class="muted" id="dailyLuckCardDesc">بطاقة مفاجأة يومية (+80 نقطة)</div>
+          </div>
+          <button class="btn task-btn" id="btnDailyLuckCard" onclick="claimDailyLuckCard()">كشف البطاقة</button>
         </div>
         <div class="task-item">
           <div>
@@ -755,7 +774,7 @@
         <div class="muted">يعتمد الوصول إلى 25,000 نقطة على الجمع اليومي المنتظم من المصادر التالية:</div>
         <ul class="guide-list">
           <li><b>الإعلانات اليومية:</b> كل مشاهدة إعلان تمنحك <b>+100 نقطة</b>.</li>
-          <li><b>تسجيل الدخول اليومي:</b> يبدأ من <b>+100 نقطة</b> ويزيد تدريجياً مع الالتزام اليومي المتواصل.</li>
+          <li><b>تسجيل الدخول اليومي وبطاقة الحظ:</b> مكافآت يومية متجددة تزيد مع الالتزام.</li>
           <li><b>عجلة الحظ والصندوق اليومي:</b> تمنحك نقاطاً في كل خانة من العجلة، ومكافأة إضافية <b>+100 نقطة</b> بعد إعلان كل 5 لفات، ومفاجآت بعد إكمال 100 ضغطة على الصندوق.</li>
           <li><b>الإحالات والإنجازات:</b> كل إحالة ناجحة تمنحك <b>+100 نقطة</b> وتساعد في فتح إنجازات النقاط والإحالات وتفعيل شرط السحب.</li>
         </ul>
@@ -803,10 +822,78 @@
       { id: "coins_15", label: "+15" }
     ];
 
+    const FUN_TAP_SUBTITLES = [
+      "كل ضغطة تملأ عدّاد الصندوق اليومي — النقاط المباشرة من الإعلانات والمهام والعجلة والإحالات",
+      "اضغط بشغف واشحن صندوق اليوم — المفاجآت تحب السريعين ⚡",
+      "عدّاد الصندوق يشتعل — كمّل الـ 100 ضغطة وافتح صندوقك اليومي 🎁"
+    ];
+    const FUN_WHEEL_LINES = [
+      "كل خانة في العجلة تمنحك نقاطاً مضمونة — وبلكي تجيك نفحة حظ غير متوقعة 🎡",
+      "لف العجلة بحماس وراقب مؤشر الـ 5 لفات لمكافأة +100 نقطة ✨",
+      "الحظ يبتسم للجاهزين — لف واختبر رزقك اليوم 🎯"
+    ];
+    const FUN_BOX_LINES = [
+      "أكمل 100 ضغطة اليوم لفتح الصندوق — مفاجآت بانتظارك 🎁",
+      "الصندوق اليومي يستناك — 100 ضغطة وتفتح باب الهدايا 🔥"
+    ];
+
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) {
       tg.ready();
       tg.expand();
+    }
+
+    let soundEnabled = localStorage.getItem("diga_sound_enabled") !== "0";
+    let audioCtx = null;
+
+    function playTone(type) {
+      if (!soundEnabled) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        if (type === "win") {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.16);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.19);
+        } else {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(420, now);
+          osc.frequency.exponentialRampToValueAtTime(540, now + 0.05);
+          gain.gain.setValueAtTime(0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.065);
+        }
+      } catch (e) {}
+    }
+
+    function updateSoundBtn() {
+      const btn = document.getElementById("soundToggleBtn");
+      if (!btn) return;
+      btn.textContent = soundEnabled ? "🔊 صوت" : "🔇 صامت";
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      localStorage.setItem("diga_sound_enabled", soundEnabled ? "1" : "0");
+      updateSoundBtn();
+      if (soundEnabled) playTone("win");
+      showToast(soundEnabled ? "تم تشغيل المؤثرات الصوتية 🔊" : "تم كتم الصوت 🔇");
     }
 
     let state = {
@@ -825,7 +912,8 @@
       referredBy: "",
       checkinStreak: 0,
       claimed: {},
-      lastCheckinDate: ""
+      lastCheckinDate: "",
+      dailyLuckCardClaimedDate: ""
     };
 
     let upgradeCosts = { click_power: 400, ad_spin_cap: 500 };
@@ -861,6 +949,7 @@
     let withdrawHistory = [];
     let channelHandle = "@ayoubhub";
     let nextCheckinReward = 100;
+    let dailyLuckCardReward = 80;
     let minWithdraw = 25000;
     let minAdsForWithdraw = 5;
     let minRefsForWithdraw = 1;
@@ -891,6 +980,18 @@
       if (n >= 5000) return { name: "🥇 ذهبي", nextRank: "💠 بلاتيني", nextThreshold: 10000 };
       if (n >= 2500) return { name: "🥈 فضي", nextRank: "🥇 ذهبي", nextThreshold: 5000 };
       return { name: "🥉 برونزي", nextRank: "🥈 فضي", nextThreshold: 2500 };
+    }
+
+    function applyRotatingFunCopy() {
+      const daySeed = new Date().getUTCDate() + new Date().getUTCHours();
+      const tapSub = document.getElementById("tapSubtitleTxt");
+      if (tapSub) {
+        tapSub.textContent = FUN_TAP_SUBTITLES[daySeed % FUN_TAP_SUBTITLES.length];
+      }
+      const spinLine = document.getElementById("spinResultTxt");
+      if (spinLine && !isSpinning) {
+        spinLine.textContent = FUN_WHEEL_LINES[daySeed % FUN_WHEEL_LINES.length];
+      }
     }
 
     function pointsToUsdt(pts) {
@@ -1043,10 +1144,11 @@
       el.textContent = msg;
       el.style.display = "block";
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => { el.style.display = "none"; }, 2400);
+      showToast._t = setTimeout(() => { el.style.display = "none"; }, 2600);
     }
 
     function switchPage(pageId, btnEl) {
+      playTone("tap");
       document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
       document.getElementById("page-" + pageId).classList.add("active");
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
@@ -1177,6 +1279,7 @@
 
     async function playPickCard(cardIndex) {
       if (isBusy("game_cards")) return;
+      playTone("tap");
       setBusy("game_cards", true);
       renderGamesUI();
       try {
@@ -1217,6 +1320,7 @@
               }
             });
           }, 1600);
+          playTone("win");
           showToast(data.message || "تمت إضافة المكافأة");
         } else {
           if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
@@ -1250,6 +1354,7 @@
     }
 
     function moveArcadePlayer(dx) {
+      playTone("tap");
       const canvas = document.getElementById("arcadeCanvas");
       const maxX = canvas ? canvas.width - 48 : 332;
       arcadePlayerX = Math.max(0, Math.min(maxX, arcadePlayerX + dx));
@@ -1283,6 +1388,7 @@
         showToast("لا توجد جولات أركيد متاحة حالياً");
         return;
       }
+      playTone("tap");
       arcadeRunning = true;
       arcadeStars = 0;
       arcadeLevel = 1;
@@ -1324,6 +1430,7 @@
           if (hitPlayer) {
             if (it.type === "star") {
               arcadeStars = Math.min(9, arcadeStars + 1);
+              playTone("tap");
             } else {
               arcadeStars = 0;
               showToast("💣 أصابتك قنبلة وتم تصفير نجوم الجولة!");
@@ -1361,6 +1468,7 @@
             if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
             if (data.rank) rankInfo = data.rank;
             if (statusEl) statusEl.textContent = data.message || `انتهت الجولة (+${data.reward || 0} نقطة)`;
+            playTone("win");
             showToast(data.message || `ربحت +${data.reward || 0} نقطة`);
           } else {
             if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
@@ -1407,6 +1515,7 @@
         if (data.ok) {
           if (data.user) state = Object.assign({}, state, data.user);
           if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
+          playTone("win");
           showToast("تمت إضافة جولة إضافية");
         } else {
           if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
@@ -1475,7 +1584,9 @@
           state = Object.assign({}, state, data.user);
           if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
           if (data.rank) rankInfo = data.rank;
-          showToast(`تم استلام +${data.reward || dailyChallenge.reward || 75} نقطة من تحدي اليوم`);
+          playTone("win");
+          const bonusMsg = data.surpriseNote ? ` (${data.surpriseNote})` : "";
+          showToast(`+${data.reward || dailyChallenge.reward || 75} نقطة${bonusMsg}`);
         } else {
           if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
           if (data.user) state = Object.assign({}, state, data.user);
@@ -1485,6 +1596,37 @@
         showToast("خطأ أثناء استلام مكافأة التحدي");
       } finally {
         setBusy("claim_challenge", false);
+        renderUI();
+      }
+    }
+
+    async function claimDailyLuckCard() {
+      if (isBusy("daily_luck_card")) return;
+      setBusy("daily_luck_card", true);
+      renderUI();
+      try {
+        await awaitPendingTaps();
+        const res = await fetch("/api/daily-luck-card/claim", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": getInitData()
+          }
+        });
+        const data = await res.json();
+        if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.rank) rankInfo = data.rank;
+          playTone("win");
+          showToast(data.message || `🃏 ربحت +${data.reward || dailyLuckCardReward} نقطة!`);
+        } else {
+          if (data.user) state = Object.assign({}, state, data.user);
+          showToast("تم كشف بطاقة حظ اليوم مسبقاً");
+        }
+      } catch (e) {
+        showToast("خطأ أثناء فتح بطاقة الحظ اليومية");
+      } finally {
+        setBusy("daily_luck_card", false);
         renderUI();
       }
     }
@@ -1542,19 +1684,20 @@
 
       const btnBox = document.getElementById("btnOpenBox");
       const btnDouble = document.getElementById("btnDoubleBox");
+      const daySeed = new Date().getUTCDate();
 
       if (boxInfo.openedToday) {
         document.getElementById("boxDescTxt").textContent = boxInfo.doubledToday
-          ? "تم فتح ومضاعفة مكافأة صندوق اليوم."
+          ? "تم فتح ومضاعفة مكافأة صندوق اليوم بنجاح."
           : "تم فتح صندوق اليوم، عد غداً لمفاجأة جديدة.";
         btnBox.textContent = "مفتوح اليوم";
         btnBox.disabled = true;
       } else if (boxInfo.ready || cur >= req) {
-        document.getElementById("boxDescTxt").textContent = "الصندوق جاهز للفتح الآن!";
+        document.getElementById("boxDescTxt").textContent = "الصندوق جاهز للفتح الآن — بانتظارك مفاجأة!";
         btnBox.textContent = "فتح الصندوق";
         btnBox.disabled = isBusy("open_box");
       } else {
-        document.getElementById("boxDescTxt").textContent = `أكمل ${req} ضغطة اليوم لفتح الصندوق.`;
+        document.getElementById("boxDescTxt").textContent = FUN_BOX_LINES[daySeed % FUN_BOX_LINES.length];
         btnBox.textContent = "غير جاهز بعد";
         btnBox.disabled = true;
       }
@@ -1599,6 +1742,8 @@
     }
 
     function renderUI() {
+      updateSoundBtn();
+      applyRotatingFunCopy();
       const bal = Number(getDisplayBalance());
       const activeRank = computeClientRank(bal);
       const rankBadgeEl = document.getElementById("rankBadge");
@@ -1643,9 +1788,25 @@
       const refParam = state.user_id ? `?startapp=ref_${state.user_id}` : "";
       document.getElementById("refLinkInput").value = window.location.origin + refParam;
 
+      const todayKey = getTodayKey();
+      const luckBtn = document.getElementById("btnDailyLuckCard");
+      const luckDesc = document.getElementById("dailyLuckCardDesc");
+      const luckClaimed = state.dailyLuckCardClaimedDate === todayKey;
+      if (luckDesc) {
+        luckDesc.textContent = `بطاقة مفاجأة يومية (+${dailyLuckCardReward} نقطة)`;
+      }
+      if (luckBtn) {
+        if (luckClaimed) {
+          luckBtn.textContent = "مفتوحة";
+          luckBtn.disabled = true;
+        } else {
+          luckBtn.textContent = "كشف البطاقة";
+          luckBtn.disabled = isBusy("daily_luck_card");
+        }
+      }
+
       const checkinBtn = document.getElementById("btnCheckin");
       const checkinDesc = document.getElementById("checkinDesc");
-      const todayKey = getTodayKey();
       const claimedToday =
         state.lastCheckinDate === todayKey ||
         Boolean(state.claimed && state.claimed[`daily_checkin_${todayKey}`]);
@@ -1755,6 +1916,7 @@
     }
 
     document.getElementById("coinBtn").addEventListener("click", (e) => {
+      playTone("tap");
       state.clicks = Number(state.clicks || 0) + 1;
       boxInfo.dailyTaps = Number(boxInfo.dailyTaps || 0) + 1;
       dailyChallenge.tapsToday = Number(dailyChallenge.tapsToday || 0) + 1;
@@ -1786,6 +1948,7 @@
 
     async function spinWheel() {
       if (isSpinning || isBusy("spin")) return;
+      playTone("tap");
       isSpinning = true;
       setBusy("spin", true);
       updateSpinUI();
@@ -1808,11 +1971,13 @@
           setTimeout(() => {
             state = Object.assign({}, state, data.user);
             if (data.rank) rankInfo = data.rank;
-            document.getElementById("spinResultTxt").textContent = `النتيجة: ${label}`;
+            const bonusTxt = data.surpriseNote ? ` | ${data.surpriseNote}` : "";
+            document.getElementById("spinResultTxt").textContent = `النتيجة: ${label}${bonusTxt}`;
             isSpinning = false;
             setBusy("spin", false);
+            playTone("win");
             renderUI();
-            showToast(label);
+            showToast(`${label}${bonusTxt}`);
           }, 3850);
         } else {
           if (data.spin) spinInfo = data.spin;
@@ -1866,6 +2031,7 @@
           state = Object.assign({}, state, data.user);
           if (data.spin) spinInfo = data.spin;
           if (data.rank) rankInfo = data.rank;
+          playTone("win");
           showToast(`تم استلام +${data.reward || 100} نقطة!`);
         } else {
           if (data.spin) spinInfo = data.spin;
@@ -1909,6 +2075,7 @@
         if (data.ok) {
           if (data.user) state = Object.assign({}, state, data.user);
           if (data.spin) spinInfo = data.spin;
+          playTone("win");
           showToast("تمت إضافة لفة إضافية");
         } else {
           showToast("وصلت للحد الأقصى للفات الإعلان اليوم");
@@ -1940,8 +2107,10 @@
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.rank) rankInfo = data.rank;
           const label = data.reward ? data.reward.label : "تم فتح الصندوق";
-          document.getElementById("boxDescTxt").textContent = `مفاجأتك: ${label}`;
-          showToast(label);
+          const bonusTxt = data.surpriseNote ? ` (${data.surpriseNote})` : "";
+          document.getElementById("boxDescTxt").textContent = `مفاجأتك: ${label}${bonusTxt}`;
+          playTone("win");
+          showToast(`${label}${bonusTxt}`);
         } else {
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.user) state = Object.assign({}, state, data.user);
@@ -1987,6 +2156,7 @@
           state = Object.assign({}, state, data.user);
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.rank) rankInfo = data.rank;
+          playTone("win");
           showToast(`تمت إضافة +${data.bonus} نقطة إضافية`);
         } else {
           if (data.mysteryBox) boxInfo = data.mysteryBox;
@@ -2021,6 +2191,7 @@
           state = Object.assign({}, state, data.user);
           if (data.achievements) achievementsList = data.achievements;
           if (data.rank) rankInfo = data.rank;
+          playTone("win");
           showToast(`تم استلام +${data.reward} نقطة`);
         } else {
           if (data.achievements) achievementsList = data.achievements;
@@ -2058,6 +2229,7 @@
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
           if (data.spin) spinInfo = data.spin;
           if (data.rank) rankInfo = data.rank;
+          playTone("win");
           showToast("تمت الترقية بنجاح");
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
@@ -2114,6 +2286,7 @@
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
           if (data.rank) rankInfo = data.rank;
           document.getElementById("channelPrompt").style.display = "none";
+          playTone("win");
           showToast(`تمت إضافة +${data.reward} نقطة`);
         } else if (taskId === "join_channel") {
           if (data.channel) channelHandle = data.channel;
@@ -2192,6 +2365,7 @@
           }
           document.getElementById("walletInput").value = "";
           document.getElementById("amountInput").value = "";
+          playTone("win");
           showToast("تم إرسال طلب السحب بنجاح");
         } else if (data.error === "ads_requirement_not_met") {
           showToast(`يجب مشاهدة ${data.requiredAds || minAdsForWithdraw} إعلانات على الأقل`);
@@ -2252,6 +2426,7 @@
       buildWheelLabels();
       updateDailyCountdown();
       updateWithdrawMethodUI();
+      updateSoundBtn();
       const initData = getInitData();
       if (!initData) {
         document.getElementById("userBadge").textContent = "خارج تيليغرام";
@@ -2279,6 +2454,7 @@
           if (typeof data.pointsPerUsdt === "number") pointsPerUsdt = data.pointsPerUsdt;
           if (typeof data.dzdPerUsdt === "number") dzdPerUsdt = data.dzdPerUsdt;
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
+          if (data.dailyLuckCardReward) dailyLuckCardReward = data.dailyLuckCardReward;
           if (data.spin) spinInfo = Object.assign({}, spinInfo, data.spin);
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
