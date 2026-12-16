@@ -15,6 +15,7 @@
       --text: #ffffff;
       --muted: #9898a8;
       --gold: #ffd700;
+      --cyan: #38bdf8;
     }
 
     * {
@@ -180,6 +181,24 @@
       font-size: 12px;
     }
 
+    .mini-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #0d0d14;
+      overflow: hidden;
+      margin-top: 7px;
+      margin-bottom: 8px;
+    }
+
+    .mini-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f59e0b, #ffd700);
+      transition: width 0.25s ease;
+    }
+
     .tap-zone {
       position: relative;
       display: flex;
@@ -198,11 +217,13 @@
       border: 1px solid rgba(255, 215, 0, 0.24);
       border-radius: 16px;
       padding: 10px 12px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
 
     .stage-panel.boss-stage {
-      border-color: rgba(244, 63, 94, 0.55);
+      border-color: rgba(244, 63, 94, 0.65);
       background: linear-gradient(160deg, #26121b, #14121c);
+      box-shadow: 0 0 18px rgba(244, 63, 94, 0.16);
     }
 
     .stage-panel-top {
@@ -243,7 +264,29 @@
       overflow: hidden;
     }
 
+    .gift-bar-track::before,
+    .gift-bar-track::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: rgba(255, 255, 255, 0.14);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .gift-bar-track::before {
+      left: 33.33%;
+    }
+
+    .gift-bar-track::after {
+      left: 66.66%;
+    }
+
     .gift-bar-fill {
+      position: relative;
+      z-index: 1;
       height: 100%;
       width: 0%;
       border-radius: 999px;
@@ -286,6 +329,15 @@
       display: inline-block;
     }
 
+    .claim-burst-btn.pulse-ready {
+      animation: burstPulse 1.35s infinite ease-in-out;
+    }
+
+    @keyframes burstPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 6px 18px rgba(255, 215, 0, 0.35); }
+      50% { transform: scale(1.03); box-shadow: 0 8px 24px rgba(255, 215, 0, 0.65); }
+    }
+
     .double-burst-btn {
       display: none;
       width: auto;
@@ -325,7 +377,7 @@
     }
 
     .coin-btn.turbo-active {
-      border-color: #38bdf8;
+      border-color: var(--cyan);
       box-shadow: 0 10px 0 #0369a1, 0 0 24px rgba(56, 189, 248, 0.45);
     }
 
@@ -354,6 +406,10 @@
       text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
       animation: floatUp 0.85s ease-out forwards;
       z-index: 15;
+    }
+
+    .float-num.turbo-num {
+      color: var(--cyan);
     }
 
     .burst-spark {
@@ -465,6 +521,7 @@
     .pick-card-btn.picked {
       border-color: var(--gold);
       background: rgba(255, 215, 0, 0.14);
+      box-shadow: 0 0 12px rgba(255, 215, 0, 0.25);
     }
 
     .pick-card-btn:active {
@@ -593,6 +650,30 @@
       font-size: 12px;
     }
 
+    .withdraw-checklist {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+      font-size: 11px;
+    }
+
+    .req-chip {
+      padding: 7px 8px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      text-align: center;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .req-chip.ok {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.12);
+      color: #6ee7b7;
+    }
+
     .guide-list {
       margin: 8px 0 0;
       padding-right: 18px;
@@ -609,9 +690,26 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 0;
+      padding: 10px 8px;
       border-bottom: 1px solid var(--border);
       font-size: 14px;
+      border-radius: 10px;
+    }
+
+    .leader-row.top-1 {
+      background: rgba(255, 215, 0, 0.1);
+      border: 1px solid rgba(255, 215, 0, 0.25);
+      margin-bottom: 4px;
+    }
+
+    .leader-row.top-2 {
+      background: rgba(148, 163, 184, 0.08);
+      margin-bottom: 4px;
+    }
+
+    .leader-row.top-3 {
+      background: rgba(217, 119, 6, 0.08);
+      margin-bottom: 4px;
     }
 
     .leader-row:last-child {
@@ -849,7 +947,10 @@
             <b>🎁 جائزة كل 5 لفات (+100 نقطة)</b>
             <span class="muted">التقدم: <b id="wheelMilestoneProgTxt" style="color:var(--gold)">0 / 5</b></span>
           </div>
-          <div class="muted" id="wheelMilestoneDescTxt" style="margin-top: 4px; margin-bottom: 8px;">أكمل 5 لفات ثم شاهد إعلاناً للمطالبة بـ +100 نقطة.</div>
+          <div class="mini-track">
+            <div class="mini-fill" id="wheelMilestoneBarFill"></div>
+          </div>
+          <div class="muted" id="wheelMilestoneDescTxt" style="margin-bottom: 8px;">أكمل 5 لفات ثم شاهد إعلاناً للمطالبة بـ +100 نقطة.</div>
           <button class="btn" id="btnClaimWheelMilestone" onclick="claimWheelMilestoneWithAd()" disabled>غير جاهزة بعد (0 / 5)</button>
         </div>
 
@@ -933,6 +1034,12 @@
       <div class="card">
         <h3 style="margin: 0 0 6px;">تحويل النقاط وطلب السحب</h3>
         <p class="muted" style="margin: 0 0 10px;">الحد الأدنى: <span id="withdrawMinLabel">25000</span> نقطة | <b id="minAdsWithdrawLabel" style="color:#fff">5</b> إعلانات | <b id="minRefsWithdrawLabel" style="color:#fff">1</b> إحالة</p>
+
+        <div class="withdraw-checklist" id="withdrawChecklist">
+          <div class="req-chip" id="reqChipBal">النقاط: 0 / 25000</div>
+          <div class="req-chip" id="reqChipAds">الإعلانات: 0 / 5</div>
+          <div class="req-chip" id="reqChipRefs">الإحالات: 0 / 1</div>
+        </div>
 
         <div class="convert-box">
           <div class="row-between">
@@ -1377,6 +1484,8 @@
         if (remEl) remEl.textContent = "شاهد إعلاناً لاستلام الجائزة";
         if (claimBtn) {
           claimBtn.classList.add("visible");
+          const readyPulse = !isBusy("claim_stage_burst");
+          claimBtn.classList.toggle("pulse-ready", readyPulse);
           claimBtn.disabled = isBusy("claim_stage_burst");
           claimBtn.textContent = isBusy("claim_stage_burst")
             ? "جاري عرض الإعلان..."
@@ -1395,6 +1504,7 @@
         if (remEl) remEl.textContent = `متبقي ${meta.remainingInStage} نقرة`;
         if (claimBtn) {
           claimBtn.classList.remove("visible");
+          claimBtn.classList.remove("pulse-ready");
           claimBtn.disabled = true;
         }
       }
@@ -1573,6 +1683,32 @@
       return Number(usdt || 0) * Number(dzdPerUsdt || 240);
     }
 
+    function updateWithdrawChecklist() {
+      const bal = Number(getDisplayBalance());
+      const adsDone = Number(state.totalAdsWatched || 0);
+      const refsDone = Number(state.refCount || 0);
+
+      const chipBal = document.getElementById("reqChipBal");
+      const chipAds = document.getElementById("reqChipAds");
+      const chipRefs = document.getElementById("reqChipRefs");
+
+      if (chipBal) {
+        const okBal = bal >= minWithdraw;
+        chipBal.classList.toggle("ok", okBal);
+        chipBal.textContent = `${okBal ? "✅" : "⏳"} النقاط: ${bal.toLocaleString("en-US")}/${minWithdraw}`;
+      }
+      if (chipAds) {
+        const okAds = adsDone >= minAdsForWithdraw;
+        chipAds.classList.toggle("ok", okAds);
+        chipAds.textContent = `${okAds ? "✅" : "⏳"} إعلانات: ${adsDone}/${minAdsForWithdraw}`;
+      }
+      if (chipRefs) {
+        const okRefs = refsDone >= minRefsForWithdraw;
+        chipRefs.classList.toggle("ok", okRefs);
+        chipRefs.textContent = `${okRefs ? "✅" : "⏳"} إحالات: ${refsDone}/${minRefsForWithdraw}`;
+      }
+    }
+
     function updateWithdrawMethodUI() {
       const method = document.getElementById("methodSelect")?.value || "binance";
       const walletInput = document.getElementById("walletInput");
@@ -1582,6 +1718,7 @@
       } else {
         walletInput.placeholder = "أدخل Binance Pay ID أو عنوان محفظة USDT";
       }
+      updateWithdrawChecklist();
       updateWithdrawPreview();
     }
 
@@ -1918,9 +2055,12 @@
       const ctx = canvas.getContext("2d");
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      ctx.fillStyle = "#9898a8";
+      ctx.fillStyle = "#161622";
+      ctx.fillRect(0, 0, canvas.width, 26);
+
+      ctx.fillStyle = "#ffd700";
       ctx.font = "bold 12px sans-serif";
-      ctx.fillText(`⭐ ${arcadeStars} | ⚡ مستوى ${arcadeLevel} | ⏱ ${arcadeTimeLeft}ث`, 10, 18);
+      ctx.fillText(`⭐ ${arcadeStars} | ⚡ مستوى ${arcadeLevel} | ⏱ ${arcadeTimeLeft}ث`, 10, 17);
 
       ctx.fillStyle = "#ffd700";
       ctx.fillRect(arcadePlayerX, canvas.height - 22, 48, 13);
@@ -1991,7 +2131,7 @@
           arcadeItems.push({
             type: Math.random() < bombChance ? "bomb" : "star",
             x: 16 + Math.floor(Math.random() * 330),
-            y: 24,
+            y: 28,
             vy: 3.1 + (arcadeLevel - 1) * 1.15 + Math.random() * 1.1
           });
         }
@@ -2239,6 +2379,11 @@
       const progEl = document.getElementById("wheelMilestoneProgTxt");
       if (progEl) progEl.textContent = `${prog} / ${target}`;
 
+      const barFill = document.getElementById("wheelMilestoneBarFill");
+      if (barFill) {
+        barFill.style.width = `${Math.min(100, Math.round((prog / target) * 100))}%`;
+      }
+
       const descEl = document.getElementById("wheelMilestoneDescTxt");
       const btnMilestone = document.getElementById("btnClaimWheelMilestone");
       if (descEl && btnMilestone) {
@@ -2429,6 +2574,7 @@
       renderDailyChallenge();
       renderGamesUI();
       drawArcadeScene();
+      updateWithdrawChecklist();
       updateWithdrawPreview();
       updateUpgradeUI();
       updateSpinUI();
@@ -2436,11 +2582,11 @@
       renderWithdrawHistory();
     }
 
-    function spawnFloatingText(x, y, text) {
+    function spawnFloatingText(x, y, text, isTurbo = false) {
       const zone = document.getElementById("tapZone");
       const rect = zone.getBoundingClientRect();
       const span = document.createElement("span");
-      span.className = "float-num";
+      span.className = isTurbo ? "float-num turbo-num" : "float-num";
       span.textContent = text;
       span.style.left = (x - rect.left - 14) + "px";
       span.style.top = (y - rect.top - 16) + "px";
@@ -2503,7 +2649,8 @@
     document.getElementById("coinBtn").addEventListener("click", (e) => {
       playTone("tap");
       const step = getStageStep();
-      const tapGain = getTapWeight();
+      const turboNow = isTurboActive();
+      const tapGain = turboNow ? 2 : 1;
       const stageNumber = getCurrentStageNumber();
       const stageGoal = stageNumber * step;
       const isBossStage = stageNumber % 3 === 0;
@@ -2552,7 +2699,7 @@
         const clientX = e.clientX || 180;
         const clientY = e.clientY || 320;
         const curEmoji = isBossStage ? "🐉" : GIFT_EMOJIS[(stageNumber - 1) % GIFT_EMOJIS.length];
-        spawnFloatingText(clientX, clientY, `${curEmoji} +${tapGain}`);
+        spawnFloatingText(clientX, clientY, `${curEmoji} +${tapGain}`, turboNow);
       }
 
       clearTimeout(tapFlushTimer);
@@ -2986,8 +3133,9 @@
         }
         container.innerHTML = data.leaderboard.map((u, idx) => {
           const rName = u.rank ? u.rank : computeClientRank(u.balance || 0).name;
+          const topClass = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
           return `
-            <div class="leader-row">
+            <div class="leader-row ${topClass}">
               <div>
                 <b>#${idx + 1}</b> ${escapeHtml(u.name)}
                 <span class="muted">(${escapeHtml(rName)})</span>
