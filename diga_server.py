@@ -2,10 +2,12 @@ import hashlib
 import hmac
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -92,6 +94,53 @@ RANKS = [
     (10000, "💠 بلاتيني"),
     (25000, "💎 ماسي"),
 ]
+
+USER_LOCKS_GUARD = threading.Lock()
+USER_LOCKS = {}
+AD_TOKENS_LOCK = threading.Lock()
+AD_TOKENS = {}
+
+
+def get_user_lock(user_id):
+    uid = str(user_id)
+    with USER_LOCKS_GUARD:
+        lk = USER_LOCKS.get(uid)
+        if lk is None:
+            lk = threading.Lock()
+            USER_LOCKS[uid] = lk
+        return lk
+
+
+def issue_ad_token(user_id, purpose):
+    now = time.time()
+    token = f"ad_{uuid.uuid4().hex}"
+    with AD_TOKENS_LOCK:
+        expired = [k for k, v in AD_TOKENS.items() if now - v.get("created_at", 0) > 300]
+        for k in expired:
+            AD_TOKENS.pop(k, None)
+        AD_TOKENS[token] = {
+            "user_id": str(user_id),
+            "purpose": str(purpose),
+            "created_at": now,
+        }
+    return token
+
+
+def consume_ad_token(token, user_id, purpose):
+    if not token:
+        return False
+    now = time.time()
+    with AD_TOKENS_LOCK:
+        entry = AD_TOKENS.pop(str(token), None)
+    if not entry:
+        return False
+    if now - entry.get("created_at", 0) > 300:
+        return False
+    if str(entry.get("user_id")) != str(user_id):
+        return False
+    if str(entry.get("purpose")) != str(purpose):
+        return False
+    return True
 
 
 def today_str():
@@ -773,9 +822,14 @@ class GameHandler(BaseHTTPRequestHandler):
             return
 
         body = self.read_json_body()
-        users = load_all_users()
-        u = get_or_create_user(users, tg_user["id"], name=tg_user["name"], allow_create=True)
+        user_lock = get_user_lock(tg_user["id"])
 
+        with user_lock:
+            users = load_all_users()
+            u = get_or_create_user(users, tg_user["id"], name=tg_user["name"], allow_create=True)
+            self._handle_authed_post(path, body, tg_user, users, u)
+
+    def _handle_authed_post(self, path, body, tg_user, users, u):
         if path == "/api/session":
             save_user(u, users)
             withdraws = load_withdraws()
@@ -802,9 +856,21 @@ class GameHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/ad/challenge":
+            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
+                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
+                return
+            purpose = str(body.get("purpose") or "general").strip()
+            token = issue_ad_token(tg_user["id"], purpose)
+            self.send_json(200, {"ok": True, "adToken": token})
+            return
+
         if path == "/api/turbo/activate":
             if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
                 self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
+                return
+            if not consume_ad_token(body.get("adToken"), tg_user["id"], "turbo"):
+                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u})
                 return
             u["adsToday"] = int(u.get("adsToday") or 0) + 1
             u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
@@ -919,6 +985,14 @@ class GameHandler(BaseHTTPRequestHandler):
             if used_today >= GAME_AD_ROUNDS_LIMIT:
                 self.send_json(200, {"ok": False, "error": "game_ad_limit", "user": u, "games": get_games_info(u)})
                 return
+            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
+                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u, "games": get_games_info(u)})
+                return
+            if not consume_ad_token(body.get("adToken"), tg_user["id"], "game_round_" + game_key):
+                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u, "games": get_games_info(u)})
+                return
+            u["adsToday"] = int(u.get("adsToday") or 0) + 1
+            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
             u[used_field] = used_today + 1
             u[left_field] = int(u.get(left_field) or 0) + 1
             save_user(u, users)
@@ -927,13 +1001,10 @@ class GameHandler(BaseHTTPRequestHandler):
 
         if path == "/api/tap":
             now = int(time.time())
-            if now - int(u.get("lastTapAt") or 0) < 0:
-                self.send_json(429, {"ok": False, "error": "too_fast", "user": u})
-                return
-
             step = int(u.get("stageStep") or DEFAULT_STAGE_STEP)
             stage_num = max(1, int(u.get("currentStage") or 1))
             stage_goal = stage_num * step
+            is_boss = (stage_num % 3 == 0)
             requested_taps = int(body.get("taps") or 1)
             applied_taps = max(1, min(40, requested_taps))
 
@@ -947,7 +1018,7 @@ class GameHandler(BaseHTTPRequestHandler):
                         "stageNumber": stage_num,
                         "stageGoal": stage_goal,
                         "minReward": stage_num * 100,
-                        "maxReward": stage_num * 100 + 400,
+                        "maxReward": stage_num * 100 + 400 + (200 if is_boss else 0),
                     }
             else:
                 u["stageClicks"] = next_stage_clicks
@@ -976,9 +1047,13 @@ class GameHandler(BaseHTTPRequestHandler):
             if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
                 self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
                 return
+            if not consume_ad_token(body.get("adToken"), tg_user["id"], "stage_burst"):
+                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u})
+                return
 
             stage_num = int(pending.get("stageNumber") or 1)
             base_reward = compute_stage_burst_reward(stage_num)
+            boss_bonus = 200 if (stage_num % 3 == 0) else 0
 
             t_key = today_str()
             if u.get("lastStageBurstDate") != t_key:
@@ -994,11 +1069,11 @@ class GameHandler(BaseHTTPRequestHandler):
             elif next_streak == 5:
                 streak_bonus = 300
 
-            total_reward = base_reward + streak_bonus
+            total_reward = base_reward + boss_bonus + streak_bonus
             u["pendingStageBurst"] = None
             u["currentStage"] = stage_num + 1
             u["stageClicks"] = 0
-            u["lastStageBurstReward"] = base_reward
+            u["lastStageBurstReward"] = base_reward + boss_bonus
             u["lastStageBurstDoubled"] = False
             u["adsToday"] = int(u.get("adsToday") or 0) + 1
             u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
@@ -1009,6 +1084,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 "ok": True,
                 "reward": total_reward,
                 "baseReward": base_reward,
+                "bossBonus": boss_bonus,
                 "streakBonus": streak_bonus,
                 "dailyBurstStreak": next_streak,
                 "stageNumber": stage_num,
@@ -1027,6 +1103,9 @@ class GameHandler(BaseHTTPRequestHandler):
                 return
             if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
                 self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
+                return
+            if not consume_ad_token(body.get("adToken"), tg_user["id"], "double_burst"):
+                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u})
                 return
 
             u["lastStageBurstDoubled"] = True
@@ -1081,9 +1160,17 @@ class GameHandler(BaseHTTPRequestHandler):
             if not sp_info["milestoneReady"]:
                 self.send_json(200, {"ok": False, "error": "milestone_not_ready", "user": u, "spin": sp_info})
                 return
+            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
+                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u, "spin": sp_info})
+                return
+            if not consume_ad_token(body.get("adToken"), tg_user["id"], "wheel_milestone"):
+                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u, "spin": sp_info})
+                return
             reward = WHEEL_MILESTONE_REWARD
             u["wheelMilestoneReady"] = False
             u["wheelMilestoneSpins"] = 0
+            u["adsToday"] = int(u.get("adsToday") or 0) + 1
+            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
             u["balance"] = int(u.get("balance") or 0) + reward
             save_user(u, users)
             self.send_json(200, {
@@ -1101,6 +1188,14 @@ class GameHandler(BaseHTTPRequestHandler):
             if earned >= cap:
                 self.send_json(200, {"ok": False, "error": "ad_spin_limit", "user": u, "spin": get_spin_info(u)})
                 return
+            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
+                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u, "spin": get_spin_info(u)})
+                return
+            if not consume_ad_token(body.get("adToken"), tg_user["id"], "ad_spin"):
+                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u, "spin": get_spin_info(u)})
+                return
+            u["adsToday"] = int(u.get("adsToday") or 0) + 1
+            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
             u["adSpinsEarnedToday"] = earned + 1
             u["freeSpinsToday"] = int(u.get("freeSpinsToday") or 0) + 1
             save_user(u, users)
@@ -1136,6 +1231,14 @@ class GameHandler(BaseHTTPRequestHandler):
             if not box["canDoubleWithAd"] or bonus <= 0:
                 self.send_json(200, {"ok": False, "error": "cannot_double_box", "user": u, "mysteryBox": box})
                 return
+            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
+                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u, "mysteryBox": box})
+                return
+            if not consume_ad_token(body.get("adToken"), tg_user["id"], "double_box"):
+                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u, "mysteryBox": box})
+                return
+            u["adsToday"] = int(u.get("adsToday") or 0) + 1
+            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
             u["boxDoubledToday"] = True
             u["balance"] = int(u.get("balance") or 0) + bonus
             save_user(u, users)
@@ -1296,6 +1399,9 @@ class GameHandler(BaseHTTPRequestHandler):
             if task_id == "watch_ad":
                 if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
                     self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
+                    return
+                if not consume_ad_token(body.get("adToken"), tg_user["id"], "task_watch_ad"):
+                    self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u})
                     return
                 reward = 100
                 u["adsToday"] = int(u.get("adsToday") or 0) + 1
