@@ -316,6 +316,7 @@ def create_default_user(user_id, name="لاعب"):
         "balance": 0,
         "lastTapAt": 0,
         "clicks": 0,
+        "pendingStageBurst": None,
         "dailyTaps": 0,
         "dailyTapDate": t_key,
         "adsToday": 0,
@@ -358,6 +359,7 @@ def normalize_user_state(u, name_hint=None):
     u.setdefault("balance", 0)
     u.setdefault("lastTapAt", 0)
     u.setdefault("clicks", 0)
+    u.setdefault("pendingStageBurst", None)
     u.setdefault("dailyTaps", 0)
     u.setdefault("dailyTapDate", t_key)
     u.setdefault("adsToday", 0)
@@ -893,13 +895,13 @@ class GameHandler(BaseHTTPRequestHandler):
             prev_stage_idx = prev_clicks // GIFT_STAGE_STEP
             next_stage_idx = next_clicks // GIFT_STAGE_STEP
 
-            stage_burst_reward = 0
-            stage_burst_number = 0
-            if next_stage_idx > prev_stage_idx:
-                for st_idx in range(prev_stage_idx, next_stage_idx):
-                    stage_burst_number = st_idx + 1
-                    stage_burst_reward += compute_stage_burst_reward(stage_burst_number)
-                u["balance"] = int(u.get("balance") or 0) + stage_burst_reward
+            if next_stage_idx > prev_stage_idx and not isinstance(u.get("pendingStageBurst"), dict):
+                first_stage_num = prev_stage_idx + 1
+                u["pendingStageBurst"] = {
+                    "stageNumber": first_stage_num,
+                    "minReward": first_stage_num * 100,
+                    "maxReward": first_stage_num * 100 + 400,
+                }
 
             u["lastTapAt"] = now
             u["clicks"] = next_clicks
@@ -909,13 +911,37 @@ class GameHandler(BaseHTTPRequestHandler):
             self.send_json(200, {
                 "ok": True,
                 "appliedTaps": applied_taps,
-                "stageBurstReward": stage_burst_reward,
-                "stageBurstNumber": stage_burst_number,
                 "user": u,
                 "mysteryBox": get_box_info(u),
                 "dailyChallenge": get_daily_challenge_info(u),
                 "rank": get_rank_info(u["balance"]),
                 "achievements": get_achievements_payload(u),
+            })
+            return
+
+        if path == "/api/stage-burst/claim":
+            pending = u.get("pendingStageBurst")
+            if not isinstance(pending, dict) or not pending.get("stageNumber"):
+                self.send_json(200, {"ok": False, "error": "no_pending_burst", "user": u})
+                return
+            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
+                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
+                return
+
+            stage_num = int(pending.get("stageNumber") or 1)
+            reward = compute_stage_burst_reward(stage_num)
+            u["pendingStageBurst"] = None
+            u["adsToday"] = int(u.get("adsToday") or 0) + 1
+            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
+            u["balance"] = int(u.get("balance") or 0) + reward
+            save_user(u, users)
+
+            self.send_json(200, {
+                "ok": True,
+                "reward": reward,
+                "stageNumber": stage_num,
+                "user": u,
+                "rank": get_rank_info(u["balance"]),
             })
             return
 
