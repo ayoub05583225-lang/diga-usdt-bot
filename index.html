@@ -725,7 +725,7 @@
             <span id="stageRewardRangeTxt">الجائزة: 100 - 500</span>
           </div>
           <div class="stage-panel-sub">
-            <span id="stageRangeSpanTxt">المرحلة 1: 0 → 500</span>
+            <span id="stageRangeSpanTxt">عداد المرحلة: 0 / 500 نقرة</span>
             <span id="stageStreakTxt">انفجارات اليوم: 0🔥</span>
           </div>
         </div>
@@ -735,8 +735,8 @@
             <div class="gift-bar-fill" id="giftProgressFill"></div>
           </div>
           <div class="gift-bar-meta">
-            <span id="giftBarPctTxt">0% (0/500)</span>
-            <span id="giftBarRemTxt">متبقي 500 للانفجار</span>
+            <span id="giftBarPctTxt">0 / 500 نقرة (0%)</span>
+            <span id="giftBarRemTxt">متبقي 500 نقرة</span>
           </div>
         </div>
 
@@ -782,8 +782,8 @@
         </div>
         <div class="task-item">
           <div>
-            <b>تقليل هدف كل مرحلة</b>
-            <div class="muted">الحالي: <span id="upgStageStepCur">500</span> نقطة/مرحلة (حد 400) | التكلفة: <b id="upgStageStepCost" style="color:#fff">600</b></div>
+            <b>تقليل أساس كل مرحلة</b>
+            <div class="muted">الأساس: <span id="upgStageStepCur">500</span> نقرة (حد 400) | التكلفة: <b id="upgStageStepCost" style="color:#fff">600</b></div>
           </div>
           <button class="btn task-btn" id="btnUpgStageStep" onclick="buyUpgrade('stage_step')">ترقية</button>
         </div>
@@ -1095,6 +1095,7 @@
       balance: 0,
       clickPow: 0,
       clicks: 0,
+      stageClicks: 0,
       stageStep: 500,
       dailyBurstStreak: 0,
       lastStageBurstReward: 0,
@@ -1179,6 +1180,14 @@
       return Math.max(400, Math.min(500, s));
     }
 
+    function getCurrentStageNumber() {
+      return Math.max(1, Number(state.currentStage || 1));
+    }
+
+    function getCurrentStageGoal() {
+      return getCurrentStageNumber() * getStageStep();
+    }
+
     function isTurboActive() {
       return Date.now() < turboEndsAt;
     }
@@ -1260,24 +1269,22 @@
       }
     }
 
-    function getGiftStageMeta(totalClicks) {
+    function getGiftStageMeta() {
       const step = getStageStep();
-      const safeClicks = Math.max(0, Number(totalClicks || 0));
-      const stageIndex = Math.floor(safeClicks / step);
-      const stageNumber = stageIndex + 1;
-      const stageTarget = stageNumber * step;
-      const progressInStage = safeClicks - stageIndex * step;
-      const remainingInStage = Math.max(0, step - progressInStage);
-      const percent = Math.min(100, Math.round((progressInStage / step) * 100));
+      const stageNumber = getCurrentStageNumber();
+      const stageGoal = stageNumber * step;
+      const stageClicks = Math.max(0, Number(state.stageClicks || 0));
+      const shownClicks = Math.min(stageGoal, stageClicks);
+      const remainingInStage = Math.max(0, stageGoal - shownClicks);
+      const percent = Math.min(100, Math.round((shownClicks / Math.max(1, stageGoal)) * 100));
       const minReward = stageNumber * 100;
       const maxReward = stageNumber * 100 + 400;
-      const emoji = GIFT_EMOJIS[stageIndex % GIFT_EMOJIS.length];
+      const emoji = GIFT_EMOJIS[(stageNumber - 1) % GIFT_EMOJIS.length];
       return {
         step,
-        stageIndex,
         stageNumber,
-        stageTarget,
-        progressInStage,
+        stageGoal,
+        shownClicks,
         remainingInStage,
         percent,
         minReward,
@@ -1290,7 +1297,7 @@
       const pendingBurst = state.pendingStageBurst && typeof state.pendingStageBurst === "object"
         ? state.pendingStageBurst
         : null;
-      const meta = getGiftStageMeta(state.clicks || 0);
+      const meta = getGiftStageMeta();
       const streak = Number(state.dailyBurstStreak || 0);
 
       const coinBtn = document.getElementById("coinBtn");
@@ -1313,14 +1320,14 @@
 
       if (pendingBurst && Number(pendingBurst.stageNumber || 0) > 0) {
         const bStage = Number(pendingBurst.stageNumber);
-        const bTarget = Number(pendingBurst.stageTarget || bStage * meta.step);
+        const bGoal = Number(pendingBurst.stageGoal || bStage * meta.step);
         const bMin = Number(pendingBurst.minReward || bStage * 100);
         const bMax = Number(pendingBurst.maxReward || bStage * 100 + 400);
         if (titleEl) titleEl.textContent = `💥 انفجار المرحلة ${bStage}`;
         if (rewardRangeEl) rewardRangeEl.textContent = `الجائزة: ${bMin} - ${bMax}`;
-        if (spanEl) spanEl.textContent = `المرحلة ${bStage}: 0 → ${bTarget}`;
+        if (spanEl) spanEl.textContent = `المرحلة ${bStage}: 0 → ${bGoal} نقرة`;
         if (fillEl) fillEl.style.width = "100%";
-        if (pctEl) pctEl.textContent = `100% (${bTarget}/${bTarget})`;
+        if (pctEl) pctEl.textContent = `${bGoal} / ${bGoal} نقرة (100%)`;
         if (remEl) remEl.textContent = "شاهد إعلاناً لاستلام الجائزة";
         if (claimBtn) {
           claimBtn.classList.add("visible");
@@ -1332,10 +1339,10 @@
       } else {
         if (titleEl) titleEl.textContent = `المرحلة ${meta.stageNumber}`;
         if (rewardRangeEl) rewardRangeEl.textContent = `الجائزة: ${meta.minReward} - ${meta.maxReward}`;
-        if (spanEl) spanEl.textContent = `المرحلة ${meta.stageNumber}: 0 → ${meta.stageTarget}`;
+        if (spanEl) spanEl.textContent = `المرحلة ${meta.stageNumber}: 0 → ${meta.stageGoal} نقرة`;
         if (fillEl) fillEl.style.width = `${meta.percent}%`;
-        if (pctEl) pctEl.textContent = `${meta.percent}% (${meta.progressInStage}/${meta.stageTarget})`;
-        if (remEl) remEl.textContent = `متبقي ${meta.remainingInStage} للانفجار`;
+        if (pctEl) pctEl.textContent = `${meta.shownClicks} / ${meta.stageGoal} نقرة (${meta.percent}%)`;
+        if (remEl) remEl.textContent = `متبقي ${meta.remainingInStage} نقرة`;
         if (claimBtn) {
           claimBtn.classList.remove("visible");
           claimBtn.disabled = true;
@@ -1359,7 +1366,7 @@
       updateTurboButtonUI();
     }
 
-    function triggerGiftExplosionEffect(stageNumber, stageTarget, nextEmoji, minReward, maxReward) {
+    function triggerGiftExplosionEffect(stageNumber, stageGoal, nextEmoji, minReward, maxReward) {
       const zone = document.getElementById("tapZone");
       const coinBtn = document.getElementById("coinBtn");
       if (!zone) return;
@@ -1390,10 +1397,10 @@
       burstTxt.style.left = "50%";
       burstTxt.style.top = "38%";
       burstTxt.style.transform = "translateX(-50%)";
-      burstTxt.textContent = `💥 0→${stageTarget}`;
+      burstTxt.textContent = `💥 ${stageGoal}/${stageGoal}`;
       zone.appendChild(burstTxt);
       setTimeout(() => burstTxt.remove(), 850);
-      showToast(`💥 اكتملت المرحلة ${stageNumber} (0→${stageTarget})! شاهد إعلاناً لاستلام (${minReward}-${maxReward})`);
+      showToast(`💥 اكتملت المرحلة ${stageNumber} (${stageGoal} نقرة)! شاهد إعلاناً لاستلام (${minReward}-${maxReward})`);
     }
 
     async function claimPendingStageBurst() {
@@ -2468,12 +2475,14 @@
       playTone("tap");
       const step = getStageStep();
       const tapGain = getTapWeight();
-      const prevClicks = Math.max(0, Number(state.clicks || 0));
-      const prevStage = Math.floor(prevClicks / step);
-      const nextClicks = prevClicks + tapGain;
-      state.clicks = nextClicks;
-      const nextStage = Math.floor(nextClicks / step);
-      const crossedStage = nextStage > prevStage;
+      const stageNumber = getCurrentStageNumber();
+      const stageGoal = stageNumber * step;
+      const prevStageClicks = Math.max(0, Number(state.stageClicks || 0));
+      const nextStageClicks = prevStageClicks + tapGain;
+      const reachedGoal = nextStageClicks >= stageGoal;
+
+      state.clicks = Math.max(0, Number(state.clicks || 0)) + tapGain;
+      state.stageClicks = reachedGoal ? stageGoal : nextStageClicks;
 
       boxInfo.dailyTaps = Number(boxInfo.dailyTaps || 0) + 1;
       dailyChallenge.tapsToday = Number(dailyChallenge.tapsToday || 0) + 1;
@@ -2494,32 +2503,30 @@
       });
       pendingTaps += tapGain;
 
-      if (crossedStage) {
-        const finishedStageNum = prevStage + 1;
-        const finishedStageTarget = finishedStageNum * step;
-        const minR = finishedStageNum * 100;
-        const maxR = finishedStageNum * 100 + 400;
+      if (reachedGoal) {
+        const minR = stageNumber * 100;
+        const maxR = stageNumber * 100 + 400;
         if (!state.pendingStageBurst) {
           state.pendingStageBurst = {
-            stageNumber: finishedStageNum,
-            stageTarget: finishedStageTarget,
+            stageNumber: stageNumber,
+            stageGoal: stageGoal,
             minReward: minR,
             maxReward: maxR
           };
         }
-        const nextEmoji = GIFT_EMOJIS[nextStage % GIFT_EMOJIS.length];
+        const curEmoji = GIFT_EMOJIS[(stageNumber - 1) % GIFT_EMOJIS.length];
         renderUI();
-        triggerGiftExplosionEffect(finishedStageNum, finishedStageTarget, nextEmoji, minR, maxR);
+        triggerGiftExplosionEffect(stageNumber, stageGoal, curEmoji, minR, maxR);
       } else {
         renderUI();
         const clientX = e.clientX || 180;
         const clientY = e.clientY || 320;
-        const curEmoji = GIFT_EMOJIS[nextStage % GIFT_EMOJIS.length];
+        const curEmoji = GIFT_EMOJIS[(stageNumber - 1) % GIFT_EMOJIS.length];
         spawnFloatingText(clientX, clientY, `${curEmoji} +${tapGain}`);
       }
 
       clearTimeout(tapFlushTimer);
-      tapFlushTimer = setTimeout(flushTaps, crossedStage ? 120 : 650);
+      tapFlushTimer = setTimeout(flushTaps, reachedGoal ? 120 : 650);
     });
 
     async function spinWheel() {
