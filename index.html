@@ -1705,7 +1705,7 @@
           body: JSON.stringify({ adToken })
         });
         const data = await res.json();
-                          if (data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
@@ -1713,8 +1713,6 @@
           if (data.achievements) achievementsList = data.achievements;
           playTone("win");
           showToast(`+${data.reward || 0} نقطة`, "success");
-        } else {
-
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
           showToast("تعذر استلام الجائزة بعد الإعلان", "warn");
