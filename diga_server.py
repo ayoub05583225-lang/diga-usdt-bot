@@ -21,6 +21,11 @@ USERS_TABLE = os.environ.get("SUPABASE_USERS_TABLE", "users").strip() or "users"
 WITHDRAWS_TABLE = os.environ.get("SUPABASE_WITHDRAWS_TABLE", "diga_withdraws").strip() or "diga_withdraws"
 CHANNEL_USERNAME = os.environ.get("CHANNEL_USERNAME", "@ayoubhub").strip()
 
+INIT_DATA_MAX_AGE_SEC = int(os.environ.get("INIT_DATA_MAX_AGE_SEC", "86400"))
+MAX_BODY_BYTES = int(os.environ.get("MAX_BODY_BYTES", str(64 * 1024)))
+LEADERBOARD_CACHE_TTL_SEC = float(os.environ.get("LEADERBOARD_CACHE_TTL_SEC", "15"))
+CLOUD_USER_SYNC_TTL_SEC = float(os.environ.get("CLOUD_USER_SYNC_TTL_SEC", "20"))
+
 MIN_WITHDRAW = int(os.environ.get("MIN_WITHDRAW", "25000"))
 MIN_ADS_FOR_WITHDRAW = int(os.environ.get("MIN_ADS_FOR_WITHDRAW", "5"))
 MIN_REFS_FOR_WITHDRAW = int(os.environ.get("MIN_REFS_FOR_WITHDRAW", "1"))
@@ -95,10 +100,18 @@ RANKS = [
     (25000, "💎 ماسي"),
 ]
 
+FILE_LOCK = threading.RLock()
+STATE_LOCK = threading.RLock()
 USER_LOCKS_GUARD = threading.Lock()
 USER_LOCKS = {}
 AD_TOKENS_LOCK = threading.Lock()
 AD_TOKENS = {}
+
+USERS_CACHE = {}
+USERS_CLOUD_LAST_SYNC = {}
+WITHDRAWS_CACHE = []
+WITHDRAWS_LOADED_ONCE = False
+LEADERBOARD_CACHE = {"ts": 0.0, "data": []}
 
 
 def get_user_lock(user_id):
@@ -173,7 +186,7 @@ def supabase_enabled():
     return bool(SUPABASE_URL and SUPABASE_KEY)
 
 
-def supabase_request(method, path, payload=None, params=None):
+def supabase_request(method, path, payload=None, params=None, prefer=None):
     if not supabase_enabled():
         return False, None
     query = ""
@@ -184,7 +197,7 @@ def supabase_request(method, path, payload=None, params=None):
         "apikey": SUPABASE_KEY,
         "Authorization": f"Bearer {SUPABASE_KEY}",
         "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates,return=representation",
+        "Prefer": prefer or "resolution=merge-duplicates,return=minimal",
     }
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
@@ -206,50 +219,42 @@ def supabase_request(method, path, payload=None, params=None):
 
 
 def read_local_json(path, default):
-    if not os.path.exists(path):
-        return default
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            return data if isinstance(data, type(default)) else default
-    except Exception as e:
-        print(f"[Local JSON Read Error] {path}: {e}")
-        return default
+    with FILE_LOCK:
+        if not os.path.exists(path):
+            return default
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, type(default)) else default
+        except Exception as e:
+            print(f"[Local JSON Read Error] {path}: {e}")
+            return default
 
 
 def write_local_json(path, data):
-    tmp_path = f"{path}.tmp"
-    try:
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        os.replace(tmp_path, path)
-    except Exception as e:
-        print(f"[Local JSON Write Error] {path}: {e}")
+    with FILE_LOCK:
+        tmp_path = f"{path}.{threading.get_ident()}.tmp"
+        try:
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            os.replace(tmp_path, path)
+        except Exception as e:
+            print(f"[Local JSON Write Error] {path}: {e}")
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except Exception:
+                pass
 
 
-def load_all_users():
+def warm_local_caches():
+    global USERS_CACHE, WITHDRAWS_CACHE, WITHDRAWS_LOADED_ONCE
     local_users = read_local_json(DB_FILE, {})
-    if not supabase_enabled():
-        return local_users
-
-    ok, rows = supabase_request("GET", USERS_TABLE, params={"select": "user_id,data", "limit": "5000"})
-    if not ok or not isinstance(rows, list):
-        print(f"[Sync Warning] Falling back to local users cache due to {USERS_TABLE} read failure.")
-        return local_users
-
-    merged = dict(local_users)
-    for row in rows:
-        uid = str(row.get("user_id") or "")
-        u_data = row.get("data")
-        if uid and isinstance(u_data, dict):
-            existing = dict(merged.get(uid) or {})
-            existing.update(u_data)
-            existing["user_id"] = uid
-            merged[uid] = existing
-
-    if merged:
-        write_local_json(DB_FILE, merged)
-    return merged
+    local_withdraws = read_local_json(WITHDRAWS_FILE, [])
+    with STATE_LOCK:
+        USERS_CACHE = dict(local_users) if isinstance(local_users, dict) else {}
+        WITHDRAWS_CACHE = list(local_withdraws) if isinstance(local_withdraws, list) else []
+        WITHDRAWS_LOADED_ONCE = True
 
 
 def load_single_user_from_cloud(user_id):
@@ -259,6 +264,7 @@ def load_single_user_from_cloud(user_id):
         "GET",
         USERS_TABLE,
         params={"select": "user_id,data", "user_id": f"eq.{user_id}", "limit": "1"},
+        prefer="return=representation",
     )
     if ok and isinstance(rows, list) and len(rows) > 0:
         u_data = rows[0].get("data")
@@ -268,46 +274,60 @@ def load_single_user_from_cloud(user_id):
     return None
 
 
-def save_user(user_obj, all_users_cache=None):
+def save_user(user_obj):
     uid = str(user_obj.get("user_id") or "")
     if not uid:
         return False
 
-    if isinstance(all_users_cache, dict):
-        all_users_cache[uid] = user_obj
-        if all_users_cache:
-            write_local_json(DB_FILE, all_users_cache)
-    else:
-        local_users = read_local_json(DB_FILE, {})
-        local_users[uid] = user_obj
-        write_local_json(DB_FILE, local_users)
+    with STATE_LOCK:
+        USERS_CACHE[uid] = user_obj
+        snapshot = dict(USERS_CACHE)
+        USERS_CLOUD_LAST_SYNC[uid] = time.time()
+
+    write_local_json(DB_FILE, snapshot)
 
     if supabase_enabled():
         ok, _ = supabase_request(
             "POST",
             USERS_TABLE,
             payload=[{"user_id": uid, "data": user_obj}],
+            prefer="resolution=merge-duplicates,return=minimal",
         )
         if not ok:
-            print(f"[Sync Warning] User {uid} saved locally; cloud upsert will retry on next sync.")
+            print(f"[Sync Warning] User {uid} saved locally; cloud upsert will retry later.")
             return False
     return True
 
 
-def load_withdraws():
+def load_withdraws(force_cloud=False):
+    global WITHDRAWS_CACHE, WITHDRAWS_LOADED_ONCE
+    with STATE_LOCK:
+        if WITHDRAWS_LOADED_ONCE and not force_cloud:
+            return list(WITHDRAWS_CACHE)
+
     local_list = read_local_json(WITHDRAWS_FILE, [])
+    if not isinstance(local_list, list):
+        local_list = []
+
     if not supabase_enabled():
-        return local_list
+        with STATE_LOCK:
+            WITHDRAWS_CACHE = list(local_list)
+            WITHDRAWS_LOADED_ONCE = True
+        return list(local_list)
 
     ok, rows = supabase_request(
         "GET",
         WITHDRAWS_TABLE,
         params={"select": "id,data", "order": "created_at.desc", "limit": "500"},
+        prefer="return=representation",
     )
     if not ok or not isinstance(rows, list):
-        return local_list
+        with STATE_LOCK:
+            WITHDRAWS_CACHE = list(local_list)
+            WITHDRAWS_LOADED_ONCE = True
+        return list(local_list)
 
-    cloud_items = []
+    merged = []
     seen_ids = set()
     for r in rows:
         item = r.get("data")
@@ -315,35 +335,37 @@ def load_withdraws():
             wid = str(item.get("id") or r.get("id") or "")
             if wid and wid not in seen_ids:
                 seen_ids.add(wid)
-                cloud_items.append(item)
+                merged.append(item)
 
     for item in local_list:
         wid = str(item.get("id") or "")
         if wid and wid not in seen_ids:
             seen_ids.add(wid)
-            cloud_items.append(item)
+            merged.append(item)
 
-    if cloud_items:
-        write_local_json(WITHDRAWS_FILE, cloud_items)
-    return cloud_items
+    with STATE_LOCK:
+        WITHDRAWS_CACHE = list(merged)
+        WITHDRAWS_LOADED_ONCE = True
+    write_local_json(WITHDRAWS_FILE, merged)
+    return merged
 
 
-def save_withdraw_item(withdraw_item, all_withdraws_cache=None):
+def save_withdraw_item(withdraw_item):
+    global WITHDRAWS_LOADED_ONCE
     wid = str(withdraw_item.get("id") or "")
     if not wid:
         return False
 
-    if isinstance(all_withdraws_cache, list):
-        existing_idx = next((i for i, x in enumerate(all_withdraws_cache) if str(x.get("id")) == wid), None)
+    with STATE_LOCK:
+        existing_idx = next((i for i, x in enumerate(WITHDRAWS_CACHE) if str(x.get("id")) == wid), None)
         if existing_idx is not None:
-            all_withdraws_cache[existing_idx] = withdraw_item
+            WITHDRAWS_CACHE[existing_idx] = withdraw_item
         else:
-            all_withdraws_cache.insert(0, withdraw_item)
-        write_local_json(WITHDRAWS_FILE, all_withdraws_cache)
-    else:
-        items = read_local_json(WITHDRAWS_FILE, [])
-        items.insert(0, withdraw_item)
-        write_local_json(WITHDRAWS_FILE, items)
+            WITHDRAWS_CACHE.insert(0, withdraw_item)
+        snapshot = list(WITHDRAWS_CACHE)
+        WITHDRAWS_LOADED_ONCE = True
+
+    write_local_json(WITHDRAWS_FILE, snapshot)
 
     if supabase_enabled():
         ok, _ = supabase_request(
@@ -355,9 +377,54 @@ def save_withdraw_item(withdraw_item, all_withdraws_cache=None):
                 "data": withdraw_item,
                 "created_at": datetime.now(timezone.utc).isoformat(),
             },
+            prefer="resolution=merge-duplicates,return=minimal",
         )
         return ok
     return True
+
+
+def fetch_leaderboard_cached():
+    now = time.time()
+    with STATE_LOCK:
+        if now - LEADERBOARD_CACHE["ts"] < LEADERBOARD_CACHE_TTL_SEC and LEADERBOARD_CACHE["data"]:
+            return list(LEADERBOARD_CACHE["data"])
+        local_users = dict(USERS_CACHE)
+
+    users_map = dict(local_users)
+    if supabase_enabled():
+        ok, rows = supabase_request(
+            "GET",
+            USERS_TABLE,
+            params={"select": "user_id,data", "limit": "500"},
+            prefer="return=representation",
+        )
+        if ok and isinstance(rows, list):
+            for row in rows:
+                uid = str(row.get("user_id") or "")
+                u_data = row.get("data")
+                if uid and isinstance(u_data, dict):
+                    merged = dict(users_map.get(uid) or {})
+                    merged.update(u_data)
+                    merged["user_id"] = uid
+                    users_map[uid] = merged
+
+    ranked = sorted(
+        users_map.values(),
+        key=lambda x: int(x.get("balance") or 0),
+        reverse=True,
+    )[:25]
+    board = [
+        {
+            "name": u.get("name") or "لاعب",
+            "balance": int(u.get("balance") or 0),
+            "rank": get_rank_info(u.get("balance") or 0)["name"],
+        }
+        for u in ranked
+    ]
+    with STATE_LOCK:
+        LEADERBOARD_CACHE["ts"] = now
+        LEADERBOARD_CACHE["data"] = list(board)
+    return board
 
 
 def create_default_user(user_id, name="لاعب"):
@@ -514,22 +581,34 @@ def normalize_user_state(u, name_hint=None):
     return u
 
 
-def get_or_create_user(users, user_id, name="لاعب", allow_create=True):
+def get_or_create_user(user_id, name="لاعب", allow_create=True, force_cloud_sync=False):
     uid = str(user_id)
-    if supabase_enabled():
-        cloud_u = load_single_user_from_cloud(uid)
-        if isinstance(cloud_u, dict):
-            existing = dict(users.get(uid) or {})
-            existing.update(cloud_u)
-            existing["user_id"] = uid
-            users[uid] = existing
+    now = time.time()
 
-    if uid not in users:
+    with STATE_LOCK:
+        cached = USERS_CACHE.get(uid)
+        last_sync = USERS_CLOUD_LAST_SYNC.get(uid, 0.0)
+        needs_cloud = supabase_enabled() and (force_cloud_sync or cached is None or (now - last_sync > CLOUD_USER_SYNC_TTL_SEC))
+
+    if needs_cloud:
+        cloud_u = load_single_user_from_cloud(uid)
+        with STATE_LOCK:
+            USERS_CLOUD_LAST_SYNC[uid] = time.time()
+            if isinstance(cloud_u, dict):
+                merged = dict(USERS_CACHE.get(uid) or {})
+                merged.update(cloud_u)
+                merged["user_id"] = uid
+                USERS_CACHE[uid] = merged
+                cached = merged
+
+    if cached is None:
         if not allow_create:
             return None
-        users[uid] = create_default_user(uid, name=name)
+        cached = create_default_user(uid, name=name)
+        with STATE_LOCK:
+            USERS_CACHE[uid] = cached
 
-    return normalize_user_state(users[uid], name_hint=name)
+    return normalize_user_state(cached, name_hint=name)
 
 
 def get_games_info(u):
@@ -661,19 +740,26 @@ def get_achievements_payload(u):
 
 
 def verify_telegram_init_data(init_data):
-    if not init_data:
+    if not BOT_TOKEN or not init_data:
         return None
     parsed = dict(urllib.parse.parse_qsl(init_data, keep_blank_values=True))
     received_hash = parsed.pop("hash", "")
     if not received_hash:
         return None
 
-    if BOT_TOKEN:
-        data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
-        secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode("utf-8"), hashlib.sha256).digest()
-        computed_hash = hmac.new(secret_key, data_check_string.encode("utf-8"), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(computed_hash, received_hash):
-            return None
+    try:
+        auth_date = int(parsed.get("auth_date") or "0")
+    except ValueError:
+        return None
+    now = int(time.time())
+    if auth_date <= 0 or (now - auth_date) > INIT_DATA_MAX_AGE_SEC or auth_date > (now + 60):
+        return None
+
+    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
+    secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode("utf-8"), hashlib.sha256).digest()
+    computed_hash = hmac.new(secret_key, data_check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(computed_hash, received_hash):
+        return None
 
     user_raw = parsed.get("user")
     if not user_raw:
@@ -761,7 +847,7 @@ class GameHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             length = 0
-        if length <= 0:
+        if length <= 0 or length > MAX_BODY_BYTES:
             return {}
         raw = self.rfile.read(length)
         try:
@@ -786,20 +872,7 @@ class GameHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/leaderboard":
-            users = load_all_users()
-            ranked = sorted(
-                users.values(),
-                key=lambda x: int(x.get("balance") or 0),
-                reverse=True,
-            )[:25]
-            board = [
-                {
-                    "name": u.get("name") or "لاعب",
-                    "balance": int(u.get("balance") or 0),
-                    "rank": get_rank_info(u.get("balance") or 0)["name"],
-                }
-                for u in ranked
-            ]
+            board = fetch_leaderboard_cached()
             self.send_json(200, {"ok": True, "leaderboard": board})
             return
 
@@ -825,13 +898,18 @@ class GameHandler(BaseHTTPRequestHandler):
         user_lock = get_user_lock(tg_user["id"])
 
         with user_lock:
-            users = load_all_users()
-            u = get_or_create_user(users, tg_user["id"], name=tg_user["name"], allow_create=True)
-            self._handle_authed_post(path, body, tg_user, users, u)
+            force_sync = path == "/api/session"
+            u = get_or_create_user(
+                tg_user["id"],
+                name=tg_user["name"],
+                allow_create=True,
+                force_cloud_sync=force_sync,
+            )
+            self._handle_authed_post(path, body, tg_user, u)
 
-    def _handle_authed_post(self, path, body, tg_user, users, u):
+    def _handle_authed_post(self, path, body, tg_user, u):
         if path == "/api/session":
-            save_user(u, users)
+            save_user(u)
             withdraws = load_withdraws()
             self.send_json(200, {
                 "ok": True,
@@ -874,7 +952,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 return
             u["adsToday"] = int(u.get("adsToday") or 0) + 1
             u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
-            save_user(u, users)
+            save_user(u)
             self.send_json(200, {
                 "ok": True,
                 "durationSec": 30,
@@ -893,7 +971,7 @@ class GameHandler(BaseHTTPRequestHandler):
             reward = DAILY_LUCK_CARD_REWARD + bonus
             u["dailyLuckCardClaimedDate"] = t_key
             u["balance"] = int(u.get("balance") or 0) + reward
-            save_user(u, users)
+            save_user(u)
             msg = f"🃏 بطاقة حظ اليوم: +{reward} نقطة" + (f" ({note})" if note else "")
             self.send_json(200, {
                 "ok": True,
@@ -935,7 +1013,7 @@ class GameHandler(BaseHTTPRequestHandler):
 
             bonus_txt = f" (+{streak_bonus} مكافأة سلسلة)" if streak_bonus > 0 else ""
             msg = f"{prize['msg']}{bonus_txt}"
-            save_user(u, users)
+            save_user(u)
             self.send_json(200, {
                 "ok": True,
                 "message": msg,
@@ -960,7 +1038,7 @@ class GameHandler(BaseHTTPRequestHandler):
             u["arcadeLeftToday"] = int(u["arcadeLeftToday"]) - 1
             if reward > 0:
                 u["balance"] = int(u.get("balance") or 0) + reward
-            save_user(u, users)
+            save_user(u)
             self.send_json(200, {
                 "ok": True,
                 "reward": reward,
@@ -995,7 +1073,7 @@ class GameHandler(BaseHTTPRequestHandler):
             u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
             u[used_field] = used_today + 1
             u[left_field] = int(u.get(left_field) or 0) + 1
-            save_user(u, users)
+            save_user(u)
             self.send_json(200, {"ok": True, "user": u, "games": get_games_info(u)})
             return
 
@@ -1026,7 +1104,7 @@ class GameHandler(BaseHTTPRequestHandler):
             u["lastTapAt"] = now
             u["clicks"] = max(0, int(u.get("clicks") or 0)) + applied_taps
             u["dailyTaps"] = int(u.get("dailyTaps") or 0) + applied_taps
-            save_user(u, users)
+            save_user(u)
 
             self.send_json(200, {
                 "ok": True,
@@ -1078,7 +1156,7 @@ class GameHandler(BaseHTTPRequestHandler):
             u["adsToday"] = int(u.get("adsToday") or 0) + 1
             u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
             u["balance"] = int(u.get("balance") or 0) + total_reward
-            save_user(u, users)
+            save_user(u)
 
             self.send_json(200, {
                 "ok": True,
@@ -1112,7 +1190,7 @@ class GameHandler(BaseHTTPRequestHandler):
             u["adsToday"] = int(u.get("adsToday") or 0) + 1
             u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
             u["balance"] = int(u.get("balance") or 0) + bonus
-            save_user(u, users)
+            save_user(u)
 
             self.send_json(200, {
                 "ok": True,
@@ -1142,7 +1220,7 @@ class GameHandler(BaseHTTPRequestHandler):
             total_coins = int(prize["coins"]) + bonus
             if total_coins > 0:
                 u["balance"] = int(u.get("balance") or 0) + total_coins
-            save_user(u, users)
+            save_user(u)
             self.send_json(200, {
                 "ok": True,
                 "prize": prize,
@@ -1172,7 +1250,7 @@ class GameHandler(BaseHTTPRequestHandler):
             u["adsToday"] = int(u.get("adsToday") or 0) + 1
             u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
             u["balance"] = int(u.get("balance") or 0) + reward
-            save_user(u, users)
+            save_user(u)
             self.send_json(200, {
                 "ok": True,
                 "reward": reward,
@@ -1198,7 +1276,7 @@ class GameHandler(BaseHTTPRequestHandler):
             u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
             u["adSpinsEarnedToday"] = earned + 1
             u["freeSpinsToday"] = int(u.get("freeSpinsToday") or 0) + 1
-            save_user(u, users)
+            save_user(u)
             self.send_json(200, {"ok": True, "user": u, "spin": get_spin_info(u)})
             return
 
@@ -1213,7 +1291,7 @@ class GameHandler(BaseHTTPRequestHandler):
             u["boxOpenedToday"] = True
             u["lastBoxCoinsReward"] = coins_reward
             u["balance"] = int(u.get("balance") or 0) + coins_reward
-            save_user(u, users)
+            save_user(u)
             self.send_json(200, {
                 "ok": True,
                 "reward": {"label": f"+{coins_reward} نقطة", "coins": coins_reward},
@@ -1241,7 +1319,7 @@ class GameHandler(BaseHTTPRequestHandler):
             u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
             u["boxDoubledToday"] = True
             u["balance"] = int(u.get("balance") or 0) + bonus
-            save_user(u, users)
+            save_user(u)
             self.send_json(200, {
                 "ok": True,
                 "bonus": bonus,
@@ -1260,7 +1338,7 @@ class GameHandler(BaseHTTPRequestHandler):
             reward = int(ch["reward"]) + bonus
             u["dailyChallengeClaimedDate"] = today_str()
             u["balance"] = int(u.get("balance") or 0) + reward
-            save_user(u, users)
+            save_user(u)
             self.send_json(200, {
                 "ok": True,
                 "reward": reward,
@@ -1291,7 +1369,7 @@ class GameHandler(BaseHTTPRequestHandler):
             if ach_id in DAILY_TOP_TAP_ACH_IDS:
                 u["dailyTopTapAchDate"] = today_str()
             u["balance"] = int(u.get("balance") or 0) + reward
-            save_user(u, users)
+            save_user(u)
             self.send_json(200, {
                 "ok": True,
                 "reward": reward,
@@ -1312,7 +1390,7 @@ class GameHandler(BaseHTTPRequestHandler):
                     return
                 u["balance"] = int(u["balance"]) - cost
                 u["adSpinCap"] = min(7, cur_cap + 1)
-                save_user(u, users)
+                save_user(u)
                 self.send_json(200, {
                     "ok": True,
                     "user": u,
@@ -1330,7 +1408,7 @@ class GameHandler(BaseHTTPRequestHandler):
                     return
                 u["balance"] = int(u["balance"]) - cost
                 u["stageStep"] = max(MIN_STAGE_STEP, cur_step - STAGE_STEP_DECREMENT)
-                save_user(u, users)
+                save_user(u)
                 self.send_json(200, {
                     "ok": True,
                     "user": u,
@@ -1361,7 +1439,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 u["lastCheckinDate"] = t_key
                 u.setdefault("claimed", {})[checkin_key] = True
                 u["balance"] = int(u.get("balance") or 0) + reward
-                save_user(u, users)
+                save_user(u)
                 self.send_json(200, {
                     "ok": True,
                     "reward": reward,
@@ -1387,7 +1465,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 reward = 150
                 u.setdefault("claimed", {})["join_channel"] = True
                 u["balance"] = int(u.get("balance") or 0) + reward
-                save_user(u, users)
+                save_user(u)
                 self.send_json(200, {
                     "ok": True,
                     "reward": reward,
@@ -1407,7 +1485,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 u["adsToday"] = int(u.get("adsToday") or 0) + 1
                 u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
                 u["balance"] = int(u.get("balance") or 0) + reward
-                save_user(u, users)
+                save_user(u)
                 self.send_json(200, {
                     "ok": True,
                     "reward": reward,
@@ -1424,17 +1502,19 @@ class GameHandler(BaseHTTPRequestHandler):
             if not ref_id or ref_id == str(tg_user["id"]) or u.get("referredBy"):
                 self.send_json(200, {"ok": False, "error": "invalid_referral", "user": u})
                 return
-            ref_user = get_or_create_user(users, ref_id, allow_create=False)
-            if not ref_user:
-                self.send_json(200, {"ok": False, "error": "referrer_not_found", "user": u})
-                return
-            bonus = 100
-            u["referredBy"] = ref_id
-            ref_user["refCount"] = int(ref_user.get("refCount") or 0) + 1
-            ref_user["refEarn"] = int(ref_user.get("refEarn") or 0) + bonus
-            ref_user["balance"] = int(ref_user.get("balance") or 0) + bonus
-            save_user(u, users)
-            save_user(ref_user, users)
+            ref_lock = get_user_lock(ref_id)
+            with ref_lock:
+                ref_user = get_or_create_user(ref_id, allow_create=False)
+                if not ref_user:
+                    self.send_json(200, {"ok": False, "error": "referrer_not_found", "user": u})
+                    return
+                bonus = 100
+                u["referredBy"] = ref_id
+                ref_user["refCount"] = int(ref_user.get("refCount") or 0) + 1
+                ref_user["refEarn"] = int(ref_user.get("refEarn") or 0) + bonus
+                ref_user["balance"] = int(ref_user.get("balance") or 0) + bonus
+                save_user(u)
+                save_user(ref_user)
             self.send_json(200, {"ok": True, "user": u, "rank": get_rank_info(u["balance"])})
             return
 
@@ -1470,9 +1550,8 @@ class GameHandler(BaseHTTPRequestHandler):
                 return
 
             u["balance"] = int(u["balance"]) - amount
-            save_user(u, users)
+            save_user(u)
 
-            withdraws = load_withdraws()
             usdt_amount = round(amount / max(1, POINTS_PER_USDT), 3)
             dzd_amount = round(usdt_amount * DZD_PER_USDT, 0) if method == "ccp" else None
             w_item = {
@@ -1487,7 +1566,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 "status": "pending",
                 "created_at": int(time.time()),
             }
-            save_withdraw_item(w_item, withdraws)
+            save_withdraw_item(w_item)
             self.send_json(200, {
                 "ok": True,
                 "withdraw": w_item,
@@ -1500,12 +1579,14 @@ class GameHandler(BaseHTTPRequestHandler):
 
 
 def run_server():
-    users = load_all_users()
-    withdraws = load_withdraws()
+    warm_local_caches()
+    withdraws = load_withdraws(force_cloud=True)
+    with STATE_LOCK:
+        users_count = len(USERS_CACHE)
     print(
         f"[DiGa Server] Starting on port {PORT} | "
         f"Supabase={'ON' if supabase_enabled() else 'OFF'} | "
-        f"Table={USERS_TABLE} | Users={len(users)} | Withdraws={len(withdraws)}"
+        f"Table={USERS_TABLE} | Users={users_count} | Withdraws={len(withdraws)}"
     )
     server = ThreadingHTTPServer(("0.0.0.0", PORT), GameHandler)
     server.serve_forever()
