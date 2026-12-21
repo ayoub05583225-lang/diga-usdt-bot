@@ -3341,18 +3341,65 @@
     }, 1000);
 
     async function initSession() {
-      buildWheelLabels();
-      updateDailyCountdown();
-      updateWithdrawMethodUI();
-      updateSoundBtn();
-      updateGiftCircleUI();
-      const initData = getInitData();
-      if (!initData) {
-        document.getElementById("userBadge").textContent = "خارج تيليغرام";
-        showToast("افتح التطبيق من داخل بوت تيليغرام", "warn");
-        renderUI();
-        return;
+    async function initSession() {
+  buildWheelLabels();
+  updateDailyCountdown();
+  updateWithdrawMethodUI();
+  updateSoundBtn();
+  updateGiftCircleUI();
+  const initData = getInitData();
+  if (!initData) {
+    document.getElementById("userBadge").textContent = "خارج تيليغرام";
+    showToast("افتح التطبيق من داخل بوت تيليغرام", "warn");
+    renderUI();
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/session", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telegram-Init-Data": initData
       }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      document.getElementById("userBadge").textContent = `خطأ ${res.status}`;
+      showToast(`فشل التحقق من الجلسة (${data.error || res.status})`, "warn");
+      renderUI();
+      return;
+    }
+    if (data.ok && data.user) {
+      state = Object.assign({}, state, data.user);
+      if (data.channel) channelHandle = data.channel;
+      if (data.minWithdraw) minWithdraw = data.minWithdraw;
+      if (typeof data.minAdsForWithdraw === "number") minAdsForWithdraw = data.minAdsForWithdraw;
+      if (typeof data.minRefsForWithdraw === "number") minRefsForWithdraw = data.minRefsForWithdraw;
+      if (data.dailyAdLimit) dailyAdLimit = data.dailyAdLimit;
+      if (typeof data.pointsPerUsdt === "number") pointsPerUsdt = data.pointsPerUsdt;
+      if (typeof data.dzdPerUsdt === "number") dzdPerUsdt = data.dzdPerUsdt;
+      if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
+      if (data.dailyLuckCardReward) dailyLuckCardReward = data.dailyLuckCardReward;
+      if (data.spin) spinInfo = Object.assign({}, spinInfo, data.spin);
+      if (data.mysteryBox) boxInfo = data.mysteryBox;
+      if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
+      if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
+      if (data.rank) rankInfo = data.rank;
+      if (data.achievements) achievementsList = data.achievements;
+      if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
+      if (Array.isArray(data.withdraws)) withdrawHistory = data.withdraws;
+    } else {
+      document.getElementById("userBadge").textContent = "خطأ جلسة";
+      showToast("تعذر التحقق من جلسة تيليغرام", "warn");
+    }
+  } catch (e) {
+    document.getElementById("userBadge").textContent = "خطأ اتصال";
+    showToast("تعذر تحميل بيانات الحساب", "warn");
+  }
+  renderUI();
+}
+
 
       try {
         const res = await fetch("/api/session", {
