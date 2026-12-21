@@ -1705,15 +1705,15 @@
           body: JSON.stringify({ adToken })
         });
         const data = await res.json();
-        if (data.ok && data.user) {
-          state = Object.assign({}, state, data.user);
-          if (data.rank) rankInfo = data.rank;
-          playTone("win");
-          const extras = [];
-          if (Number(data.streakBonus || 0) > 0) extras.push(`+${data.streakBonus} سلسلة`);
-          if (Number(data.bossBonus || 0) > 0) extras.push(`+${data.bossBonus} غارة`);
-          const extraTxt = extras.length ? ` (${extras.join(" | ")})` : "";
-          showToast(`🎉 تم تأكيد الإعلان واستلام +${data.reward || 0} نقطة${extraTxt}!`, "success");
+                  if (data.ok && data.user) {
+            state = Object.assign({}, state, data.user);
+            if (data.mysteryBox) boxInfo = data.mysteryBox;
+            if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
+            if (data.rank) rankInfo = data.rank;
+            if (data.achievements) achievementsList = data.achievements;
+            renderUI();
+          }
+
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
           showToast("تعذر استلام الجائزة بعد الإعلان", "warn");
