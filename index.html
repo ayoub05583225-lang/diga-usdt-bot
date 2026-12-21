@@ -1705,14 +1705,15 @@
           body: JSON.stringify({ adToken })
         });
         const data = await res.json();
-                  if (data.ok && data.user) {
-            state = Object.assign({}, state, data.user);
-            if (data.mysteryBox) boxInfo = data.mysteryBox;
-            if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
-            if (data.rank) rankInfo = data.rank;
-            if (data.achievements) achievementsList = data.achievements;
-            renderUI();
-          }
+                          if (data.ok && data.user) {
+          state = Object.assign({}, state, data.user);
+          if (data.mysteryBox) boxInfo = data.mysteryBox;
+          if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
+          if (data.rank) rankInfo = data.rank;
+          if (data.achievements) achievementsList = data.achievements;
+          playTone("win");
+          showToast(`+${data.reward || 0} نقطة`, "success");
+        } else {
 
         } else {
           if (data.user) state = Object.assign({}, state, data.user);
