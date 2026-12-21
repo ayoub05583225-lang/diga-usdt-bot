@@ -20,6 +20,8 @@ SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 USERS_TABLE = os.environ.get("SUPABASE_USERS_TABLE", "users").strip() or "users"
 WITHDRAWS_TABLE = os.environ.get("SUPABASE_WITHDRAWS_TABLE", "diga_withdraws").strip() or "diga_withdraws"
 CHANNEL_USERNAME = os.environ.get("CHANNEL_USERNAME", "@ayoubhub").strip()
+ALLOWED_ORIGIN = os.environ.get("ALLOWED_ORIGIN", "").strip()
+MAX_AUTH_AGE_SEC = int(os.environ.get("MAX_AUTH_AGE_SEC", "86400"))
 
 MIN_WITHDRAW = int(os.environ.get("MIN_WITHDRAW", "25000"))
 MIN_ADS_FOR_WITHDRAW = int(os.environ.get("MIN_ADS_FOR_WITHDRAW", "5"))
@@ -94,6 +96,14 @@ RANKS = [
     (10000, "💠 بلاتيني"),
     (25000, "💎 ماسي"),
 ]
+
+STATE_GUARD = threading.Lock()
+USERS_CACHE = {}
+WITHDRAWS_CACHE = []
+USERS_LOADED = False
+WITHDRAWS_LOADED = False
+LEADER_CACHE = {"expires_at": 0.0, "board": []}
+INDEX_HTML_CACHE = {"mtime": 0.0, "content": None}
 
 USER_LOCKS_GUARD = threading.Lock()
 USER_LOCKS = {}
@@ -227,29 +237,29 @@ def write_local_json(path, data):
         print(f"[Local JSON Write Error] {path}: {e}")
 
 
-def load_all_users():
-    local_users = read_local_json(DB_FILE, {})
-    if not supabase_enabled():
-        return local_users
-
-    ok, rows = supabase_request("GET", USERS_TABLE, params={"select": "user_id,data", "limit": "5000"})
-    if not ok or not isinstance(rows, list):
-        print(f"[Sync Warning] Falling back to local users cache due to {USERS_TABLE} read failure.")
-        return local_users
-
-    merged = dict(local_users)
-    for row in rows:
-        uid = str(row.get("user_id") or "")
-        u_data = row.get("data")
-        if uid and isinstance(u_data, dict):
-            existing = dict(merged.get(uid) or {})
-            existing.update(u_data)
-            existing["user_id"] = uid
-            merged[uid] = existing
-
-    if merged:
-        write_local_json(DB_FILE, merged)
-    return merged
+def ensure_users_cache_loaded(force_cloud=False):
+    global USERS_LOADED, USERS_CACHE
+    with STATE_GUARD:
+        if USERS_LOADED and not force_cloud:
+            return USERS_CACHE
+        local_users = read_local_json(DB_FILE, {})
+        merged = dict(local_users) if isinstance(local_users, dict) else {}
+        if supabase_enabled():
+            ok, rows = supabase_request("GET", USERS_TABLE, params={"select": "user_id,data", "limit": "5000"})
+            if ok and isinstance(rows, list):
+                for row in rows:
+                    uid = str(row.get("user_id") or "")
+                    u_data = row.get("data")
+                    if uid and isinstance(u_data, dict):
+                        existing = dict(merged.get(uid) or {})
+                        existing.update(u_data)
+                        existing["user_id"] = uid
+                        merged[uid] = existing
+                if merged:
+                    write_local_json(DB_FILE, merged)
+        USERS_CACHE = merged
+        USERS_LOADED = True
+        return USERS_CACHE
 
 
 def load_single_user_from_cloud(user_id):
@@ -273,14 +283,12 @@ def save_user(user_obj, all_users_cache=None):
     if not uid:
         return False
 
-    if isinstance(all_users_cache, dict):
-        all_users_cache[uid] = user_obj
-        if all_users_cache:
-            write_local_json(DB_FILE, all_users_cache)
-    else:
-        local_users = read_local_json(DB_FILE, {})
-        local_users[uid] = user_obj
-        write_local_json(DB_FILE, local_users)
+    with STATE_GUARD:
+        target_cache = all_users_cache if isinstance(all_users_cache, dict) else USERS_CACHE
+        target_cache[uid] = user_obj
+        USERS_CACHE[uid] = user_obj
+        write_local_json(DB_FILE, USERS_CACHE)
+        LEADER_CACHE["expires_at"] = 0.0
 
     if supabase_enabled():
         ok, _ = supabase_request(
@@ -289,43 +297,45 @@ def save_user(user_obj, all_users_cache=None):
             payload=[{"user_id": uid, "data": user_obj}],
         )
         if not ok:
-            print(f"[Sync Warning] User {uid} saved locally; cloud upsert will retry on next sync.")
+            print(f"[Sync Warning] User {uid} saved locally; cloud upsert failed.")
             return False
     return True
 
 
-def load_withdraws():
-    local_list = read_local_json(WITHDRAWS_FILE, [])
-    if not supabase_enabled():
-        return local_list
-
-    ok, rows = supabase_request(
-        "GET",
-        WITHDRAWS_TABLE,
-        params={"select": "id,data", "order": "created_at.desc", "limit": "500"},
-    )
-    if not ok or not isinstance(rows, list):
-        return local_list
-
-    cloud_items = []
-    seen_ids = set()
-    for r in rows:
-        item = r.get("data")
-        if isinstance(item, dict):
-            wid = str(item.get("id") or r.get("id") or "")
-            if wid and wid not in seen_ids:
-                seen_ids.add(wid)
-                cloud_items.append(item)
-
-    for item in local_list:
-        wid = str(item.get("id") or "")
-        if wid and wid not in seen_ids:
-            seen_ids.add(wid)
-            cloud_items.append(item)
-
-    if cloud_items:
-        write_local_json(WITHDRAWS_FILE, cloud_items)
-    return cloud_items
+def ensure_withdraws_cache_loaded(force_cloud=False):
+    global WITHDRAWS_LOADED, WITHDRAWS_CACHE
+    with STATE_GUARD:
+        if WITHDRAWS_LOADED and not force_cloud:
+            return WITHDRAWS_CACHE
+        local_list = read_local_json(WITHDRAWS_FILE, [])
+        items = list(local_list) if isinstance(local_list, list) else []
+        if supabase_enabled():
+            ok, rows = supabase_request(
+                "GET",
+                WITHDRAWS_TABLE,
+                params={"select": "id,data", "order": "created_at.desc", "limit": "500"},
+            )
+            if ok and isinstance(rows, list):
+                cloud_items = []
+                seen_ids = set()
+                for r in rows:
+                    item = r.get("data")
+                    if isinstance(item, dict):
+                        wid = str(item.get("id") or r.get("id") or "")
+                        if wid and wid not in seen_ids:
+                            seen_ids.add(wid)
+                            cloud_items.append(item)
+                for item in items:
+                    wid = str(item.get("id") or "")
+                    if wid and wid not in seen_ids:
+                        seen_ids.add(wid)
+                        cloud_items.append(item)
+                items = cloud_items
+                if items:
+                    write_local_json(WITHDRAWS_FILE, items)
+        WITHDRAWS_CACHE = items
+        WITHDRAWS_LOADED = True
+        return WITHDRAWS_CACHE
 
 
 def save_withdraw_item(withdraw_item, all_withdraws_cache=None):
@@ -333,17 +343,17 @@ def save_withdraw_item(withdraw_item, all_withdraws_cache=None):
     if not wid:
         return False
 
-    if isinstance(all_withdraws_cache, list):
-        existing_idx = next((i for i, x in enumerate(all_withdraws_cache) if str(x.get("id")) == wid), None)
+    with STATE_GUARD:
+        items = list(all_withdraws_cache if isinstance(all_withdraws_cache, list) else WITHDRAWS_CACHE)
+        existing_idx = next((i for i, x in enumerate(items) if str(x.get("id")) == wid), None)
         if existing_idx is not None:
-            all_withdraws_cache[existing_idx] = withdraw_item
+            items[existing_idx] = withdraw_item
         else:
-            all_withdraws_cache.insert(0, withdraw_item)
-        write_local_json(WITHDRAWS_FILE, all_withdraws_cache)
-    else:
-        items = read_local_json(WITHDRAWS_FILE, [])
-        items.insert(0, withdraw_item)
-        write_local_json(WITHDRAWS_FILE, items)
+            items.insert(0, withdraw_item)
+        WITHDRAWS_CACHE[:] = items
+        if isinstance(all_withdraws_cache, list):
+            all_withdraws_cache[:] = items
+        write_local_json(WITHDRAWS_FILE, WITHDRAWS_CACHE)
 
     if supabase_enabled():
         ok, _ = supabase_request(
@@ -514,9 +524,9 @@ def normalize_user_state(u, name_hint=None):
     return u
 
 
-def get_or_create_user(users, user_id, name="لاعب", allow_create=True):
+def get_or_create_user(users, user_id, name="لاعب", allow_create=True, sync_cloud=False):
     uid = str(user_id)
-    if supabase_enabled():
+    if sync_cloud and supabase_enabled() and uid not in users:
         cloud_u = load_single_user_from_cloud(uid)
         if isinstance(cloud_u, dict):
             existing = dict(users.get(uid) or {})
@@ -661,19 +671,25 @@ def get_achievements_payload(u):
 
 
 def verify_telegram_init_data(init_data):
-    if not init_data:
+    if not init_data or not BOT_TOKEN:
         return None
     parsed = dict(urllib.parse.parse_qsl(init_data, keep_blank_values=True))
     received_hash = parsed.pop("hash", "")
     if not received_hash:
         return None
 
-    if BOT_TOKEN:
-        data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
-        secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode("utf-8"), hashlib.sha256).digest()
-        computed_hash = hmac.new(secret_key, data_check_string.encode("utf-8"), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(computed_hash, received_hash):
-            return None
+    try:
+        auth_date = int(parsed.get("auth_date") or "0")
+    except ValueError:
+        return None
+    if auth_date <= 0 or (time.time() - auth_date) > MAX_AUTH_AGE_SEC:
+        return None
+
+    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
+    secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode("utf-8"), hashlib.sha256).digest()
+    computed_hash = hmac.new(secret_key, data_check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(computed_hash, received_hash):
+        return None
 
     user_raw = parsed.get("user")
     if not user_raw:
@@ -733,24 +749,51 @@ def user_withdraws_list(all_withdraws, user_id):
     return [w for w in all_withdraws if str(w.get("user_id")) == uid][:15]
 
 
+def get_cached_index_html():
+    index_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
+    if not os.path.exists(index_path):
+        return None
+    mtime = os.path.getmtime(index_path)
+    if INDEX_HTML_CACHE["content"] is None or INDEX_HTML_CACHE["mtime"] != mtime:
+        with open(index_path, "r", encoding="utf-8") as f:
+            INDEX_HTML_CACHE["content"] = f.read()
+            INDEX_HTML_CACHE["mtime"] = mtime
+    return INDEX_HTML_CACHE["content"]
+
+
 class GameHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format, *args):
         pass
 
-    def send_json(self, code, payload):
+    def add_cors_headers(self):
+        if ALLOWED_ORIGIN:
+            self.send_header("Access-Control-Allow-Origin", ALLOWED_ORIGIN)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Telegram-Init-Data")
+            self.send_header("Vary", "Origin")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.add_cors_headers()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def send_json(self, code, payload, cache_control="no-store"):
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
+        self.add_cors_headers()
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_control)
         self.end_headers()
         self.wfile.write(raw)
 
     def send_html(self, code, html_text):
         raw = html_text.encode("utf-8")
         self.send_response(code)
+        self.add_cors_headers()
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
@@ -761,7 +804,7 @@ class GameHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             length = 0
-        if length <= 0:
+        if length <= 0 or length > 65536:
             return {}
         raw = self.rfile.read(length)
         try:
@@ -777,30 +820,36 @@ class GameHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?", 1)[0]
         if path in ("/", "/index.html"):
-            index_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
-            if os.path.exists(index_path):
-                with open(index_path, "r", encoding="utf-8") as f:
-                    self.send_html(200, f.read())
+            html_content = get_cached_index_html()
+            if html_content is not None:
+                self.send_html(200, html_content)
             else:
                 self.send_html(404, "<h1>index.html not found</h1>")
             return
 
         if path == "/api/leaderboard":
-            users = load_all_users()
-            ranked = sorted(
-                users.values(),
-                key=lambda x: int(x.get("balance") or 0),
-                reverse=True,
-            )[:25]
-            board = [
-                {
-                    "name": u.get("name") or "لاعب",
-                    "balance": int(u.get("balance") or 0),
-                    "rank": get_rank_info(u.get("balance") or 0)["name"],
-                }
-                for u in ranked
-            ]
-            self.send_json(200, {"ok": True, "leaderboard": board})
+            now = time.time()
+            with STATE_GUARD:
+                if LEADER_CACHE["expires_at"] > now:
+                    board = list(LEADER_CACHE["board"])
+                else:
+                    users = ensure_users_cache_loaded()
+                    ranked = sorted(
+                        users.values(),
+                        key=lambda x: int(x.get("balance") or 0),
+                        reverse=True,
+                    )[:25]
+                    board = [
+                        {
+                            "name": u.get("name") or "لاعب",
+                            "balance": int(u.get("balance") or 0),
+                            "rank": get_rank_info(u.get("balance") or 0)["name"],
+                        }
+                        for u in ranked
+                    ]
+                    LEADER_CACHE["board"] = board
+                    LEADER_CACHE["expires_at"] = now + 10.0
+            self.send_json(200, {"ok": True, "leaderboard": board}, cache_control="public, max-age=10")
             return
 
         if path == "/api/withdraws":
@@ -808,7 +857,7 @@ class GameHandler(BaseHTTPRequestHandler):
             if not tg_user:
                 self.send_json(401, {"ok": False, "error": "unauthorized"})
                 return
-            withdraws = load_withdraws()
+            withdraws = ensure_withdraws_cache_loaded()
             self.send_json(200, {"ok": True, "withdraws": user_withdraws_list(withdraws, tg_user["id"])})
             return
 
@@ -825,14 +874,20 @@ class GameHandler(BaseHTTPRequestHandler):
         user_lock = get_user_lock(tg_user["id"])
 
         with user_lock:
-            users = load_all_users()
-            u = get_or_create_user(users, tg_user["id"], name=tg_user["name"], allow_create=True)
+            users = ensure_users_cache_loaded()
+            u = get_or_create_user(
+                users,
+                tg_user["id"],
+                name=tg_user["name"],
+                allow_create=True,
+                sync_cloud=(path == "/api/session"),
+            )
             self._handle_authed_post(path, body, tg_user, users, u)
 
     def _handle_authed_post(self, path, body, tg_user, users, u):
         if path == "/api/session":
             save_user(u, users)
-            withdraws = load_withdraws()
+            withdraws = ensure_withdraws_cache_loaded()
             self.send_json(200, {
                 "ok": True,
                 "user": u,
@@ -1424,7 +1479,7 @@ class GameHandler(BaseHTTPRequestHandler):
             if not ref_id or ref_id == str(tg_user["id"]) or u.get("referredBy"):
                 self.send_json(200, {"ok": False, "error": "invalid_referral", "user": u})
                 return
-            ref_user = get_or_create_user(users, ref_id, allow_create=False)
+            ref_user = get_or_create_user(users, ref_id, allow_create=False, sync_cloud=True)
             if not ref_user:
                 self.send_json(200, {"ok": False, "error": "referrer_not_found", "user": u})
                 return
@@ -1469,10 +1524,11 @@ class GameHandler(BaseHTTPRequestHandler):
                 })
                 return
 
-            u["balance"] = int(u["balance"]) - amount
+            prev_balance = int(u["balance"])
+            u["balance"] = prev_balance - amount
             save_user(u, users)
 
-            withdraws = load_withdraws()
+            withdraws = ensure_withdraws_cache_loaded()
             usdt_amount = round(amount / max(1, POINTS_PER_USDT), 3)
             dzd_amount = round(usdt_amount * DZD_PER_USDT, 0) if method == "ccp" else None
             w_item = {
@@ -1487,7 +1543,13 @@ class GameHandler(BaseHTTPRequestHandler):
                 "status": "pending",
                 "created_at": int(time.time()),
             }
-            save_withdraw_item(w_item, withdraws)
+            saved_ok = save_withdraw_item(w_item, withdraws)
+            if not saved_ok and supabase_enabled():
+                u["balance"] = prev_balance
+                save_user(u, users)
+                self.send_json(200, {"ok": False, "error": "withdraw_save_failed", "user": u})
+                return
+
             self.send_json(200, {
                 "ok": True,
                 "withdraw": w_item,
@@ -1500,8 +1562,8 @@ class GameHandler(BaseHTTPRequestHandler):
 
 
 def run_server():
-    users = load_all_users()
-    withdraws = load_withdraws()
+    users = ensure_users_cache_loaded(force_cloud=True)
+    withdraws = ensure_withdraws_cache_loaded(force_cloud=True)
     print(
         f"[DiGa Server] Starting on port {PORT} | "
         f"Supabase={'ON' if supabase_enabled() else 'OFF'} | "
