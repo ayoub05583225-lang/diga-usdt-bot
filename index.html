@@ -1320,6 +1320,7 @@
       user_id: "",
       name: "لاعب",
       balance: 0,
+      clickPow: 0,
       clicks: 0,
       currentStage: 1,
       stageClicks: 0,
@@ -1342,7 +1343,7 @@
       dailyLuckCardClaimedDate: ""
     };
 
-    let upgradeCosts = { ad_spin_cap: 500, stage_step: 600 };
+    let upgradeCosts = { click_power: 400, ad_spin_cap: 500, stage_step: 600 };
     let spinInfo = {
       totalLeft: 1,
       adSpinsEarnedToday: 0,
@@ -1376,18 +1377,15 @@
     let channelHandle = "@ayoubhub";
     let nextCheckinReward = 100;
     let dailyLuckCardReward = 80;
-    let minWithdraw = 100000;
+    let minWithdraw = 25000;
     let minAdsForWithdraw = 5;
     let minRefsForWithdraw = 1;
     let dailyAdLimit = 25;
-    let pointsPerUsdt = 100000;
+    let pointsPerUsdt = 25000;
     let dzdPerUsdt = 240;
-
     let pendingTaps = 0;
     let tapFlushTimer = null;
     let activeFlushPromise = null;
-    let tapSnapshots = [];
-
     let currentWheelAngle = 0;
     let isSpinning = false;
     let busyActions = {};
@@ -1413,13 +1411,6 @@
       arcadeRunning = false;
     }
 
-    function stopTurboTimer() {
-      turboEndsAt = 0;
-      clearInterval(turboTicker);
-      turboTicker = null;
-      updateTurboButtonUI();
-    }
-
     function getStageStep() {
       const s = Number(state.stageStep || 500);
       return Math.max(400, Math.min(500, s));
@@ -1431,6 +1422,10 @@
 
     function isTurboActive() {
       return Date.now() < turboEndsAt;
+    }
+
+    function getTapWeight() {
+      return isTurboActive() ? 2 : 1;
     }
 
     async function requestVerifiedAdToken(purpose) {
@@ -1454,7 +1449,7 @@
           body: JSON.stringify({ purpose })
         });
         const prepData = await prepRes.json();
-        if (!prepRes.ok || !prepData.ok || !prepData.adToken) {
+        if (!prepData.ok || !prepData.adToken) {
           showToast("اكتمل الحد اليومي للإعلانات أو تعذر بدء الجلسة", "warn");
           return null;
         }
@@ -1513,26 +1508,23 @@
           body: JSON.stringify({ adToken })
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
-          const durationMs = Math.max(5000, Number(data.durationSec || 30) * 1000);
-          turboEndsAt = Date.now() + durationMs;
+          turboEndsAt = Date.now() + 30000;
           clearInterval(turboTicker);
           turboTicker = setInterval(() => {
             updateTurboButtonUI();
             if (!isTurboActive()) {
-              stopTurboTimer();
+              clearInterval(turboTicker);
+              turboTicker = null;
             }
           }, 500);
           playTone("win");
           showToast("🚀 تم تفعيل التوربو 30 ثانية (كل نقرة = ×2)!", "success");
         } else {
-          if (data.user) state = Object.assign({}, state, data.user);
-          stopTurboTimer();
           showToast("تعذر تفعيل التوربو الآن", "warn");
         }
       } catch (e) {
-        stopTurboTimer();
         showToast("خطأ أثناء تفعيل التوربو", "warn");
       } finally {
         setBusy("turbo_tap", false);
@@ -1585,9 +1577,15 @@
       const claimBtn = document.getElementById("btnClaimStageBurst");
       const doubleBtn = document.getElementById("btnDoubleStageBurst");
 
-      if (coinBtn) coinBtn.textContent = meta.emoji;
-      if (panelBox) panelBox.classList.toggle("boss-stage", meta.isBossStage);
-      if (streakEl) streakEl.textContent = `انفجارات اليوم: ${streak}🔥`;
+      if (coinBtn) {
+        coinBtn.textContent = meta.emoji;
+      }
+      if (panelBox) {
+        panelBox.classList.toggle("boss-stage", meta.isBossStage);
+      }
+      if (streakEl) {
+        streakEl.textContent = `انفجارات اليوم: ${streak}🔥`;
+      }
 
       if (pendingBurst && Number(pendingBurst.stageNumber || 0) > 0) {
         const bStage = Number(pendingBurst.stageNumber);
@@ -1707,7 +1705,7 @@
           body: JSON.stringify({ adToken })
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.rank) rankInfo = data.rank;
           playTone("win");
@@ -1754,7 +1752,7 @@
           body: JSON.stringify({ adToken })
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.rank) rankInfo = data.rank;
           playTone("win");
@@ -1783,9 +1781,13 @@
     function applyRotatingFunCopy() {
       const daySeed = new Date().getUTCDate() + new Date().getUTCHours();
       const tapSub = document.getElementById("tapSubtitleTxt");
-      if (tapSub) tapSub.textContent = FUN_TAP_SUBTITLES[daySeed % FUN_TAP_SUBTITLES.length];
+      if (tapSub) {
+        tapSub.textContent = FUN_TAP_SUBTITLES[daySeed % FUN_TAP_SUBTITLES.length];
+      }
       const spinLine = document.getElementById("spinResultTxt");
-      if (spinLine && !isSpinning) spinLine.textContent = FUN_WHEEL_LINES[daySeed % FUN_WHEEL_LINES.length];
+      if (spinLine && !isSpinning) {
+        spinLine.textContent = FUN_WHEEL_LINES[daySeed % FUN_WHEEL_LINES.length];
+      }
     }
 
     function pointsToUsdt(pts) {
@@ -1827,9 +1829,11 @@
       const method = document.getElementById("methodSelect")?.value || "binance";
       const walletInput = document.getElementById("walletInput");
       if (!walletInput) return;
-      walletInput.placeholder = method === "ccp"
-        ? "رقم CCP والمفتاح (مثال: 0012345678 مفتاح 99)"
-        : "أدخل Binance Pay ID أو عنوان محفظة USDT";
+      if (method === "ccp") {
+        walletInput.placeholder = "رقم CCP والمفتاح (مثال: 0012345678 مفتاح 99)";
+      } else {
+        walletInput.placeholder = "أدخل Binance Pay ID أو عنوان محفظة USDT";
+      }
       updateWithdrawChecklist();
       updateWithdrawPreview();
     }
@@ -1837,16 +1841,21 @@
     function updateWithdrawPreview() {
       const rateEl = document.getElementById("rateInfoTxt");
       const rate = Math.max(1, Number(pointsPerUsdt || 25000));
-      if (rateEl) rateEl.textContent = `${rate.toLocaleString("en-US")} نقطة = 1.000 USDT`;
+      if (rateEl) {
+        rateEl.textContent = `${rate.toLocaleString("en-US")} نقطة = 1.000 USDT`;
+      }
       const amtInput = document.getElementById("amountInput");
       const previewEl = document.getElementById("calcPreviewTxt");
       if (!amtInput || !previewEl) return;
       const pts = Math.max(0, parseInt(amtInput.value || "0", 10) || 0);
       const usdtVal = pointsToUsdt(pts);
       const method = document.getElementById("methodSelect")?.value || "binance";
-      previewEl.textContent = method === "ccp"
-        ? `${usdtVal.toFixed(3)} USDT (~${usdtToDzd(usdtVal).toFixed(0)} د.ج)`
-        : `${usdtVal.toFixed(3)} USDT`;
+      if (method === "ccp") {
+        const dzdVal = usdtToDzd(usdtVal);
+        previewEl.textContent = `${usdtVal.toFixed(3)} USDT (~${dzdVal.toFixed(0)} د.ج)`;
+      } else {
+        previewEl.textContent = `${usdtVal.toFixed(3)} USDT`;
+      }
     }
 
     function setBusy(key, val) {
@@ -1861,36 +1870,17 @@
       const el = document.getElementById("dailyResetTxt");
       if (!el) return;
       const now = new Date();
-      const nextUtcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0);
+      const nextUtcMidnight = Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate() + 1,
+        0, 0, 0
+      );
       const diffSec = Math.max(0, Math.floor((nextUtcMidnight - now.getTime()) / 1000));
       const h = String(Math.floor(diffSec / 3600)).padStart(2, "0");
       const m = String(Math.floor((diffSec % 3600) / 60)).padStart(2, "0");
       const s = String(diffSec % 60).padStart(2, "0");
       el.textContent = `${h}:${m}:${s}`;
-    }
-
-    function captureTapSnapshot(countToSend) {
-      return {
-        count: countToSend,
-        clicks: state.clicks,
-        stageClicks: state.stageClicks,
-        pendingStageBurst: state.pendingStageBurst ? Object.assign({}, state.pendingStageBurst) : null,
-        boxDailyTaps: boxInfo.dailyTaps,
-        boxReady: boxInfo.ready,
-        challengeTapsToday: dailyChallenge.tapsToday,
-        challengeCompleted: dailyChallenge.completed
-      };
-    }
-
-    function rollbackTapSnapshot(snap) {
-      if (!snap) return;
-      state.clicks = snap.clicks;
-      state.stageClicks = snap.stageClicks;
-      state.pendingStageBurst = snap.pendingStageBurst;
-      boxInfo.dailyTaps = snap.boxDailyTaps;
-      boxInfo.ready = snap.boxReady;
-      dailyChallenge.tapsToday = snap.challengeTapsToday;
-      dailyChallenge.completed = snap.challengeCompleted;
     }
 
     async function awaitPendingTaps() {
@@ -1899,9 +1889,7 @@
         await activeFlushPromise;
       }
       while (pendingTaps > 0) {
-        const p = flushTaps();
-        if (!p) break;
-        await p;
+        await flushTaps();
       }
     }
 
@@ -1911,7 +1899,6 @@
       if (!initData) return;
       const countToSend = Math.min(40, pendingTaps);
       pendingTaps -= countToSend;
-      tapSnapshots.shift();
       fetch("/api/tap", {
         method: "POST",
         headers: {
@@ -1926,7 +1913,6 @@
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         clearTimeout(tapFlushTimer);
-        stopArcadeTimers();
         flushTapsOnExit();
       }
     });
@@ -1934,7 +1920,6 @@
     window.addEventListener("pagehide", () => {
       clearTimeout(tapFlushTimer);
       stopArcadeTimers();
-      stopTurboTimer();
       flushTapsOnExit();
     });
 
@@ -1991,7 +1976,9 @@
 
     function switchPage(pageId, btnEl) {
       playTone("tap");
-      if (pageId !== "games" && arcadeRunning) stopArcadeTimers();
+      if (pageId !== "games" && arcadeRunning) {
+        stopArcadeTimers();
+      }
       document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
       document.getElementById("page-" + pageId).classList.add("active");
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
@@ -2014,15 +2001,24 @@
         return;
       }
       const url = `https://t.me/${clean}`;
-      if (tg && typeof tg.openTelegramLink === "function") tg.openTelegramLink(url);
-      else window.open(url, "_blank", "noopener,noreferrer");
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(url);
+      } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
     }
 
     function getChannelErrorMessage(errCode, ch) {
       const chLabel = ch || channelHandle || "القناة";
-      if (errCode === "not_channel_member") return `انضم إلى ${chLabel} أولاً ثم اضغط إتمام.`;
-      if (errCode === "bot_token_missing") return "إعداد BOT_TOKEN ناقص في الخادم، لا يمكن التحقق من الاشتراك.";
-      if (errCode === "channel_not_configured") return "لم يتم ضبط معرف القناة في إعدادات الخادم.";
+      if (errCode === "not_channel_member") {
+        return `انضم إلى ${chLabel} أولاً ثم اضغط إتمام.`;
+      }
+      if (errCode === "bot_token_missing") {
+        return "إعداد BOT_TOKEN ناقص في الخادم، لا يمكن التحقق من الاشتراك.";
+      }
+      if (errCode === "channel_not_configured") {
+        return "لم يتم ضبط معرف القناة في إعدادات الخادم.";
+      }
       return `تعذر التحقق من ${chLabel}. تأكد من إضافة البوت مشرفاً في القناة.`;
     }
 
@@ -2063,9 +2059,11 @@
       const initData = getInitData();
       if (!initData) return;
       try {
-        const res = await fetch("/api/withdraws", { headers: { "X-Telegram-Init-Data": initData } });
+        const res = await fetch("/api/withdraws", {
+          headers: { "X-Telegram-Init-Data": initData }
+        });
         const data = await res.json();
-        if (res.ok && data && data.ok && Array.isArray(data.withdraws)) {
+        if (data && data.ok && Array.isArray(data.withdraws)) {
           withdrawHistory = data.withdraws;
           renderWithdrawHistory();
         }
@@ -2161,7 +2159,7 @@
           body: JSON.stringify({ cardIndex })
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
           if (data.rank) rankInfo = data.rank;
@@ -2175,9 +2173,11 @@
             const isPicked = i === cardIndex;
             b.classList.toggle("picked", isPicked);
             b.classList.toggle("dimmed", !isPicked);
-            b.textContent = revealed[i]
-              ? `${revealed[i].symbol} ${revealed[i].shortLabel}`
-              : (isPicked ? (data.symbol || "🎁") : "🂠");
+            if (revealed[i]) {
+              b.textContent = `${revealed[i].symbol} ${revealed[i].shortLabel}`;
+            } else {
+              b.textContent = isPicked ? (data.symbol || "🎁") : "🂠";
+            }
           });
           setTimeout(() => {
             [0, 1, 2].forEach(i => {
@@ -2203,7 +2203,13 @@
     }
 
     function spawnArcadeParticle(x, y, text, color) {
-      arcadeParticles.push({ x, y, text, color, life: 10 });
+      arcadeParticles.push({
+        x,
+        y,
+        text,
+        color,
+        life: 10
+      });
     }
 
     function drawArcadeScene() {
@@ -2323,7 +2329,9 @@
             }
             continue;
           }
-          if (it.y < (canvas ? canvas.height + 10 : 178)) remaining.push(it);
+          if (it.y < (canvas ? canvas.height + 10 : 178)) {
+            remaining.push(it);
+          }
         }
         arcadeItems = remaining;
 
@@ -2354,7 +2362,7 @@
             body: JSON.stringify({ stars: arcadeStars, level: arcadeLevel })
           });
           const data = await res.json();
-          if (res.ok && data.ok && data.user) {
+          if (data.ok && data.user) {
             state = Object.assign({}, state, data.user);
             if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
             if (data.rank) rankInfo = data.rank;
@@ -2396,7 +2404,7 @@
           body: JSON.stringify({ game: gameName, adToken })
         });
         const data = await res.json();
-        if (res.ok && data.ok) {
+        if (data.ok) {
           if (data.user) state = Object.assign({}, state, data.user);
           if (data.games) gamesInfo = Object.assign({}, gamesInfo, data.games);
           playTone("win");
@@ -2424,8 +2432,10 @@
 
       const chipEl = document.getElementById("challengeRewardChip");
       if (chipEl) chipEl.textContent = `+${reward} نقطة`;
+
       const tapsEl = document.getElementById("challengeTapsProg");
       if (tapsEl) tapsEl.textContent = `${tapsDone} / ${reqTaps}`;
+
       const spinsEl = document.getElementById("challengeSpinsProg");
       if (spinsEl) spinsEl.textContent = `${spinsDone} / ${reqSpins}`;
 
@@ -2462,7 +2472,7 @@
           }
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
           if (data.rank) rankInfo = data.rank;
@@ -2496,7 +2506,7 @@
           }
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.rank) rankInfo = data.rank;
           playTone("win");
@@ -2552,7 +2562,9 @@
       if (progEl) progEl.textContent = `${prog} / ${target}`;
 
       const barFill = document.getElementById("wheelMilestoneBarFill");
-      if (barFill) barFill.style.width = `${Math.min(100, Math.round((prog / target) * 100))}%`;
+      if (barFill) {
+        barFill.style.width = `${Math.min(100, Math.round((prog / target) * 100))}%`;
+      }
 
       const descEl = document.getElementById("wheelMilestoneDescTxt");
       const btnMilestone = document.getElementById("btnClaimWheelMilestone");
@@ -2575,7 +2587,9 @@
       const shownCur = Math.min(cur, req);
       document.getElementById("boxProgressTxt").textContent = `${shownCur} / ${req} ضغطة`;
       const homeCounter = document.getElementById("homeBoxCounterTxt");
-      if (homeCounter) homeCounter.textContent = boxInfo.openedToday ? "مفتوح اليوم" : `${shownCur} / ${req}`;
+      if (homeCounter) {
+        homeCounter.textContent = boxInfo.openedToday ? "مفتوح اليوم" : `${shownCur} / ${req}`;
+      }
 
       const btnBox = document.getElementById("btnOpenBox");
       const btnDouble = document.getElementById("btnDoubleBox");
@@ -2609,7 +2623,13 @@
         return;
       }
 
-      const visibleAchs = achievementsList.filter(ach => !(DAILY_TOP_TAP_ACH_IDS.includes(ach.id) && ach.claimed));
+      const visibleAchs = achievementsList.filter(ach => {
+        if (DAILY_TOP_TAP_ACH_IDS.includes(ach.id) && ach.claimed) {
+          return false;
+        }
+        return true;
+      });
+
       if (visibleAchs.length === 0) {
         achContainer.innerHTML = '<div class="muted">أتممت جميع الإنجازات المتاحة اليوم، عد غداً للمزيد!</div>';
         return;
@@ -2637,7 +2657,9 @@
       const bal = Number(getDisplayBalance());
       const activeRank = computeClientRank(bal);
       const rankBadgeEl = document.getElementById("rankBadge");
-      if (rankBadgeEl) rankBadgeEl.textContent = activeRank.name;
+      if (rankBadgeEl) {
+        rankBadgeEl.textContent = activeRank.name;
+      }
 
       const nextRankNameEl = document.getElementById("nextRankNameTxt");
       const nextRankRemainEl = document.getElementById("nextRankRemainTxt");
@@ -2655,7 +2677,9 @@
       document.getElementById("userBadge").textContent = state.name || "لاعب";
       document.getElementById("balanceTxt").textContent = bal.toLocaleString("en-US");
       const homeUsdtEl = document.getElementById("homeUsdtValueTxt");
-      if (homeUsdtEl) homeUsdtEl.textContent = `${pointsToUsdt(bal).toFixed(3)} USDT`;
+      if (homeUsdtEl) {
+        homeUsdtEl.textContent = `${pointsToUsdt(bal).toFixed(3)} USDT`;
+      }
 
       document.getElementById("adsTxt").textContent = `${state.adsToday || 0} / ${dailyAdLimit}`;
       document.getElementById("minWithdrawTxt").textContent = minWithdraw;
@@ -2664,7 +2688,9 @@
       document.getElementById("minRefsWithdrawLabel").textContent = minRefsForWithdraw;
 
       const quickAdBtn = document.getElementById("btnQuickAdRefill");
-      if (quickAdBtn) quickAdBtn.disabled = isBusy("task_watch_ad") || (state.adsToday || 0) >= dailyAdLimit;
+      if (quickAdBtn) {
+        quickAdBtn.disabled = isBusy("task_watch_ad") || (state.adsToday || 0) >= dailyAdLimit;
+      }
 
       document.getElementById("refCountTxt").textContent = state.refCount || 0;
       document.getElementById("refEarnTxt").textContent = state.refEarn || 0;
@@ -2676,10 +2702,17 @@
       const luckBtn = document.getElementById("btnDailyLuckCard");
       const luckDesc = document.getElementById("dailyLuckCardDesc");
       const luckClaimed = state.dailyLuckCardClaimedDate === todayKey;
-      if (luckDesc) luckDesc.textContent = `بطاقة مفاجأة يومية (+${dailyLuckCardReward} نقطة)`;
+      if (luckDesc) {
+        luckDesc.textContent = `بطاقة مفاجأة يومية (+${dailyLuckCardReward} نقطة)`;
+      }
       if (luckBtn) {
-        luckBtn.textContent = luckClaimed ? "مفتوحة" : "كشف البطاقة";
-        luckBtn.disabled = luckClaimed || isBusy("daily_luck_card");
+        if (luckClaimed) {
+          luckBtn.textContent = "مفتوحة";
+          luckBtn.disabled = true;
+        } else {
+          luckBtn.textContent = "كشف البطاقة";
+          luckBtn.disabled = isBusy("daily_luck_card");
+        }
       }
 
       const checkinBtn = document.getElementById("btnCheckin");
@@ -2690,8 +2723,14 @@
 
       const streakLabel = state.checkinStreak ? ` | الالتزام الحالي: ${state.checkinStreak} يوم` : "";
       checkinDesc.textContent = `+${nextCheckinReward} نقطة اليوم${streakLabel}`;
-      checkinBtn.textContent = claimedToday ? "مكتملة" : "استلام";
-      checkinBtn.disabled = claimedToday || isBusy("task_daily_checkin");
+
+      if (claimedToday) {
+        checkinBtn.textContent = "مكتملة";
+        checkinBtn.disabled = true;
+      } else {
+        checkinBtn.textContent = "استلام";
+        checkinBtn.disabled = isBusy("task_daily_checkin");
+      }
 
       const channelBtn = document.getElementById("btnChannel");
       const channelPrompt = document.getElementById("channelPrompt");
@@ -2738,13 +2777,12 @@
     }
 
     async function flushTaps() {
-      if (activeFlushPromise) return activeFlushPromise;
+      if (activeFlushPromise) {
+        return activeFlushPromise;
+      }
       const countToSend = Math.min(40, pendingTaps);
-      if (countToSend <= 0) return null;
-
+      if (countToSend <= 0) return;
       pendingTaps -= countToSend;
-      const batchSnapshots = tapSnapshots.splice(0, countToSend);
-      const fallbackSnap = batchSnapshots[0] || null;
 
       activeFlushPromise = (async () => {
         try {
@@ -2757,8 +2795,12 @@
             body: JSON.stringify({ taps: countToSend })
           });
           const data = await res.json();
-          if (res.ok && data.ok && data.user) {
+          if (data.ok && data.user) {
+            const localPendingBurst = state.pendingStageBurst;
             state = Object.assign({}, state, data.user);
+            if (localPendingBurst && !state.pendingStageBurst) {
+              state.pendingStageBurst = localPendingBurst;
+            }
             if (data.mysteryBox) boxInfo = data.mysteryBox;
             if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
             if (data.rank) rankInfo = data.rank;
@@ -2766,22 +2808,14 @@
             renderUI();
           } else if (data.error === "too_fast") {
             pendingTaps += countToSend;
-            tapSnapshots.unshift(...batchSnapshots);
             await new Promise(r => setTimeout(r, 300));
-          } else {
-            if (data.user) {
-              state = Object.assign({}, state, data.user);
-            } else {
-              rollbackTapSnapshot(fallbackSnap);
-            }
-            if (data.mysteryBox) boxInfo = data.mysteryBox;
-            if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
+          } else if (data.user) {
+            state = Object.assign({}, state, data.user);
             renderUI();
           }
         } catch (e) {
-          rollbackTapSnapshot(fallbackSnap);
-          renderUI();
-          showToast("تعذر مزامنة العدّاد — تم استرجاع الحالة", "warn");
+          pendingTaps += countToSend;
+          showToast("تعذر مزامنة العدّاد", "warn");
         } finally {
           activeFlushPromise = null;
           if (pendingTaps > 0) {
@@ -2805,9 +2839,6 @@
       const prevStageClicks = Math.max(0, Number(state.stageClicks || 0));
       const nextStageClicks = prevStageClicks + tapGain;
       const reachedGoal = nextStageClicks >= stageGoal;
-
-      const snap = captureTapSnapshot(tapGain);
-      tapSnapshots.push(snap);
 
       state.clicks = Math.max(0, Number(state.clicks || 0)) + tapGain;
       state.stageClicks = reachedGoal ? stageGoal : nextStageClicks;
@@ -2873,7 +2904,7 @@
           }
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           if (data.spin) spinInfo = data.spin;
           if (data.dailyChallenge) dailyChallenge = data.dailyChallenge;
           const label = data.prize ? data.prize.label : "تمت اللفة";
@@ -2932,7 +2963,7 @@
           body: JSON.stringify({ adToken })
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.spin) spinInfo = data.spin;
           if (data.rank) rankInfo = data.rank;
@@ -2971,7 +3002,7 @@
           body: JSON.stringify({ adToken })
         });
         const data = await res.json();
-        if (res.ok && data.ok) {
+        if (data.ok) {
           if (data.user) state = Object.assign({}, state, data.user);
           if (data.spin) spinInfo = data.spin;
           playTone("win");
@@ -3001,7 +3032,7 @@
           }
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.rank) rankInfo = data.rank;
@@ -3045,7 +3076,7 @@
           body: JSON.stringify({ adToken })
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.mysteryBox) boxInfo = data.mysteryBox;
           if (data.rank) rankInfo = data.rank;
@@ -3080,7 +3111,7 @@
           body: JSON.stringify({ achievementId })
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.achievements) achievementsList = data.achievements;
           if (data.rank) rankInfo = data.rank;
@@ -3106,6 +3137,7 @@
       updateUpgradeUI();
       try {
         await awaitPendingTaps();
+
         const res = await fetch("/api/upgrade", {
           method: "POST",
           headers: {
@@ -3115,7 +3147,7 @@
           body: JSON.stringify({ type })
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.achievements) achievementsList = data.achievements;
           if (data.upgradeCosts) upgradeCosts = data.upgradeCosts;
@@ -3167,7 +3199,7 @@
           body: JSON.stringify({ taskId, adToken })
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.nextCheckinReward) nextCheckinReward = data.nextCheckinReward;
           if (data.rank) rankInfo = data.rank;
@@ -3204,8 +3236,11 @@
       if (!link) return;
       const text = "انضم إلى DiGa Coin واجمع النقاط والمكافآت اليومية!";
       const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
-      if (tg && typeof tg.openTelegramLink === "function") tg.openTelegramLink(shareUrl);
-      else window.open(shareUrl, "_blank", "noopener,noreferrer");
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(shareUrl);
+      } else {
+        window.open(shareUrl, "_blank", "noopener,noreferrer");
+      }
     }
 
     async function submitWithdraw() {
@@ -3240,10 +3275,12 @@
           body: JSON.stringify({ method, wallet, amount })
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.rank) rankInfo = data.rank;
-          if (data.withdraw) withdrawHistory = [data.withdraw, ...withdrawHistory].slice(0, 15);
+          if (data.withdraw) {
+            withdrawHistory = [data.withdraw, ...withdrawHistory].slice(0, 15);
+          }
           document.getElementById("walletInput").value = "";
           document.getElementById("amountInput").value = "";
           playTone("win");
@@ -3272,7 +3309,7 @@
       try {
         const res = await fetch("/api/leaderboard");
         const data = await res.json();
-        if (!res.ok || !data.ok || !Array.isArray(data.leaderboard) || data.leaderboard.length === 0) {
+        if (!data.ok || !Array.isArray(data.leaderboard) || data.leaderboard.length === 0) {
           container.innerHTML = '<div class="muted">لا توجد بيانات متصدرين حالياً</div>';
           return;
         }
@@ -3327,7 +3364,7 @@
           }
         });
         const data = await res.json();
-        if (res.ok && data.ok && data.user) {
+        if (data.ok && data.user) {
           state = Object.assign({}, state, data.user);
           if (data.channel) channelHandle = data.channel;
           if (data.minWithdraw) minWithdraw = data.minWithdraw;
