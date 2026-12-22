@@ -1,1515 +1,819 @@
-import hashlib
-import hmac
-import json
-import os
-import threading
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
-import uuid
-from datetime import datetime, timezone
+import hashlib, hmac, json, os, threading, time, urllib.parse, urllib.request, urllib.error, uuid
+from datetime import datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+BOT_TOKEN = os.environ.get('BOT_TOKEN', '').strip()
+PORT = int(os.environ.get('PORT', '8080'))
+ALLOW_DEV = os.environ.get('ALLOW_DEV', '0') == '1'
+BOT_USERNAME = os.environ.get('BOT_USERNAME', '').strip().lstrip('@')
+CHANNEL = os.environ.get('CHANNEL_USERNAME', '@ayoubhub').strip()
+SB_URL = os.environ.get('SUPABASE_URL', '').strip().rstrip('/')
+SB_KEY = os.environ.get('SUPABASE_KEY', '').strip()
+USERS_T = os.environ.get('SUPABASE_USERS_TABLE', 'users')
+WD_T = os.environ.get('SUPABASE_WITHDRAWS_TABLE', 'diga_withdraws')
+DB = 'diga_db.json'
+WDF = 'withdraws.json'
+MIN_WITHDRAW = 100000
+POINTS_PER_USDT = 100000
+DZD = 240
+DAILY_AD_LIMIT = 25
+AD_REWARD = 25
+MIN_ADS = 5
+MIN_REFS = 1
+CHALLENGE_R = 20
+LUCK_R = 20
+MILESTONE_R = 25
+BOX_R = 30
+REF_R = 25
+CHANNEL_R = 40
+WHEEL = [('w5', '+5', 5, 24),
+('w10', '+10', 10, 20),
+('w25', '+25', 25, 15),
+('w50', '+50', 50, 8),
+('w90', '+90', 90, 4),
+('w20', '+20', 20, 12),
+('w15', '+15', 15, 14),
+('w8', '+8', 8, 16)]
+CARDS = [(4, '🪙', '+4'), (8, '💎', '+8'), (14, '👑', '+14'), (5, '⭐', '+5'), (0, '💨', 'فارغة')]
+ACH = [('taps_100', '100 ضغطة اليوم', 100, 30, 'dailyTaps'),
+('taps_500', '500 ضغطة اليوم', 500, 90, 'dailyTaps'),
+('taps_1500', '1500 ضغطة اليوم', 1500, 225, 'dailyTaps'),
+('ads_10', '10 إعلانات', 10, 50, 'totalAdsWatched'),
+('ads_50', '50 إعلان', 50, 200, 'totalAdsWatched'),
+('refs_1', 'إحالة صديق', 1, 40, 'refCount'),
+('refs_5', '5 إحالات', 5, 150, 'refCount'),
+('bal_20000', 'الوصول 20,000', 20000, 60, 'balance')]
+RANKS = [(0, '🥉 برونزي'),
+(10000, '🥈 فضي'),
+(25000, '🥇 ذهبي'),
+(50000, '💠 بلاتيني'),
+(100000, '💎 ماسي')]
+LOCK = threading.RLock()
+TOKENS = {}
+ARCADE = {}
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
-PORT = int(os.environ.get("PORT", "8080"))
-DB_FILE = os.environ.get("DB_FILE", "diga_db.json")
-WITHDRAWS_FILE = os.environ.get("WITHDRAWS_FILE", "withdraws.json")
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
-USERS_TABLE = os.environ.get("SUPABASE_USERS_TABLE", "users").strip() or "users"
-WITHDRAWS_TABLE = os.environ.get("SUPABASE_WITHDRAWS_TABLE", "diga_withdraws").strip() or "diga_withdraws"
-CHANNEL_USERNAME = os.environ.get("CHANNEL_USERNAME", "@ayoubhub").strip()
+def today():
+    return datetime.now(timezone.utc).strftime('%Y-%m-%d')
 
-MIN_WITHDRAW = int(os.environ.get("MIN_WITHDRAW", "25000"))
-MIN_ADS_FOR_WITHDRAW = int(os.environ.get("MIN_ADS_FOR_WITHDRAW", "5"))
-MIN_REFS_FOR_WITHDRAW = int(os.environ.get("MIN_REFS_FOR_WITHDRAW", "1"))
-DAILY_AD_LIMIT = int(os.environ.get("DAILY_AD_LIMIT", "25"))
-POINTS_PER_USDT = int(os.environ.get("POINTS_PER_USDT", "25000"))
-DZD_PER_USDT = float(os.environ.get("DZD_PER_USDT", "240"))
+def yday():
+    return (datetime.now(timezone.utc) - timedelta(days=1)).strftime('%Y-%m-%d')
 
-DEFAULT_STAGE_STEP = 500
-MIN_STAGE_STEP = 400
-STAGE_STEP_DECREMENT = 50
-DAILY_BOX_TAPS = 100
-DAILY_CHALLENGE_TAPS = 100
-DAILY_CHALLENGE_SPINS = 1
-DAILY_CHALLENGE_REWARD = 75
-DAILY_LUCK_CARD_REWARD = 80
-DAILY_TOP_TAP_ACH_IDS = {"taps_100", "taps_500", "taps_1500"}
+def rnd(n):
+    return int.from_bytes(os.urandom(4), 'big') % n
 
-WHEEL_MILESTONE_SPINS = 5
-WHEEL_MILESTONE_REWARD = 100
-
-FREE_GAME_ROUNDS = 3
-GAME_AD_ROUNDS_LIMIT = 3
-ARCADE_REWARD_PER_STAR = 5
-ARCADE_MAX_REWARD = 45
-
-CARD_PRIZES = [
-    {"coins": 15, "wins_streak": True, "symbol": "🪙", "shortLabel": "+15", "msg": "+15 نقطة"},
-    {"coins": 30, "wins_streak": True, "symbol": "💎", "shortLabel": "+30", "msg": "+30 نقطة"},
-    {"coins": 55, "wins_streak": True, "symbol": "👑", "shortLabel": "+55", "msg": "+55 نقطة"},
-    {"coins": 20, "wins_streak": True, "symbol": "⭐", "shortLabel": "+20", "msg": "+20 نقطة"},
-    {"coins": 0, "wins_streak": False, "symbol": "💨", "shortLabel": "فارغة", "msg": "بطاقة فارغة (تصفير السلسلة)"},
-]
-
-WHEEL_PRIZES = [
-    {"id": "coins_25", "label": "+25 نقطة", "coins": 25, "weight": 24},
-    {"id": "coins_50", "label": "+50 نقطة", "coins": 50, "weight": 20},
-    {"id": "coins_100", "label": "+100 نقطة", "coins": 100, "weight": 15},
-    {"id": "coins_200", "label": "+200 نقطة", "coins": 200, "weight": 8},
-    {"id": "coins_350", "label": "+350 نقطة", "coins": 350, "weight": 4},
-    {"id": "coins_75", "label": "+75 نقطة", "coins": 75, "weight": 12},
-    {"id": "coins_40", "label": "+40 نقطة", "coins": 40, "weight": 14},
-    {"id": "coins_15", "label": "+15 نقطة", "coins": 15, "weight": 16},
-]
-
-SURPRISE_MESSAGES = [
-    "✨ نفحة حظ غير متوقعة",
-    "🎉 مفاجأة ديجا الإضافية",
-    "🔥 ضربة حظ إضافية",
-]
-
-UPGRADE_BASE_COSTS = {
-    "ad_spin_cap": 500,
-    "stage_step": 600,
-}
-
-ACHIEVEMENTS_DEF = [
-    {"id": "taps_100", "title": "100 ضغطة على الصندوق (بطل الصندوق)", "target": 100, "reward": 120, "metric": "clicks"},
-    {"id": "taps_500", "title": "500 ضغطة على الصندوق (أسطورة الضغط)", "target": 500, "reward": 350, "metric": "clicks"},
-    {"id": "taps_1500", "title": "1,500 ضغطة (ماكينة الصندوق)", "target": 1500, "reward": 900, "metric": "clicks"},
-    {"id": "ads_10", "title": "مشاهدة 10 إعلانات (صائد الإعلانات)", "target": 10, "reward": 200, "metric": "totalAdsWatched"},
-    {"id": "ads_50", "title": "مشاهدة 50 إعلاناً (محترف الشاشات)", "target": 50, "reward": 800, "metric": "totalAdsWatched"},
-    {"id": "refs_1", "title": "إحالة صديق واحد (مفتتح الدعوات)", "target": 1, "reward": 150, "metric": "refCount"},
-    {"id": "refs_5", "title": "إحالة 5 أصدقاء (قائد الشبكة)", "target": 5, "reward": 600, "metric": "refCount"},
-    {"id": "bal_5000", "title": "الوصول إلى 5,000 نقطة (خزنة واعدة)", "target": 5000, "reward": 250, "metric": "balance"},
-]
-
-RANKS = [
-    (0, "🥉 برونزي"),
-    (2500, "🥈 فضي"),
-    (5000, "🥇 ذهبي"),
-    (10000, "💠 بلاتيني"),
-    (25000, "💎 ماسي"),
-]
-
-USER_LOCKS_GUARD = threading.Lock()
-USER_LOCKS = {}
-AD_TOKENS_LOCK = threading.Lock()
-AD_TOKENS = {}
+def surprise(ch=18, lo=4, hi=12):
+    return lo + rnd(hi - lo + 1) if rnd(100) < ch else 0
 
 
-def get_user_lock(user_id):
-    uid = str(user_id)
-    with USER_LOCKS_GUARD:
-        lk = USER_LOCKS.get(uid)
-        if lk is None:
-            lk = threading.Lock()
-            USER_LOCKS[uid] = lk
-        return lk
+# ---------- Supabase ----------
+def sb(method, path, payload=None, params=None):
+    if not (SB_URL and SB_KEY):
+        return (False, None)
+    q = '?' + urllib.parse.urlencode(params) if params else ''
+    req = urllib.request.Request(f'{SB_URL}/rest/v1/{path}{q}',
+    data=json.dumps(payload).encode() if payload is not None else None,
+    method=method,
+    headers={'apikey': SB_KEY, 'Authorization': f'Bearer {SB_KEY}', 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates,return=representation'})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            raw = r.read().decode()
+            return (True, json.loads(raw) if raw else None)
+    except Exception as e:
+        print('[Supabase]', e)
+        return (False, None)
+
+def readj(p, d):
+    try:
+        with open(p, encoding='utf-8') as f:
+            x = json.load(f)
+            return x if isinstance(x, type(d)) else d
+    except:
+        return d
+
+def writej(p, x):
+    with open(p + '.tmp', 'w', encoding='utf-8') as f:
+        json.dump(x, f, ensure_ascii=False)
+    os.replace(p + '.tmp', p)
 
 
-def issue_ad_token(user_id, purpose):
-    now = time.time()
-    token = f"ad_{uuid.uuid4().hex}"
-    with AD_TOKENS_LOCK:
-        expired = [k for k, v in AD_TOKENS.items() if now - v.get("created_at", 0) > 300]
-        for k in expired:
-            AD_TOKENS.pop(k, None)
-        AD_TOKENS[token] = {
-            "user_id": str(user_id),
-            "purpose": str(purpose),
-            "created_at": now,
-        }
-    return token
+# ---------- User defaults / daily reset ----------
+def default(uid, name):
+    t = today()
+    return dict(user_id=str(uid),
+    name=name,
+    balance=0,
+    clicks=0,
+    currentStage=1,
+    stageClicks=0,
+    stageStep=500,
+    dailyTaps=0,
+    dailyTapDate=t,
+    adsToday=0,
+    totalAdsWatched=0,
+    lastAdDate=t,
+    freeSpinsToday=1,
+    adSpinsEarnedToday=0,
+    lastSpinDate=t,
+    dailySpinsCount=0,
+    wheelMilestoneSpins=0,
+    wheelMilestoneReady=False,
+    dailyChallengeClaimedDate='',
+    dailyLuckCardClaimedDate='',
+    boxOpenedToday=False,
+    boxDoubledToday=False,
+    lastBoxReward=0,
+    lastBoxDate=t,
+    cardsLeftToday=3,
+    cardsAdUsedToday=0,
+    cardsStreakToday=0,
+    arcadeLeftToday=3,
+    arcadeAdUsedToday=0,
+    lastGamesDate=t,
+    adSpinCap=3,
+    refCount=0,
+    refEarn=0,
+    referredBy='',
+    checkinStreak=0,
+    lastCheckinDate='',
+    claimed={},
+    claimedAchievements={},
+    pendingStageBurst=None,
+    lastStageBurstReward=0,
+    lastStageBurstDoubled=False,
+    lastStageBurstDate=t,
+    dailyBurstStreak=0,
+    turboUntil=0,
+    tapBucket=40.0,
+    lastTapTs=time.time())
+
+def normalize(u, name=None):
+    d = default(u.get('user_id', ''), name or u.get('name') or 'لاعب')
+    for (k, v) in d.items():
+        u.setdefault(k, v)
+    t = today()
+    if name and u.get('name') in ('', 'لاعب'):
+        u['name'] = name
+    if u['dailyTapDate'] != t:
+        u.update(dailyTapDate=t, dailyTaps=0)
+    if u['lastAdDate'] != t:
+        u.update(lastAdDate=t, adsToday=0)
+    if u['lastSpinDate'] != t:
+        u.update(lastSpinDate=t, freeSpinsToday=1, adSpinsEarnedToday=0, dailySpinsCount=0)
+    if u['lastBoxDate'] != t:
+        u.update(lastBoxDate=t, boxOpenedToday=False, boxDoubledToday=False, lastBoxReward=0)
+    if u['lastGamesDate'] != t:
+        u.update(lastGamesDate=t,
+        cardsLeftToday=3,
+        cardsAdUsedToday=0,
+        cardsStreakToday=0,
+        arcadeLeftToday=3,
+        arcadeAdUsedToday=0)
+    if u['lastStageBurstDate'] != t:
+        u.update(lastStageBurstDate=t,
+        dailyBurstStreak=0,
+        lastStageBurstReward=0,
+        lastStageBurstDoubled=True)
+    if u.get('achDate') != t:
+        u['achDate'] = t
+        for a in ('taps_100', 'taps_500', 'taps_1500'):
+            u['claimedAchievements'].pop(a, None)
+    if u.get('lastCheckinDate') not in (t, yday()):
+        u['checkinStreak'] = 0
+    u['balance'] = max(0, int(u['balance']))
+    u['stageStep'] = max(400, min(500, int(u['stageStep'])))
+    u['adSpinCap'] = max(3, min(7, int(u['adSpinCap'])))
+    return u
 
 
-def consume_ad_token(token, user_id, purpose):
-    if not token:
-        return False
-    now = time.time()
-    with AD_TOKENS_LOCK:
-        entry = AD_TOKENS.pop(str(token), None)
-    if not entry:
-        return False
-    if now - entry.get("created_at", 0) > 300:
-        return False
-    if str(entry.get("user_id")) != str(user_id):
-        return False
-    if str(entry.get("purpose")) != str(purpose):
-        return False
+# ---------- Load / save one user ----------
+def load_user(uid, name='لاعب', create=True):
+    uid = str(uid)
+    if SB_URL and SB_KEY:
+        (ok,
+        rows) = sb('GET',
+        USERS_T,
+        params={'select': 'user_id,data', 'user_id': f'eq.{uid}', 'limit': '1'})
+        if ok and rows:
+            return normalize(rows[0]['data'], name)
+        if ok and (not create):
+            return None
+    with LOCK:
+        db = readj(DB, {})
+        if uid in db:
+            return normalize(db[uid], name)
+    return normalize(default(uid, name)) if create else None
+
+def save_user(u):
+    uid = str(u['user_id'])
+    with LOCK:
+        db = readj(DB, {})
+        db[uid] = u
+        writej(DB, db)
+    if SB_URL and SB_KEY:
+        (ok, _) = sb('POST', USERS_T, [{'user_id': uid, 'data': u}])
+        return ok
     return True
 
+def load_wds(uid=None):
+    if SB_URL and SB_KEY:
+        p = {'select': 'id,data', 'order': 'created_at.desc', 'limit': '100'}
+        if uid:
+            p['user_id'] = f'eq.{uid}'
+        (ok, rows) = sb('GET', WD_T, params=p)
+        if ok and isinstance(rows, list):
+            return [r['data'] for r in rows if isinstance(r.get('data'), dict)]
+    items = readj(WDF, [])
+    return [x for x in items if not uid or str(x.get('user_id')) == str(uid)][:15]
 
-def today_str():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
-
-
-def yesterday_str():
-    return datetime.fromtimestamp(time.time() - 86400, tz=timezone.utc).strftime("%Y-%m-%d")
-
-
-def roll_random_surprise(chance_percent=18, min_bonus=15, max_bonus=45):
-    roll = int.from_bytes(os.urandom(2), "big") % 100
-    if roll >= chance_percent:
-        return 0, ""
-    span = max(1, max_bonus - min_bonus + 1)
-    bonus = min_bonus + (int.from_bytes(os.urandom(2), "big") % span)
-    prefix = SURPRISE_MESSAGES[int.from_bytes(os.urandom(1), "big") % len(SURPRISE_MESSAGES)]
-    return bonus, f"{prefix}: +{bonus}"
-
-
-def compute_stage_burst_reward(stage_number):
-    n = max(1, int(stage_number))
-    low = n * 100
-    high = n * 100 + 400
-    span = max(1, high - low + 1)
-    return low + (int.from_bytes(os.urandom(4), "big") % span)
-
-
-def supabase_enabled():
-    return bool(SUPABASE_URL and SUPABASE_KEY)
-
-
-def supabase_request(method, path, payload=None, params=None):
-    if not supabase_enabled():
-        return False, None
-    query = ""
-    if params:
-        query = "?" + urllib.parse.urlencode(params)
-    url = f"{SUPABASE_URL}/rest/v1/{path}{query}"
-    headers = {
-        "apikey": SUPABASE_KEY,
-        "Authorization": f"Bearer {SUPABASE_KEY}",
-        "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates,return=representation",
-    }
-    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            raw = resp.read().decode("utf-8")
-            parsed = json.loads(raw) if raw else None
-            return True, parsed
-    except urllib.error.HTTPError as e:
-        try:
-            err_body = e.read().decode("utf-8", errors="replace")
-        except Exception:
-            err_body = str(e)
-        print(f"[Supabase HTTPError {e.code}] {path}: {err_body}")
-        return False, None
-    except Exception as e:
-        print(f"[Supabase Error] {path}: {e}")
-        return False, None
-
-
-def read_local_json(path, default):
-    if not os.path.exists(path):
-        return default
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            return data if isinstance(data, type(default)) else default
-    except Exception as e:
-        print(f"[Local JSON Read Error] {path}: {e}")
-        return default
-
-
-def write_local_json(path, data):
-    tmp_path = f"{path}.tmp"
-    try:
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        os.replace(tmp_path, path)
-    except Exception as e:
-        print(f"[Local JSON Write Error] {path}: {e}")
-
-
-def load_all_users():
-    local_users = read_local_json(DB_FILE, {})
-    if not supabase_enabled():
-        return local_users
-
-    ok, rows = supabase_request("GET", USERS_TABLE, params={"select": "user_id,data", "limit": "5000"})
-    if not ok or not isinstance(rows, list):
-        print(f"[Sync Warning] Falling back to local users cache due to {USERS_TABLE} read failure.")
-        return local_users
-
-    merged = dict(local_users)
-    for row in rows:
-        uid = str(row.get("user_id") or "")
-        u_data = row.get("data")
-        if uid and isinstance(u_data, dict):
-            existing = dict(merged.get(uid) or {})
-            existing.update(u_data)
-            existing["user_id"] = uid
-            merged[uid] = existing
-
-    if merged:
-        write_local_json(DB_FILE, merged)
-    return merged
-
-
-def load_single_user_from_cloud(user_id):
-    if not supabase_enabled() or not user_id:
-        return None
-    ok, rows = supabase_request(
-        "GET",
-        USERS_TABLE,
-        params={"select": "user_id,data", "user_id": f"eq.{user_id}", "limit": "1"},
-    )
-    if ok and isinstance(rows, list) and len(rows) > 0:
-        u_data = rows[0].get("data")
-        if isinstance(u_data, dict):
-            u_data.setdefault("user_id", str(user_id))
-            return u_data
-    return None
-
-
-def save_user(user_obj, all_users_cache=None):
-    uid = str(user_obj.get("user_id") or "")
-    if not uid:
-        return False
-
-    if isinstance(all_users_cache, dict):
-        all_users_cache[uid] = user_obj
-        if all_users_cache:
-            write_local_json(DB_FILE, all_users_cache)
-    else:
-        local_users = read_local_json(DB_FILE, {})
-        local_users[uid] = user_obj
-        write_local_json(DB_FILE, local_users)
-
-    if supabase_enabled():
-        ok, _ = supabase_request(
-            "POST",
-            USERS_TABLE,
-            payload=[{"user_id": uid, "data": user_obj}],
-        )
-        if not ok:
-            print(f"[Sync Warning] User {uid} saved locally; cloud upsert will retry on next sync.")
-            return False
-    return True
-
-
-def load_withdraws():
-    local_list = read_local_json(WITHDRAWS_FILE, [])
-    if not supabase_enabled():
-        return local_list
-
-    ok, rows = supabase_request(
-        "GET",
-        WITHDRAWS_TABLE,
-        params={"select": "id,data", "order": "created_at.desc", "limit": "500"},
-    )
-    if not ok or not isinstance(rows, list):
-        return local_list
-
-    cloud_items = []
-    seen_ids = set()
-    for r in rows:
-        item = r.get("data")
-        if isinstance(item, dict):
-            wid = str(item.get("id") or r.get("id") or "")
-            if wid and wid not in seen_ids:
-                seen_ids.add(wid)
-                cloud_items.append(item)
-
-    for item in local_list:
-        wid = str(item.get("id") or "")
-        if wid and wid not in seen_ids:
-            seen_ids.add(wid)
-            cloud_items.append(item)
-
-    if cloud_items:
-        write_local_json(WITHDRAWS_FILE, cloud_items)
-    return cloud_items
-
-
-def save_withdraw_item(withdraw_item, all_withdraws_cache=None):
-    wid = str(withdraw_item.get("id") or "")
-    if not wid:
-        return False
-
-    if isinstance(all_withdraws_cache, list):
-        existing_idx = next((i for i, x in enumerate(all_withdraws_cache) if str(x.get("id")) == wid), None)
-        if existing_idx is not None:
-            all_withdraws_cache[existing_idx] = withdraw_item
-        else:
-            all_withdraws_cache.insert(0, withdraw_item)
-        write_local_json(WITHDRAWS_FILE, all_withdraws_cache)
-    else:
-        items = read_local_json(WITHDRAWS_FILE, [])
-        items.insert(0, withdraw_item)
-        write_local_json(WITHDRAWS_FILE, items)
-
-    if supabase_enabled():
-        ok, _ = supabase_request(
-            "POST",
-            WITHDRAWS_TABLE,
-            payload={
-                "id": wid,
-                "user_id": str(withdraw_item.get("user_id") or ""),
-                "data": withdraw_item,
-                "created_at": datetime.now(timezone.utc).isoformat(),
-            },
-        )
+def save_wd(w):
+    with LOCK:
+        items = [x for x in readj(WDF, []) if x.get('id') != w['id']]
+        items.insert(0, w)
+        writej(WDF, items[:500])
+    if SB_URL and SB_KEY:
+        (ok,
+        _) = sb('POST',
+        WD_T,
+        {'id': w['id'], 'user_id': str(w['user_id']), 'data': w, 'created_at': datetime.now(timezone.utc).isoformat()})
         return ok
     return True
 
 
-def create_default_user(user_id, name="لاعب"):
-    t_key = today_str()
-    return {
-        "user_id": str(user_id),
-        "name": name or "لاعب",
-        "balance": 0,
-        "lastTapAt": 0,
-        "clicks": 0,
-        "currentStage": 1,
-        "stageClicks": 0,
-        "stageStep": DEFAULT_STAGE_STEP,
-        "dailyBurstStreak": 0,
-        "lastStageBurstDate": t_key,
-        "lastStageBurstReward": 0,
-        "lastStageBurstDoubled": False,
-        "pendingStageBurst": None,
-        "dailyTaps": 0,
-        "dailyTapDate": t_key,
-        "adsToday": 0,
-        "totalAdsWatched": 0,
-        "lastAdDate": t_key,
-        "freeSpinsToday": 1,
-        "adSpinsEarnedToday": 0,
-        "lastSpinDate": t_key,
-        "dailySpinsCount": 0,
-        "wheelMilestoneSpins": 0,
-        "wheelMilestoneReady": False,
-        "dailyChallengeClaimedDate": "",
-        "dailyLuckCardClaimedDate": "",
-        "boxOpenedToday": False,
-        "boxDoubledToday": False,
-        "lastBoxCoinsReward": 0,
-        "lastBoxDate": t_key,
-        "cardsLeftToday": FREE_GAME_ROUNDS,
-        "cardsAdUsedToday": 0,
-        "cardsStreakToday": 0,
-        "arcadeLeftToday": FREE_GAME_ROUNDS,
-        "arcadeAdUsedToday": 0,
-        "lastGamesDate": t_key,
-        "adSpinCap": 3,
-        "refCount": 0,
-        "refEarn": 0,
-        "referredBy": "",
-        "checkinStreak": 0,
-        "lastCheckinDate": "",
-        "claimed": {},
-        "claimedAchievements": {},
-        "dailyTopTapAchDate": t_key,
-    }
+# ---------- Public payload helpers ----------
+def rank(b):
+    cur = RANKS[0][1]
+    nxt = None
+    th = None
+    for (i, (t, n)) in enumerate(RANKS):
+        if b >= t:
+            cur = n
+            (nxt, th) = (RANKS[i + 1][1], RANKS[i + 1][0]) if i + 1 < len(RANKS) else (None, None)
+    return {'name': cur, 'nextRank': nxt, 'nextThreshold': th}
 
+def spin_info(u):
+    return {'totalLeft': u['freeSpinsToday'],
+    'adSpinsEarnedToday': u['adSpinsEarnedToday'],
+    'adSpinsLimit': u['adSpinCap'],
+    'milestoneTarget': 5,
+    'milestoneProgress': min(5, u['wheelMilestoneSpins']),
+    'milestoneReady': bool(u['wheelMilestoneReady']),
+    'milestoneReward': MILESTONE_R}
 
-def normalize_user_state(u, name_hint=None):
-    t_key = today_str()
-    y_key = yesterday_str()
+def box_info(u):
+    return {'requiredTaps': 100,
+    'dailyTaps': u['dailyTaps'],
+    'ready': not u['boxOpenedToday'] and u['dailyTaps'] >= 100,
+    'openedToday': u['boxOpenedToday'],
+    'doubledToday': u['boxDoubledToday'],
+    'canDoubleWithAd': bool(u['boxOpenedToday'] and (not u['boxDoubledToday']) and (u['lastBoxReward'] > 0))}
 
-    u.setdefault("balance", 0)
-    u.setdefault("lastTapAt", 0)
-    u.setdefault("clicks", 0)
-    u.setdefault("stageStep", DEFAULT_STAGE_STEP)
-    u["stageStep"] = max(MIN_STAGE_STEP, min(DEFAULT_STAGE_STEP, int(u.get("stageStep") or DEFAULT_STAGE_STEP)))
-    u.setdefault("currentStage", 1)
-    u["currentStage"] = max(1, int(u.get("currentStage") or 1))
-    u.setdefault("stageClicks", 0)
-    u["stageClicks"] = max(0, int(u.get("stageClicks") or 0))
-    u.setdefault("dailyBurstStreak", 0)
-    u.setdefault("lastStageBurstDate", t_key)
-    u.setdefault("lastStageBurstReward", 0)
-    u.setdefault("lastStageBurstDoubled", False)
-    u.setdefault("pendingStageBurst", None)
-    u.setdefault("dailyTaps", 0)
-    u.setdefault("dailyTapDate", t_key)
-    u.setdefault("adsToday", 0)
-    u.setdefault("totalAdsWatched", 0)
-    u.setdefault("lastAdDate", t_key)
-    u.setdefault("freeSpinsToday", 1)
-    u.setdefault("adSpinsEarnedToday", 0)
-    u.setdefault("lastSpinDate", t_key)
-    u.setdefault("dailySpinsCount", 0)
-    u.setdefault("wheelMilestoneSpins", 0)
-    u.setdefault("wheelMilestoneReady", False)
-    u.setdefault("dailyChallengeClaimedDate", "")
-    u.setdefault("dailyLuckCardClaimedDate", "")
-    u.setdefault("boxOpenedToday", False)
-    u.setdefault("boxDoubledToday", False)
-    u.setdefault("lastBoxCoinsReward", 0)
-    u.setdefault("lastBoxDate", t_key)
-    u.setdefault("cardsLeftToday", FREE_GAME_ROUNDS)
-    u.setdefault("cardsAdUsedToday", 0)
-    u.setdefault("cardsStreakToday", 0)
-    u.setdefault("arcadeLeftToday", FREE_GAME_ROUNDS)
-    u.setdefault("arcadeAdUsedToday", 0)
-    u.setdefault("lastGamesDate", t_key)
-    u.setdefault("adSpinCap", 3)
-    u["adSpinCap"] = max(3, min(7, int(u.get("adSpinCap") or 3)))
-    u.setdefault("refCount", 0)
-    u.setdefault("refEarn", 0)
-    u.setdefault("referredBy", "")
-    u.setdefault("checkinStreak", 0)
-    u.setdefault("lastCheckinDate", "")
-    if not isinstance(u.get("claimed"), dict):
-        u["claimed"] = {}
-    if not isinstance(u.get("claimedAchievements"), dict):
-        u["claimedAchievements"] = {}
-    u.setdefault("dailyTopTapAchDate", t_key)
+def games_info(u):
+    return {'cardsLeft': u['cardsLeftToday'],
+    'cardsAdLeft': 3 - u['cardsAdUsedToday'],
+    'cardsStreak': u['cardsStreakToday'],
+    'arcadeLeft': u['arcadeLeftToday'],
+    'arcadeAdLeft': 3 - u['arcadeAdUsedToday'],
+    'arcadeMaxReward': 12}
 
-    if name_hint and (not u.get("name") or u.get("name") == "لاعب"):
-        u["name"] = name_hint
+def chal_info(u):
+    done = u['dailyTaps'] >= 100 and u['dailySpinsCount'] >= 1
+    return {'requiredTaps': 100,
+    'requiredSpins': 1,
+    'tapsToday': u['dailyTaps'],
+    'spinsToday': u['dailySpinsCount'],
+    'reward': CHALLENGE_R,
+    'completed': done,
+    'claimed': u['dailyChallengeClaimedDate'] == today()}
 
-    if u.get("dailyTapDate") != t_key:
-        u["dailyTapDate"] = t_key
-        u["dailyTaps"] = 0
-
-    if u.get("lastStageBurstDate") != t_key:
-        u["lastStageBurstDate"] = t_key
-        u["dailyBurstStreak"] = 0
-        u["lastStageBurstReward"] = 0
-        u["lastStageBurstDoubled"] = False
-
-    if u.get("lastAdDate") != t_key:
-        u["lastAdDate"] = t_key
-        u["adsToday"] = 0
-
-    if u.get("lastSpinDate") != t_key:
-        u["lastSpinDate"] = t_key
-        u["freeSpinsToday"] = 1
-        u["adSpinsEarnedToday"] = 0
-        u["dailySpinsCount"] = 0
-
-    if u.get("lastBoxDate") != t_key:
-        u["lastBoxDate"] = t_key
-        u["boxOpenedToday"] = False
-        u["boxDoubledToday"] = False
-        u["lastBoxCoinsReward"] = 0
-
-    if u.get("lastGamesDate") != t_key:
-        u["lastGamesDate"] = t_key
-        u["cardsLeftToday"] = FREE_GAME_ROUNDS
-        u["cardsAdUsedToday"] = 0
-        u["cardsStreakToday"] = 0
-        u["arcadeLeftToday"] = FREE_GAME_ROUNDS
-        u["arcadeAdUsedToday"] = 0
-
-    if u.get("dailyTopTapAchDate") != t_key:
-        u["dailyTopTapAchDate"] = t_key
-        for ach_id in DAILY_TOP_TAP_ACH_IDS:
-            u["claimedAchievements"].pop(ach_id, None)
-
-    if u.get("lastCheckinDate") and u.get("lastCheckinDate") not in (t_key, y_key):
-        u["checkinStreak"] = 0
-
-    u["balance"] = max(0, int(u.get("balance") or 0))
-    return u
-
-
-def get_or_create_user(users, user_id, name="لاعب", allow_create=True):
-    uid = str(user_id)
-    if supabase_enabled():
-        cloud_u = load_single_user_from_cloud(uid)
-        if isinstance(cloud_u, dict):
-            existing = dict(users.get(uid) or {})
-            existing.update(cloud_u)
-            existing["user_id"] = uid
-            users[uid] = existing
-
-    if uid not in users:
-        if not allow_create:
-            return None
-        users[uid] = create_default_user(uid, name=name)
-
-    return normalize_user_state(users[uid], name_hint=name)
-
-
-def get_games_info(u):
-    return {
-        "cardsLeft": max(0, int(u.get("cardsLeftToday") or 0)),
-        "cardsAdLeft": max(0, GAME_AD_ROUNDS_LIMIT - int(u.get("cardsAdUsedToday") or 0)),
-        "cardsStreak": max(0, int(u.get("cardsStreakToday") or 0)),
-        "arcadeLeft": max(0, int(u.get("arcadeLeftToday") or 0)),
-        "arcadeAdLeft": max(0, GAME_AD_ROUNDS_LIMIT - int(u.get("arcadeAdUsedToday") or 0)),
-        "arcadeMaxReward": ARCADE_MAX_REWARD,
-    }
-
-
-def get_rank_info(balance):
-    bal = int(balance or 0)
-    current_name = RANKS[0][1]
-    next_rank = None
-    next_threshold = None
-
-    for idx, (threshold, r_name) in enumerate(RANKS):
-        if bal >= threshold:
-            current_name = r_name
-            if idx + 1 < len(RANKS):
-                next_rank = RANKS[idx + 1][1]
-                next_threshold = RANKS[idx + 1][0]
-            else:
-                next_rank = None
-                next_threshold = None
-
-    return {
-        "name": current_name,
-        "nextRank": next_rank,
-        "nextThreshold": next_threshold,
-    }
-
-
-def get_next_checkin_reward(u):
-    t_key = today_str()
-    y_key = yesterday_str()
-    if u.get("lastCheckinDate") == t_key:
-        streak = max(1, int(u.get("checkinStreak") or 1))
-    elif u.get("lastCheckinDate") == y_key:
-        streak = int(u.get("checkinStreak") or 0) + 1
-    else:
-        streak = 1
-    return min(300, 100 + (streak - 1) * 25)
-
-
-def get_upgrade_costs(u):
-    spin_steps = max(0, (int(u.get("adSpinCap") or 3) - 3))
-    step_reductions = max(0, (DEFAULT_STAGE_STEP - int(u.get("stageStep") or DEFAULT_STAGE_STEP)) // STAGE_STEP_DECREMENT)
-    return {
-        "ad_spin_cap": UPGRADE_BASE_COSTS["ad_spin_cap"] + spin_steps * 250,
-        "stage_step": UPGRADE_BASE_COSTS["stage_step"] + step_reductions * 300,
-    }
-
-
-def get_spin_info(u):
-    cap = int(u.get("adSpinCap") or 3)
-    earned_today = int(u.get("adSpinsEarnedToday") or 0)
-    free_left = int(u.get("freeSpinsToday") or 0)
-    milestone_prog = max(0, min(WHEEL_MILESTONE_SPINS, int(u.get("wheelMilestoneSpins") or 0)))
-    milestone_ready = bool(u.get("wheelMilestoneReady")) or (milestone_prog >= WHEEL_MILESTONE_SPINS)
-    return {
-        "totalLeft": max(0, free_left),
-        "adSpinsEarnedToday": earned_today,
-        "adSpinsLimit": cap,
-        "milestoneTarget": WHEEL_MILESTONE_SPINS,
-        "milestoneProgress": milestone_prog,
-        "milestoneReady": milestone_ready,
-        "milestoneReward": WHEEL_MILESTONE_REWARD,
-    }
-
-
-def get_box_info(u):
-    taps = int(u.get("dailyTaps") or 0)
-    opened = bool(u.get("boxOpenedToday"))
-    doubled = bool(u.get("boxDoubledToday"))
-    last_coins = int(u.get("lastBoxCoinsReward") or 0)
-    ready = (not opened) and (taps >= DAILY_BOX_TAPS)
-    return {
-        "requiredTaps": DAILY_BOX_TAPS,
-        "dailyTaps": taps,
-        "ready": ready,
-        "openedToday": opened,
-        "doubledToday": doubled,
-        "canDoubleWithAd": bool(opened and not doubled and last_coins > 0),
-    }
-
-
-def get_daily_challenge_info(u):
-    t_key = today_str()
-    taps_today = int(u.get("dailyTaps") or 0)
-    spins_today = int(u.get("dailySpinsCount") or 0)
-    claimed = u.get("dailyChallengeClaimedDate") == t_key
-    completed = (taps_today >= DAILY_CHALLENGE_TAPS) and (spins_today >= DAILY_CHALLENGE_SPINS)
-    return {
-        "requiredTaps": DAILY_CHALLENGE_TAPS,
-        "requiredSpins": DAILY_CHALLENGE_SPINS,
-        "tapsToday": taps_today,
-        "spinsToday": spins_today,
-        "reward": DAILY_CHALLENGE_REWARD,
-        "completed": completed,
-        "claimed": claimed,
-    }
-
-
-def get_achievements_payload(u):
-    claimed_map = u.get("claimedAchievements") or {}
+def ach_payload(u):
     out = []
-    for ach in ACHIEVEMENTS_DEF:
-        is_claimed = bool(claimed_map.get(ach["id"]))
-        if ach["id"] in DAILY_TOP_TAP_ACH_IDS and is_claimed:
-            continue
-        metric = ach["metric"]
-        current = int(u.get(metric) or 0)
-        target = int(ach["target"])
-        unlocked = is_claimed or (current >= target)
-        out.append({
-            "id": ach["id"],
-            "title": ach["title"],
-            "target": target,
-            "current": min(current, target) if not unlocked else max(current, target),
-            "reward": int(ach["reward"]),
-            "unlocked": unlocked,
-            "claimed": is_claimed,
-        })
+    for (aid, title, target, reward, metric) in ACH:
+        claimed = bool(u['claimedAchievements'].get(aid))
+        cur = int(u.get(metric) or 0)
+        out.append({'id': aid, 'title': title, 'target': target, 'current': cur, 'reward': reward, 'unlocked': cur >= target, 'claimed': claimed})
     return out
 
+def costs(u):
+    return {'ad_spin_cap': 200 + max(0, u['adSpinCap'] - 3) * 100, 'stage_step': 250 + max(0, (500 - u['stageStep']) // 50) * 125}
 
-def verify_telegram_init_data(init_data):
-    if not init_data:
+def checkin_reward(u):
+    s = u['checkinStreak'] + 1 if u['lastCheckinDate'] == yday() else max(1, u['checkinStreak']) if u['lastCheckinDate'] == today() else 1
+    return min(75, 25 + (s - 1) * 10)
+
+def public(u):
+    x = dict(u)
+    x.pop('tapBucket', None)
+    x.pop('lastTapTs', None)
+    return x
+
+
+# ---------- Telegram authentication ----------
+def verify(init):
+    if not init:
         return None
-    parsed = dict(urllib.parse.parse_qsl(init_data, keep_blank_values=True))
-    received_hash = parsed.pop("hash", "")
-    if not received_hash:
-        return None
-
-    if BOT_TOKEN:
-        data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
-        secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode("utf-8"), hashlib.sha256).digest()
-        computed_hash = hmac.new(secret_key, data_check_string.encode("utf-8"), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(computed_hash, received_hash):
-            return None
-
-    user_raw = parsed.get("user")
-    if not user_raw:
-        return None
-    try:
-        user_obj = json.loads(user_raw)
-        if not isinstance(user_obj, dict) or not user_obj.get("id"):
-            return None
-        first_name = (user_obj.get("first_name") or "").strip()
-        last_name = (user_obj.get("last_name") or "").strip()
-        full_name = (first_name + " " + last_name).strip() or user_obj.get("username") or "لاعب"
-        return {
-            "id": str(user_obj["id"]),
-            "name": full_name,
-        }
-    except Exception:
-        return None
-
-
-def check_channel_membership(tg_user_id):
-    if not CHANNEL_USERNAME:
-        return True, None, "channel_not_configured"
+    p = dict(urllib.parse.parse_qsl(init, keep_blank_values=True))
+    h = p.pop('hash', '')
     if not BOT_TOKEN:
-        return False, CHANNEL_USERNAME, "bot_token_missing"
-
-    chat_id = CHANNEL_USERNAME if CHANNEL_USERNAME.startswith("@") else f"@{CHANNEL_USERNAME}"
-    url = (
-        f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember"
-        f"?chat_id={urllib.parse.quote(chat_id)}&user_id={urllib.parse.quote(str(tg_user_id))}"
-    )
+        if not ALLOW_DEV:
+            return None
+    else:
+        if not h:
+            return None
+        dcs = '\n'.join((f'{k}={v}' for (k, v) in sorted(p.items())))
+        secret = hmac.new(b'WebAppData', BOT_TOKEN.encode(), hashlib.sha256).digest()
+        calc = hmac.new(secret, dcs.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(calc, h):
+            return None
+        try:
+            if abs(time.time() - int(p.get('auth_date', 0))) > 86400:
+                return None
+        except:
+            return None
     try:
-        with urllib.request.urlopen(url, timeout=6) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-            if not payload.get("ok"):
-                return False, chat_id, "not_channel_member"
-            status = (payload.get("result") or {}).get("status", "")
-            if status in ("creator", "administrator", "member", "restricted"):
-                return True, chat_id, None
-            return False, chat_id, "not_channel_member"
-    except Exception:
-        return False, chat_id, "check_failed"
+        user = json.loads(p.get('user', '{}'))
+        uid = str(user['id'])
+        name = ((user.get('first_name') or '') + ' ' + (user.get('last_name') or '')).strip() or user.get('username') or 'لاعب'
+        return {'id': uid, 'name': name}
+    except:
+        return None
+
+def channel_ok(uid):
+    if not CHANNEL:
+        return (True, None)
+    if not BOT_TOKEN:
+        return (False, 'bot_token_missing')
+    chat = CHANNEL if CHANNEL.startswith('@') else '@' + CHANNEL
+    try:
+        url = f'https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id={urllib.parse.quote(chat)}&user_id={uid}'
+        with urllib.request.urlopen(url, timeout=6) as r:
+            d = json.loads(r.read())
+        return (d.get('result', {}).get('status') in ('creator', 'administrator', 'member', 'restricted'), None)
+    except:
+        return (False, 'check_failed')
 
 
-def pick_wheel_prize():
-    total_w = sum(p["weight"] for p in WHEEL_PRIZES)
-    r = int.from_bytes(os.urandom(4), "big") % max(1, total_w)
-    acc = 0
-    for p in WHEEL_PRIZES:
-        acc += p["weight"]
-        if r < acc:
-            return p
-    return WHEEL_PRIZES[0]
+# ---------- One-time ad tokens ----------
+def issue_token(uid, purpose):
+    tok = 'ad_' + uuid.uuid4().hex
+    with LOCK:
+        for k in [k for (k, v) in TOKENS.items() if time.time() - v[2] > 300]:
+            TOKENS.pop(k)
+        TOKENS[tok] = (str(uid), purpose, time.time())
+    return tok
+
+def consume(tok, uid, purpose):
+    with LOCK:
+        e = TOKENS.pop(str(tok or ''), None)
+    if not e:
+        return False
+    age = time.time() - e[2]
+    return e[0] == str(uid) and e[1] == purpose and (8 <= age <= 300)
 
 
-def user_withdraws_list(all_withdraws, user_id):
-    uid = str(user_id)
-    return [w for w in all_withdraws if str(w.get("user_id")) == uid][:15]
+# ---------- HTTP server / API routes ----------
+class H(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
 
-
-class GameHandler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
-
-    def log_message(self, format, *args):
+    def log_message(self, *a):
         pass
 
-    def send_json(self, code, payload):
-        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    def sendj(self, code, obj):
+        raw = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(raw)))
+        self.send_header('Cache-Control', 'no-store')
         self.end_headers()
         self.wfile.write(raw)
 
-    def send_html(self, code, html_text):
-        raw = html_text.encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
-
-    def read_json_body(self):
+    def body(self):
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            length = 0
-        if length <= 0:
+            n = int(self.headers.get('Content-Length', 0))
+        except:
+            n = 0
+        if n <= 0 or n > 65536:
             return {}
-        raw = self.rfile.read(length)
         try:
-            data = json.loads(raw.decode("utf-8"))
-            return data if isinstance(data, dict) else {}
-        except Exception:
+            x = json.loads(self.rfile.read(n))
+            return x if isinstance(x, dict) else {}
+        except:
             return {}
 
-    def auth_tg_user(self):
-        init_data = self.headers.get("X-Telegram-Init-Data", "")
-        return verify_telegram_init_data(init_data)
+    def auth(self):
+        return verify(self.headers.get('X-Telegram-Init-Data', ''))
 
     def do_GET(self):
-        path = self.path.split("?", 1)[0]
-        if path in ("/", "/index.html"):
-            index_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
-            if os.path.exists(index_path):
-                with open(index_path, "r", encoding="utf-8") as f:
-                    self.send_html(200, f.read())
+        path = self.path.split('?')[0]
+        if path in ('/', '/index.html'):
+            p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'index.html')
+            if os.path.exists(p):
+                raw = open(p, 'rb').read()
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
             else:
-                self.send_html(404, "<h1>index.html not found</h1>")
+                self.sendj(404, {'ok': False, 'error': 'index_missing'})
             return
-
-        if path == "/api/leaderboard":
-            users = load_all_users()
-            ranked = sorted(
-                users.values(),
-                key=lambda x: int(x.get("balance") or 0),
-                reverse=True,
-            )[:25]
-            board = [
-                {
-                    "name": u.get("name") or "لاعب",
-                    "balance": int(u.get("balance") or 0),
-                    "rank": get_rank_info(u.get("balance") or 0)["name"],
-                }
-                for u in ranked
-            ]
-            self.send_json(200, {"ok": True, "leaderboard": board})
-            return
-
-        if path == "/api/withdraws":
-            tg_user = self.auth_tg_user()
-            if not tg_user:
-                self.send_json(401, {"ok": False, "error": "unauthorized"})
-                return
-            withdraws = load_withdraws()
-            self.send_json(200, {"ok": True, "withdraws": user_withdraws_list(withdraws, tg_user["id"])})
-            return
-
-        self.send_json(404, {"ok": False, "error": "not_found"})
+        if path == '/api/leaderboard':
+            users = []
+            if SB_URL and SB_KEY:
+                (ok, rows) = sb('GET', USERS_T, params={'select': 'data', 'limit': '500'})
+                if ok:
+                    users = [r['data'] for r in rows if isinstance(r.get('data'), dict)]
+            if not users:
+                users = list(readj(DB, {}).values())
+            board = [{'name': u.get('name', 'لاعب'), 'balance': int(u.get('balance', 0)), 'rank': rank(int(u.get('balance', 0)))['name']} for u in sorted(users, key=lambda x: int(x.get('balance', 0)), reverse=True)[:25]]
+            return self.sendj(200, {'ok': True, 'leaderboard': board})
+        if path == '/api/withdraws':
+            tg = self.auth()
+            if not tg:
+                return self.sendj(401, {'ok': False, 'error': 'unauthorized'})
+            return self.sendj(200, {'ok': True, 'withdraws': load_wds(tg['id'])[:15]})
+        self.sendj(404, {'ok': False, 'error': 'not_found'})
 
     def do_POST(self):
-        path = self.path.split("?", 1)[0]
-        tg_user = self.auth_tg_user()
-        if not tg_user:
-            self.send_json(401, {"ok": False, "error": "unauthorized"})
-            return
+        path = self.path.split('?')[0]
+        tg = self.auth()
+        if not tg:
+            return self.sendj(401, {'ok': False, 'error': 'unauthorized'})
+        b = self.body()
+        with LOCK:
+            u = load_user(tg['id'], tg['name'])
+            self.route(path, b, tg, u)
 
-        body = self.read_json_body()
-        user_lock = get_user_lock(tg_user["id"])
+    def err(self, u, code='error', **kw):
+        self.sendj(200, {'ok': False, 'error': code, 'user': public(u), 'rank': rank(u['balance']), **kw})
 
-        with user_lock:
-            users = load_all_users()
-            u = get_or_create_user(users, tg_user["id"], name=tg_user["name"], allow_create=True)
-            self._handle_authed_post(path, body, tg_user, users, u)
+    def ok(self, u, **kw):
+        self.sendj(200, {'ok': True, 'user': public(u), 'rank': rank(u['balance']), **kw})
 
-    def _handle_authed_post(self, path, body, tg_user, users, u):
-        if path == "/api/session":
-            save_user(u, users)
-            withdraws = load_withdraws()
-            self.send_json(200, {
-                "ok": True,
-                "user": u,
-                "channel": CHANNEL_USERNAME,
-                "minWithdraw": MIN_WITHDRAW,
-                "minAdsForWithdraw": MIN_ADS_FOR_WITHDRAW,
-                "minRefsForWithdraw": MIN_REFS_FOR_WITHDRAW,
-                "dailyAdLimit": DAILY_AD_LIMIT,
-                "pointsPerUsdt": POINTS_PER_USDT,
-                "dzdPerUsdt": DZD_PER_USDT,
-                "nextCheckinReward": get_next_checkin_reward(u),
-                "dailyLuckCardReward": DAILY_LUCK_CARD_REWARD,
-                "spin": get_spin_info(u),
-                "mysteryBox": get_box_info(u),
-                "games": get_games_info(u),
-                "dailyChallenge": get_daily_challenge_info(u),
-                "rank": get_rank_info(u["balance"]),
-                "achievements": get_achievements_payload(u),
-                "upgradeCosts": get_upgrade_costs(u),
-                "withdraws": user_withdraws_list(withdraws, tg_user["id"]),
-            })
-            return
+    def ad_ok(self, u, b, purpose):
+        if u['adsToday'] >= DAILY_AD_LIMIT:
+            self.err(u, 'ad_limit_reached')
+            return False
+        if not consume(b.get('adToken'), u['user_id'], purpose):
+            self.err(u, 'ad_not_verified')
+            return False
+        u['adsToday'] += 1
+        u['totalAdsWatched'] += 1
+        return True
 
-        if path == "/api/ad/challenge":
-            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
-                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
+    def route(self, path, b, tg, u):
+        if path == '/api/session':
+            save_user(u)
+            return self.ok(u,
+            channel=CHANNEL,
+            botUsername=BOT_USERNAME,
+            minWithdraw=MIN_WITHDRAW,
+            minAdsForWithdraw=MIN_ADS,
+            minRefsForWithdraw=MIN_REFS,
+            dailyAdLimit=DAILY_AD_LIMIT,
+            pointsPerUsdt=POINTS_PER_USDT,
+            dzdPerUsdt=DZD,
+            adReward=AD_REWARD,
+            nextCheckinReward=checkin_reward(u),
+            dailyLuckCardReward=LUCK_R,
+            spin=spin_info(u),
+            mysteryBox=box_info(u),
+            games=games_info(u),
+            dailyChallenge=chal_info(u),
+            achievements=ach_payload(u),
+            upgradeCosts=costs(u),
+            withdraws=load_wds(tg['id'])[:15])
+        if path == '/api/ad/challenge':
+            if u['adsToday'] >= DAILY_AD_LIMIT:
+                return self.err(u, 'ad_limit_reached')
+            return self.sendj(200, {'ok': True, 'adToken': issue_token(tg['id'], str(b.get('purpose') or 'general'))})
+        if path == '/api/tap':
+            now = time.time()
+            turbo = now < float(u.get('turboUntil') or 0)
+            rate = 16 if turbo else 8
+            bucket = min(40, float(u.get('tapBucket', 40)) + (now - float(u.get('lastTapTs', now))) * rate)
+            req = max(1, min(40, int(b.get('taps') or 1)))
+            applied = int(min(req, bucket))
+            if applied <= 0:
+                u['tapBucket'] = bucket
+                u['lastTapTs'] = now
+                save_user(u)
+                return self.err(u,
+                'too_fast',
+                mysteryBox=box_info(u),
+                dailyChallenge=chal_info(u),
+                achievements=ach_payload(u))
+            u['tapBucket'] = bucket - applied
+            u['lastTapTs'] = now
+            goal = u['currentStage'] * u['stageStep']
+            if not u['pendingStageBurst']:
+                u['stageClicks'] = min(goal, u['stageClicks'] + applied)
+                if u['stageClicks'] >= goal:
+                    boss = u['currentStage'] % 3 == 0
+                    u['pendingStageBurst'] = {'stageNumber': u['currentStage'],
+                    'stageGoal': goal,
+                    'minReward': u['currentStage'] * 25,
+                    'maxReward': u['currentStage'] * 25 + 100 + (50 if boss else 0)}
+            u['clicks'] += applied
+            u['dailyTaps'] += applied
+            save_user(u)
+            return self.ok(u,
+            appliedTaps=applied,
+            mysteryBox=box_info(u),
+            dailyChallenge=chal_info(u),
+            achievements=ach_payload(u))
+        if path == '/api/turbo/activate':
+            if not self.ad_ok(u, b, 'turbo'):
                 return
-            purpose = str(body.get("purpose") or "general").strip()
-            token = issue_ad_token(tg_user["id"], purpose)
-            self.send_json(200, {"ok": True, "adToken": token})
-            return
-
-        if path == "/api/turbo/activate":
-            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
-                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
+            u['turboUntil'] = time.time() + 30
+            save_user(u)
+            return self.ok(u, durationSec=30, multiplier=2)
+        if path == '/api/stage-burst/claim':
+            p = u['pendingStageBurst']
+            if not p:
+                return self.err(u, 'no_pending_burst')
+            if not self.ad_ok(u, b, 'stage_burst'):
                 return
-            if not consume_ad_token(body.get("adToken"), tg_user["id"], "turbo"):
-                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u})
+            stage = int(p['stageNumber'])
+            base = stage * 25 + rnd(101)
+            boss = 50 if stage % 3 == 0 else 0
+            u['dailyBurstStreak'] += 1
+            streak = 40 if u['dailyBurstStreak'] == 3 else 80 if u['dailyBurstStreak'] == 5 else 0
+            total = base + boss + streak
+            u.update(pendingStageBurst=None,
+            currentStage=stage + 1,
+            stageClicks=0,
+            lastStageBurstReward=base + boss,
+            lastStageBurstDoubled=False,
+            lastStageBurstDate=today())
+            u['balance'] += total
+            save_user(u)
+            return self.ok(u,
+            reward=total,
+            baseReward=base,
+            bossBonus=boss,
+            streakBonus=streak,
+            dailyBurstStreak=u['dailyBurstStreak'],
+            stageNumber=stage)
+        if path == '/api/stage-burst/double-ad':
+            if u['lastStageBurstDoubled'] or u['lastStageBurstReward'] <= 0 or u['lastStageBurstDate'] != today():
+                return self.err(u, 'cannot_double')
+            if not self.ad_ok(u, b, 'double_burst'):
                 return
-            u["adsToday"] = int(u.get("adsToday") or 0) + 1
-            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
-            save_user(u, users)
-            self.send_json(200, {
-                "ok": True,
-                "durationSec": 30,
-                "multiplier": 2,
-                "user": u,
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/daily-luck-card/claim":
-            t_key = today_str()
-            if u.get("dailyLuckCardClaimedDate") == t_key:
-                self.send_json(200, {"ok": False, "error": "already_claimed", "user": u})
+            bonus = u['lastStageBurstReward']
+            u['lastStageBurstDoubled'] = True
+            u['balance'] += bonus
+            save_user(u)
+            return self.ok(u, bonus=bonus)
+        if path == '/api/spin':
+            if u['freeSpinsToday'] <= 0:
+                return self.err(u, 'no_spins', spin=spin_info(u))
+            u['freeSpinsToday'] -= 1
+            u['dailySpinsCount'] += 1
+            if not u['wheelMilestoneReady']:
+                u['wheelMilestoneSpins'] += 1
+                if u['wheelMilestoneSpins'] >= 5:
+                    u['wheelMilestoneSpins'] = 5
+                    u['wheelMilestoneReady'] = True
+            totalw = sum((x[3] for x in WHEEL))
+            r = rnd(totalw)
+            prize = WHEEL[0]
+            for x in WHEEL:
+                if r < x[3]:
+                    prize = x
+                    break
+                r -= x[3]
+            bonus = surprise()
+            total = prize[2] + bonus
+            u['balance'] += total
+            save_user(u)
+            return self.ok(u,
+            prize={'id': prize[0], 'label': prize[1], 'coins': prize[2]},
+            surpriseBonus=bonus,
+            surpriseNote=f'✨ نفحة حظ: +{bonus}' if bonus else '',
+            spin=spin_info(u),
+            dailyChallenge=chal_info(u))
+        if path == '/api/spin/grant-ad':
+            if u['adSpinsEarnedToday'] >= u['adSpinCap']:
+                return self.err(u, 'ad_spin_limit', spin=spin_info(u))
+            if not self.ad_ok(u, b, 'ad_spin'):
                 return
-            bonus, note = roll_random_surprise(chance_percent=22, min_bonus=15, max_bonus=40)
-            reward = DAILY_LUCK_CARD_REWARD + bonus
-            u["dailyLuckCardClaimedDate"] = t_key
-            u["balance"] = int(u.get("balance") or 0) + reward
-            save_user(u, users)
-            msg = f"🃏 بطاقة حظ اليوم: +{reward} نقطة" + (f" ({note})" if note else "")
-            self.send_json(200, {
-                "ok": True,
-                "reward": reward,
-                "message": msg,
-                "user": u,
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/games/cards":
-            if int(u.get("cardsLeftToday") or 0) <= 0:
-                self.send_json(200, {"ok": False, "error": "no_card_rounds", "user": u, "games": get_games_info(u)})
+            u['adSpinsEarnedToday'] += 1
+            u['freeSpinsToday'] += 1
+            save_user(u)
+            return self.ok(u, spin=spin_info(u))
+        if path == '/api/spin/claim-milestone':
+            if not u['wheelMilestoneReady']:
+                return self.err(u, 'milestone_not_ready', spin=spin_info(u))
+            if not self.ad_ok(u, b, 'wheel_milestone'):
                 return
-            try:
-                picked_idx = int(body.get("cardIndex") or 0)
-            except Exception:
-                picked_idx = 0
-            picked_idx = max(0, min(2, picked_idx))
-
-            u["cardsLeftToday"] = int(u["cardsLeftToday"]) - 1
-            revealed = [
-                CARD_PRIZES[int.from_bytes(os.urandom(2), "big") % len(CARD_PRIZES)],
-                CARD_PRIZES[int.from_bytes(os.urandom(2), "big") % len(CARD_PRIZES)],
-                CARD_PRIZES[int.from_bytes(os.urandom(2), "big") % len(CARD_PRIZES)],
-            ]
-            prize = revealed[picked_idx]
-
-            streak_bonus = 0
-            if prize.get("wins_streak"):
-                u["cardsStreakToday"] = int(u.get("cardsStreakToday") or 0) + 1
-                streak_bonus = min(20, max(0, int(u["cardsStreakToday"]) - 1) * 5)
+            u['wheelMilestoneReady'] = False
+            u['wheelMilestoneSpins'] = 0
+            u['balance'] += MILESTONE_R
+            save_user(u)
+            return self.ok(u, reward=MILESTONE_R, spin=spin_info(u))
+        if path == '/api/mystery-box/open':
+            if u['boxOpenedToday'] or u['dailyTaps'] < 100:
+                return self.err(u, 'box_not_ready', mysteryBox=box_info(u))
+            bonus = surprise(25, 5, 13)
+            total = BOX_R + bonus
+            u.update(boxOpenedToday=True, lastBoxReward=total)
+            u['balance'] += total
+            save_user(u)
+            return self.ok(u,
+            reward={'label': f'+{total} نقطة', 'coins': total},
+            surpriseBonus=bonus,
+            surpriseNote=f'✨ +{bonus}' if bonus else '',
+            mysteryBox=box_info(u))
+        if path == '/api/mystery-box/double-ad':
+            if not box_info(u)['canDoubleWithAd']:
+                return self.err(u, 'cannot_double_box', mysteryBox=box_info(u))
+            if not self.ad_ok(u, b, 'double_box'):
+                return
+            bonus = u['lastBoxReward']
+            u['boxDoubledToday'] = True
+            u['balance'] += bonus
+            save_user(u)
+            return self.ok(u, bonus=bonus, mysteryBox=box_info(u))
+        if path == '/api/daily-challenge/claim':
+            c = chal_info(u)
+            if c['claimed'] or not c['completed']:
+                return self.err(u, 'challenge_not_ready', dailyChallenge=c)
+            bonus = surprise(20, 4, 9)
+            total = CHALLENGE_R + bonus
+            u['dailyChallengeClaimedDate'] = today()
+            u['balance'] += total
+            save_user(u)
+            return self.ok(u,
+            reward=total,
+            surpriseBonus=bonus,
+            surpriseNote=f'✨ +{bonus}' if bonus else '',
+            dailyChallenge=chal_info(u))
+        if path == '/api/daily-luck-card/claim':
+            if u['dailyLuckCardClaimedDate'] == today():
+                return self.err(u, 'already_claimed')
+            bonus = surprise(22, 4, 10)
+            total = LUCK_R + bonus
+            u['dailyLuckCardClaimedDate'] = today()
+            u['balance'] += total
+            save_user(u)
+            return self.ok(u, reward=total, message=f'🃏 بطاقة حظ اليوم: +{total} نقطة')
+        if path == '/api/games/cards':
+            if u['cardsLeftToday'] <= 0:
+                return self.err(u, 'no_card_rounds', games=games_info(u))
+            idx = max(0, min(2, int(b.get('cardIndex') or 0)))
+            u['cardsLeftToday'] -= 1
+            revealed = [CARDS[rnd(len(CARDS))] for _ in range(3)]
+            (coins, sym, label) = revealed[idx]
+            if coins:
+                u['cardsStreakToday'] += 1
+                streak = min(5, max(0, u['cardsStreakToday'] - 1))
             else:
-                u["cardsStreakToday"] = 0
-
-            total_coins = int(prize["coins"]) + streak_bonus
-            if total_coins > 0:
-                u["balance"] = int(u.get("balance") or 0) + total_coins
-
-            bonus_txt = f" (+{streak_bonus} مكافأة سلسلة)" if streak_bonus > 0 else ""
-            msg = f"{prize['msg']}{bonus_txt}"
-            save_user(u, users)
-            self.send_json(200, {
-                "ok": True,
-                "message": msg,
-                "symbol": prize["symbol"],
-                "revealedCards": revealed,
-                "user": u,
-                "games": get_games_info(u),
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/games/arcade":
-            if int(u.get("arcadeLeftToday") or 0) <= 0:
-                self.send_json(200, {"ok": False, "error": "no_arcade_rounds", "user": u, "games": get_games_info(u)})
+                u['cardsStreakToday'] = 0
+                streak = 0
+            total = coins + streak
+            u['balance'] += total
+            save_user(u)
+            return self.ok(u,
+            message=f'+{total} نقطة' if total else 'بطاقة فارغة',
+            symbol=sym,
+            revealedCards=[{'coins': c, 'symbol': s, 'shortLabel': l} for (c, s, l) in revealed],
+            games=games_info(u))
+        if path == '/api/games/arcade/start':
+            if u['arcadeLeftToday'] <= 0:
+                return self.err(u, 'no_arcade_rounds', games=games_info(u))
+            sid = uuid.uuid4().hex
+            ARCADE[sid] = (tg['id'], time.time())
+            return self.sendj(200, {'ok': True, 'sessionId': sid})
+        if path == '/api/games/arcade':
+            sid = str(b.get('sessionId') or '')
+            e = ARCADE.pop(sid, None)
+            if not e or e[0] != tg['id'] or time.time() - e[1] < 14:
+                return self.err(u, 'invalid_arcade_session', games=games_info(u))
+            if u['arcadeLeftToday'] <= 0:
+                return self.err(u, 'no_arcade_rounds', games=games_info(u))
+            stars = max(0, min(9, int(b.get('stars') or 0)))
+            reward = min(12, stars * 2 if stars < 9 else 12)
+            u['arcadeLeftToday'] -= 1
+            u['balance'] += reward
+            save_user(u)
+            return self.ok(u,
+            reward=reward,
+            message=f'جمعت {stars} نجوم — +{reward} نقطة',
+            games=games_info(u))
+        if path == '/api/games/grant-ad':
+            game = str(b.get('game') or '')
+            mp = {'cards': ('cardsAdUsedToday', 'cardsLeftToday'), 'arcade': ('arcadeAdUsedToday', 'arcadeLeftToday')}
+            if game not in mp:
+                return self.err(u, 'unknown_game', games=games_info(u))
+            (used, left) = mp[game]
+            if u[used] >= 3:
+                return self.err(u, 'game_ad_limit', games=games_info(u))
+            if not self.ad_ok(u, b, 'game_round_' + game):
                 return
-            try:
-                stars = int(body.get("stars") or 0)
-            except Exception:
-                stars = 0
-            stars = max(0, min(9, stars))
-            reward = min(ARCADE_MAX_REWARD, stars * ARCADE_REWARD_PER_STAR)
-            u["arcadeLeftToday"] = int(u["arcadeLeftToday"]) - 1
-            if reward > 0:
-                u["balance"] = int(u.get("balance") or 0) + reward
-            save_user(u, users)
-            self.send_json(200, {
-                "ok": True,
-                "reward": reward,
-                "message": f"جمعت {stars} نجوم — +{reward} نقطة",
-                "user": u,
-                "games": get_games_info(u),
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/games/grant-ad":
-            game_key = str(body.get("game") or "").strip().lower()
-            field_map = {
-                "cards": ("cardsAdUsedToday", "cardsLeftToday"),
-                "arcade": ("arcadeAdUsedToday", "arcadeLeftToday"),
-            }
-            if game_key not in field_map:
-                self.send_json(200, {"ok": False, "error": "unknown_game", "user": u, "games": get_games_info(u)})
-                return
-            used_field, left_field = field_map[game_key]
-            used_today = int(u.get(used_field) or 0)
-            if used_today >= GAME_AD_ROUNDS_LIMIT:
-                self.send_json(200, {"ok": False, "error": "game_ad_limit", "user": u, "games": get_games_info(u)})
-                return
-            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
-                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u, "games": get_games_info(u)})
-                return
-            if not consume_ad_token(body.get("adToken"), tg_user["id"], "game_round_" + game_key):
-                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u, "games": get_games_info(u)})
-                return
-            u["adsToday"] = int(u.get("adsToday") or 0) + 1
-            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
-            u[used_field] = used_today + 1
-            u[left_field] = int(u.get(left_field) or 0) + 1
-            save_user(u, users)
-            self.send_json(200, {"ok": True, "user": u, "games": get_games_info(u)})
-            return
-
-        if path == "/api/tap":
-            now = int(time.time())
-            step = int(u.get("stageStep") or DEFAULT_STAGE_STEP)
-            stage_num = max(1, int(u.get("currentStage") or 1))
-            stage_goal = stage_num * step
-            is_boss = (stage_num % 3 == 0)
-            requested_taps = int(body.get("taps") or 1)
-            applied_taps = max(1, min(40, requested_taps))
-
-            prev_stage_clicks = max(0, int(u.get("stageClicks") or 0))
-            next_stage_clicks = prev_stage_clicks + applied_taps
-
-            if next_stage_clicks >= stage_goal:
-                u["stageClicks"] = stage_goal
-                if not isinstance(u.get("pendingStageBurst"), dict):
-                    u["pendingStageBurst"] = {
-                        "stageNumber": stage_num,
-                        "stageGoal": stage_goal,
-                        "minReward": stage_num * 100,
-                        "maxReward": stage_num * 100 + 400 + (200 if is_boss else 0),
-                    }
+            u[used] += 1
+            u[left] += 1
+            save_user(u)
+            return self.ok(u, games=games_info(u))
+        if path == '/api/achievement/claim':
+            aid = str(b.get('achievementId') or '')
+            a = next((x for x in ACH if x[0] == aid), None)
+            if not a or u['claimedAchievements'].get(aid) or int(u.get(a[4]) or 0) < a[2]:
+                return self.err(u, 'not_unlocked', achievements=ach_payload(u))
+            u['claimedAchievements'][aid] = True
+            u['balance'] += a[3]
+            save_user(u)
+            return self.ok(u, reward=a[3], achievements=ach_payload(u))
+        if path == '/api/upgrade':
+            typ = b.get('type')
+            c = costs(u)
+            if typ == 'ad_spin_cap' and u['adSpinCap'] < 7 and (u['balance'] >= c[typ]):
+                u['balance'] -= c[typ]
+                u['adSpinCap'] += 1
+            elif typ == 'stage_step' and u['stageStep'] > 400 and (u['balance'] >= c[typ]):
+                u['balance'] -= c[typ]
+                u['stageStep'] -= 50
             else:
-                u["stageClicks"] = next_stage_clicks
-
-            u["lastTapAt"] = now
-            u["clicks"] = max(0, int(u.get("clicks") or 0)) + applied_taps
-            u["dailyTaps"] = int(u.get("dailyTaps") or 0) + applied_taps
-            save_user(u, users)
-
-            self.send_json(200, {
-                "ok": True,
-                "appliedTaps": applied_taps,
-                "user": u,
-                "mysteryBox": get_box_info(u),
-                "dailyChallenge": get_daily_challenge_info(u),
-                "rank": get_rank_info(u["balance"]),
-                "achievements": get_achievements_payload(u),
-            })
-            return
-
-        if path == "/api/stage-burst/claim":
-            pending = u.get("pendingStageBurst")
-            if not isinstance(pending, dict) or not pending.get("stageNumber"):
-                self.send_json(200, {"ok": False, "error": "no_pending_burst", "user": u})
-                return
-            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
-                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
-                return
-            if not consume_ad_token(body.get("adToken"), tg_user["id"], "stage_burst"):
-                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u})
-                return
-
-            stage_num = int(pending.get("stageNumber") or 1)
-            base_reward = compute_stage_burst_reward(stage_num)
-            boss_bonus = 200 if (stage_num % 3 == 0) else 0
-
-            t_key = today_str()
-            if u.get("lastStageBurstDate") != t_key:
-                u["lastStageBurstDate"] = t_key
-                u["dailyBurstStreak"] = 0
-
-            next_streak = int(u.get("dailyBurstStreak") or 0) + 1
-            u["dailyBurstStreak"] = next_streak
-
-            streak_bonus = 0
-            if next_streak == 3:
-                streak_bonus = 150
-            elif next_streak == 5:
-                streak_bonus = 300
-
-            total_reward = base_reward + boss_bonus + streak_bonus
-            u["pendingStageBurst"] = None
-            u["currentStage"] = stage_num + 1
-            u["stageClicks"] = 0
-            u["lastStageBurstReward"] = base_reward + boss_bonus
-            u["lastStageBurstDoubled"] = False
-            u["adsToday"] = int(u.get("adsToday") or 0) + 1
-            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
-            u["balance"] = int(u.get("balance") or 0) + total_reward
-            save_user(u, users)
-
-            self.send_json(200, {
-                "ok": True,
-                "reward": total_reward,
-                "baseReward": base_reward,
-                "bossBonus": boss_bonus,
-                "streakBonus": streak_bonus,
-                "dailyBurstStreak": next_streak,
-                "stageNumber": stage_num,
-                "user": u,
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/stage-burst/double-ad":
-            if bool(u.get("lastStageBurstDoubled")):
-                self.send_json(200, {"ok": False, "error": "already_doubled", "user": u})
-                return
-            bonus = int(u.get("lastStageBurstReward") or 0)
-            if bonus <= 0:
-                self.send_json(200, {"ok": False, "error": "no_burst_to_double", "user": u})
-                return
-            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
-                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
-                return
-            if not consume_ad_token(body.get("adToken"), tg_user["id"], "double_burst"):
-                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u})
-                return
-
-            u["lastStageBurstDoubled"] = True
-            u["adsToday"] = int(u.get("adsToday") or 0) + 1
-            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
-            u["balance"] = int(u.get("balance") or 0) + bonus
-            save_user(u, users)
-
-            self.send_json(200, {
-                "ok": True,
-                "bonus": bonus,
-                "user": u,
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/spin":
-            if int(u.get("freeSpinsToday") or 0) <= 0:
-                self.send_json(200, {"ok": False, "error": "no_spins", "user": u, "spin": get_spin_info(u)})
-                return
-            u["freeSpinsToday"] = int(u["freeSpinsToday"]) - 1
-            u["dailySpinsCount"] = int(u.get("dailySpinsCount") or 0) + 1
-
-            if not bool(u.get("wheelMilestoneReady")):
-                next_prog = int(u.get("wheelMilestoneSpins") or 0) + 1
-                if next_prog >= WHEEL_MILESTONE_SPINS:
-                    u["wheelMilestoneSpins"] = WHEEL_MILESTONE_SPINS
-                    u["wheelMilestoneReady"] = True
-                else:
-                    u["wheelMilestoneSpins"] = next_prog
-
-            prize = pick_wheel_prize()
-            bonus, note = roll_random_surprise(chance_percent=18, min_bonus=15, max_bonus=45)
-            total_coins = int(prize["coins"]) + bonus
-            if total_coins > 0:
-                u["balance"] = int(u.get("balance") or 0) + total_coins
-            save_user(u, users)
-            self.send_json(200, {
-                "ok": True,
-                "prize": prize,
-                "surpriseBonus": bonus,
-                "surpriseNote": note,
-                "user": u,
-                "spin": get_spin_info(u),
-                "dailyChallenge": get_daily_challenge_info(u),
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/spin/claim-milestone":
-            sp_info = get_spin_info(u)
-            if not sp_info["milestoneReady"]:
-                self.send_json(200, {"ok": False, "error": "milestone_not_ready", "user": u, "spin": sp_info})
-                return
-            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
-                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u, "spin": sp_info})
-                return
-            if not consume_ad_token(body.get("adToken"), tg_user["id"], "wheel_milestone"):
-                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u, "spin": sp_info})
-                return
-            reward = WHEEL_MILESTONE_REWARD
-            u["wheelMilestoneReady"] = False
-            u["wheelMilestoneSpins"] = 0
-            u["adsToday"] = int(u.get("adsToday") or 0) + 1
-            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
-            u["balance"] = int(u.get("balance") or 0) + reward
-            save_user(u, users)
-            self.send_json(200, {
-                "ok": True,
-                "reward": reward,
-                "user": u,
-                "spin": get_spin_info(u),
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/spin/grant-ad":
-            cap = int(u.get("adSpinCap") or 3)
-            earned = int(u.get("adSpinsEarnedToday") or 0)
-            if earned >= cap:
-                self.send_json(200, {"ok": False, "error": "ad_spin_limit", "user": u, "spin": get_spin_info(u)})
-                return
-            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
-                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u, "spin": get_spin_info(u)})
-                return
-            if not consume_ad_token(body.get("adToken"), tg_user["id"], "ad_spin"):
-                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u, "spin": get_spin_info(u)})
-                return
-            u["adsToday"] = int(u.get("adsToday") or 0) + 1
-            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
-            u["adSpinsEarnedToday"] = earned + 1
-            u["freeSpinsToday"] = int(u.get("freeSpinsToday") or 0) + 1
-            save_user(u, users)
-            self.send_json(200, {"ok": True, "user": u, "spin": get_spin_info(u)})
-            return
-
-        if path == "/api/mystery-box/open":
-            box = get_box_info(u)
-            if box["openedToday"] or not box["ready"]:
-                self.send_json(200, {"ok": False, "error": "box_not_ready", "user": u, "mysteryBox": box})
-                return
-            base_coins = 120
-            bonus, note = roll_random_surprise(chance_percent=25, min_bonus=20, max_bonus=50)
-            coins_reward = base_coins + bonus
-            u["boxOpenedToday"] = True
-            u["lastBoxCoinsReward"] = coins_reward
-            u["balance"] = int(u.get("balance") or 0) + coins_reward
-            save_user(u, users)
-            self.send_json(200, {
-                "ok": True,
-                "reward": {"label": f"+{coins_reward} نقطة", "coins": coins_reward},
-                "surpriseBonus": bonus,
-                "surpriseNote": note,
-                "user": u,
-                "mysteryBox": get_box_info(u),
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/mystery-box/double-ad":
-            box = get_box_info(u)
-            bonus = int(u.get("lastBoxCoinsReward") or 0)
-            if not box["canDoubleWithAd"] or bonus <= 0:
-                self.send_json(200, {"ok": False, "error": "cannot_double_box", "user": u, "mysteryBox": box})
-                return
-            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
-                self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u, "mysteryBox": box})
-                return
-            if not consume_ad_token(body.get("adToken"), tg_user["id"], "double_box"):
-                self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u, "mysteryBox": box})
-                return
-            u["adsToday"] = int(u.get("adsToday") or 0) + 1
-            u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
-            u["boxDoubledToday"] = True
-            u["balance"] = int(u.get("balance") or 0) + bonus
-            save_user(u, users)
-            self.send_json(200, {
-                "ok": True,
-                "bonus": bonus,
-                "user": u,
-                "mysteryBox": get_box_info(u),
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/daily-challenge/claim":
-            ch = get_daily_challenge_info(u)
-            if ch["claimed"] or not ch["completed"]:
-                self.send_json(200, {"ok": False, "error": "challenge_not_ready", "user": u, "dailyChallenge": ch})
-                return
-            bonus, note = roll_random_surprise(chance_percent=20, min_bonus=15, max_bonus=35)
-            reward = int(ch["reward"]) + bonus
-            u["dailyChallengeClaimedDate"] = today_str()
-            u["balance"] = int(u.get("balance") or 0) + reward
-            save_user(u, users)
-            self.send_json(200, {
-                "ok": True,
-                "reward": reward,
-                "surpriseBonus": bonus,
-                "surpriseNote": note,
-                "user": u,
-                "dailyChallenge": get_daily_challenge_info(u),
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/achievement/claim":
-            ach_id = str(body.get("achievementId") or "")
-            ach_def = next((a for a in ACHIEVEMENTS_DEF if a["id"] == ach_id), None)
-            if not ach_def:
-                self.send_json(200, {"ok": False, "error": "invalid_achievement", "user": u})
-                return
-            claimed_map = u.setdefault("claimedAchievements", {})
-            if claimed_map.get(ach_id):
-                self.send_json(200, {"ok": False, "error": "already_claimed", "user": u})
-                return
-            current_val = int(u.get(ach_def["metric"]) or 0)
-            if current_val < int(ach_def["target"]):
-                self.send_json(200, {"ok": False, "error": "not_unlocked", "user": u})
-                return
-            reward = int(ach_def["reward"])
-            claimed_map[ach_id] = True
-            if ach_id in DAILY_TOP_TAP_ACH_IDS:
-                u["dailyTopTapAchDate"] = today_str()
-            u["balance"] = int(u.get("balance") or 0) + reward
-            save_user(u, users)
-            self.send_json(200, {
-                "ok": True,
-                "reward": reward,
-                "user": u,
-                "achievements": get_achievements_payload(u),
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        if path == "/api/upgrade":
-            upg_type = str(body.get("type") or "")
-            costs = get_upgrade_costs(u)
-            if upg_type == "ad_spin_cap":
-                cur_cap = int(u.get("adSpinCap") or 3)
-                cost = int(costs["ad_spin_cap"])
-                if cur_cap >= 7 or int(u.get("balance") or 0) < cost:
-                    self.send_json(200, {"ok": False, "error": "cannot_upgrade", "user": u, "upgradeCosts": costs})
+                return self.err(u, 'cannot_upgrade', upgradeCosts=c, spin=spin_info(u))
+            save_user(u)
+            return self.ok(u, upgradeCosts=costs(u), spin=spin_info(u))
+        if path == '/api/task':
+            tid = b.get('taskId')
+            if tid == 'daily_checkin':
+                if u['lastCheckinDate'] == today():
+                    return self.err(u, 'already_claimed')
+                u['checkinStreak'] = u['checkinStreak'] + 1 if u['lastCheckinDate'] == yday() else 1
+                reward = min(75, 25 + (u['checkinStreak'] - 1) * 10)
+                u['lastCheckinDate'] = today()
+                u['claimed'][f'daily_checkin_{today()}'] = True
+                u['balance'] += reward
+                save_user(u)
+                return self.ok(u, reward=reward, nextCheckinReward=checkin_reward(u))
+            if tid == 'join_channel':
+                if u['claimed'].get('join_channel'):
+                    return self.err(u, 'already_claimed')
+                (okc, code) = channel_ok(tg['id'])
+                if not okc:
+                    return self.err(u, code or 'not_channel_member', channel=CHANNEL)
+                u['claimed']['join_channel'] = True
+                u['balance'] += CHANNEL_R
+                save_user(u)
+                return self.ok(u, reward=CHANNEL_R)
+            if tid == 'watch_ad':
+                if not self.ad_ok(u, b, 'task_watch_ad'):
                     return
-                u["balance"] = int(u["balance"]) - cost
-                u["adSpinCap"] = min(7, cur_cap + 1)
-                save_user(u, users)
-                self.send_json(200, {
-                    "ok": True,
-                    "user": u,
-                    "spin": get_spin_info(u),
-                    "upgradeCosts": get_upgrade_costs(u),
-                    "rank": get_rank_info(u["balance"]),
-                })
-                return
-
-            if upg_type == "stage_step":
-                cur_step = int(u.get("stageStep") or DEFAULT_STAGE_STEP)
-                cost = int(costs["stage_step"])
-                if cur_step <= MIN_STAGE_STEP or int(u.get("balance") or 0) < cost:
-                    self.send_json(200, {"ok": False, "error": "cannot_upgrade", "user": u, "upgradeCosts": costs})
-                    return
-                u["balance"] = int(u["balance"]) - cost
-                u["stageStep"] = max(MIN_STAGE_STEP, cur_step - STAGE_STEP_DECREMENT)
-                save_user(u, users)
-                self.send_json(200, {
-                    "ok": True,
-                    "user": u,
-                    "spin": get_spin_info(u),
-                    "upgradeCosts": get_upgrade_costs(u),
-                    "rank": get_rank_info(u["balance"]),
-                })
-                return
-
-            self.send_json(200, {"ok": False, "error": "unknown_upgrade", "user": u})
-            return
-
-        if path == "/api/task":
-            task_id = str(body.get("taskId") or "")
-            t_key = today_str()
-            y_key = yesterday_str()
-
-            if task_id == "daily_checkin":
-                checkin_key = f"daily_checkin_{t_key}"
-                if u.get("lastCheckinDate") == t_key or u.get("claimed", {}).get(checkin_key):
-                    self.send_json(200, {"ok": False, "error": "already_claimed", "user": u})
-                    return
-                if u.get("lastCheckinDate") == y_key:
-                    u["checkinStreak"] = int(u.get("checkinStreak") or 0) + 1
-                else:
-                    u["checkinStreak"] = 1
-                reward = min(300, 100 + (int(u["checkinStreak"]) - 1) * 25)
-                u["lastCheckinDate"] = t_key
-                u.setdefault("claimed", {})[checkin_key] = True
-                u["balance"] = int(u.get("balance") or 0) + reward
-                save_user(u, users)
-                self.send_json(200, {
-                    "ok": True,
-                    "reward": reward,
-                    "nextCheckinReward": get_next_checkin_reward(u),
-                    "user": u,
-                    "rank": get_rank_info(u["balance"]),
-                })
-                return
-
-            if task_id == "join_channel":
-                if u.get("claimed", {}).get("join_channel"):
-                    self.send_json(200, {"ok": False, "error": "already_claimed", "user": u})
-                    return
-                ok_member, ch_label, err_code = check_channel_membership(tg_user["id"])
-                if not ok_member:
-                    self.send_json(200, {
-                        "ok": False,
-                        "error": err_code or "not_channel_member",
-                        "channel": ch_label,
-                        "user": u,
-                    })
-                    return
-                reward = 150
-                u.setdefault("claimed", {})["join_channel"] = True
-                u["balance"] = int(u.get("balance") or 0) + reward
-                save_user(u, users)
-                self.send_json(200, {
-                    "ok": True,
-                    "reward": reward,
-                    "user": u,
-                    "rank": get_rank_info(u["balance"]),
-                })
-                return
-
-            if task_id == "watch_ad":
-                if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
-                    self.send_json(200, {"ok": False, "error": "ad_limit_reached", "user": u})
-                    return
-                if not consume_ad_token(body.get("adToken"), tg_user["id"], "task_watch_ad"):
-                    self.send_json(200, {"ok": False, "error": "ad_not_verified", "user": u})
-                    return
-                reward = 100
-                u["adsToday"] = int(u.get("adsToday") or 0) + 1
-                u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
-                u["balance"] = int(u.get("balance") or 0) + reward
-                save_user(u, users)
-                self.send_json(200, {
-                    "ok": True,
-                    "reward": reward,
-                    "user": u,
-                    "rank": get_rank_info(u["balance"]),
-                })
-                return
-
-            self.send_json(200, {"ok": False, "error": "unknown_task", "user": u})
-            return
-
-        if path == "/api/referral":
-            ref_id = str(body.get("referrerId") or "").strip()
-            if not ref_id or ref_id == str(tg_user["id"]) or u.get("referredBy"):
-                self.send_json(200, {"ok": False, "error": "invalid_referral", "user": u})
-                return
-            ref_user = get_or_create_user(users, ref_id, allow_create=False)
-            if not ref_user:
-                self.send_json(200, {"ok": False, "error": "referrer_not_found", "user": u})
-                return
-            bonus = 100
-            u["referredBy"] = ref_id
-            ref_user["refCount"] = int(ref_user.get("refCount") or 0) + 1
-            ref_user["refEarn"] = int(ref_user.get("refEarn") or 0) + bonus
-            ref_user["balance"] = int(ref_user.get("balance") or 0) + bonus
-            save_user(u, users)
-            save_user(ref_user, users)
-            self.send_json(200, {"ok": True, "user": u, "rank": get_rank_info(u["balance"])})
-            return
-
-        if path == "/api/withdraw":
-            method = str(body.get("method") or "binance").strip().lower()
-            wallet = str(body.get("wallet") or "").strip()
+                u['balance'] += AD_REWARD
+                save_user(u)
+                return self.ok(u, reward=AD_REWARD)
+            return self.err(u, 'unknown_task')
+        if path == '/api/referral':
+            ref = str(b.get('referrerId') or '')
+            if not ref or ref == tg['id'] or u['referredBy']:
+                return self.err(u, 'invalid_referral')
+            ru = load_user(ref, create=False)
+            if not ru:
+                return self.err(u, 'referrer_not_found')
+            u['referredBy'] = ref
+            ru['refCount'] += 1
+            ru['refEarn'] += REF_R
+            ru['balance'] += REF_R
+            if not save_user(ru):
+                u['referredBy'] = ''
+                return self.err(u, 'save_failed')
+            save_user(u)
+            return self.ok(u)
+        if path == '/api/withdraw':
+            method = str(b.get('method') or '').lower()
+            wallet = str(b.get('wallet') or '').strip()[:200]
             try:
-                amount = int(body.get("amount") or 0)
-            except Exception:
+                amount = int(b.get('amount') or 0)
+            except:
                 amount = 0
-
-            if method not in ("binance", "ccp"):
-                self.send_json(200, {"ok": False, "error": "invalid_method", "user": u})
-                return
-            if not wallet or amount < MIN_WITHDRAW or int(u.get("balance") or 0) < amount:
-                self.send_json(200, {"ok": False, "error": "invalid_amount_or_balance", "user": u})
-                return
-            if int(u.get("totalAdsWatched") or 0) < MIN_ADS_FOR_WITHDRAW:
-                self.send_json(200, {
-                    "ok": False,
-                    "error": "ads_requirement_not_met",
-                    "requiredAds": MIN_ADS_FOR_WITHDRAW,
-                    "user": u,
-                })
-                return
-            if int(u.get("refCount") or 0) < MIN_REFS_FOR_WITHDRAW:
-                self.send_json(200, {
-                    "ok": False,
-                    "error": "refs_requirement_not_met",
-                    "requiredRefs": MIN_REFS_FOR_WITHDRAW,
-                    "user": u,
-                })
-                return
-
-            u["balance"] = int(u["balance"]) - amount
-            save_user(u, users)
-
-            withdraws = load_withdraws()
-            usdt_amount = round(amount / max(1, POINTS_PER_USDT), 3)
-            dzd_amount = round(usdt_amount * DZD_PER_USDT, 0) if method == "ccp" else None
-            w_item = {
-                "id": f"wd_{int(time.time())}_{tg_user['id']}",
-                "user_id": str(tg_user["id"]),
-                "user_name": u.get("name") or "لاعب",
-                "method": method,
-                "wallet": wallet,
-                "amount": amount,
-                "usdt_amount": usdt_amount,
-                "dzd_amount": dzd_amount,
-                "status": "pending",
-                "created_at": int(time.time()),
-            }
-            save_withdraw_item(w_item, withdraws)
-            self.send_json(200, {
-                "ok": True,
-                "withdraw": w_item,
-                "user": u,
-                "rank": get_rank_info(u["balance"]),
-            })
-            return
-
-        self.send_json(404, {"ok": False, "error": "not_found"})
-
-
-def run_server():
-    users = load_all_users()
-    withdraws = load_withdraws()
-    print(
-        f"[DiGa Server] Starting on port {PORT} | "
-        f"Supabase={'ON' if supabase_enabled() else 'OFF'} | "
-        f"Table={USERS_TABLE} | Users={len(users)} | Withdraws={len(withdraws)}"
-    )
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), GameHandler)
-    server.serve_forever()
-
-
-if __name__ == "__main__":
-    run_server()
+            if method not in ('binance', 'ccp') or not wallet or amount < MIN_WITHDRAW or (u['balance'] < amount):
+                return self.err(u, 'invalid_amount_or_balance')
+            if u['totalAdsWatched'] < MIN_ADS:
+                return self.err(u, 'ads_requirement_not_met', requiredAds=MIN_ADS)
+            if u['refCount'] < MIN_REFS:
+                return self.err(u, 'refs_requirement_not_met', requiredRefs=MIN_REFS)
+            usdt = round(amount / POINTS_PER_USDT, 3)
+            w = {'id': f"wd_{int(time.time())}_{tg['id']}_{uuid.uuid4().hex[:6]}",
+            'user_id': tg['id'],
+            'user_name': u['name'],
+            'method': method,
+            'wallet': wallet,
+            'amount': amount,
+            'usdt_amount': usdt,
+            'dzd_amount': round(usdt * DZD) if method == 'ccp' else None,
+            'status': 'pending',
+            'created_at': int(time.time())}
+            if not save_wd(w):
+                return self.err(u, 'save_failed')
+            u['balance'] -= amount
+            if not save_user(u):
+                w['status'] = 'cancelled'
+                save_wd(w)
+                u['balance'] += amount
+                return self.err(u, 'save_failed')
+            return self.ok(u, withdraw=w)
+        self.sendj(404, {'ok': False, 'error': 'not_found'})
+if __name__ == '__main__':
+    print(f'[DiGa] port={PORT} supabase={bool(SB_URL and SB_KEY)} bot_token={bool(BOT_TOKEN)} economy=100000/USDT ad=+25')
+    ThreadingHTTPServer(('0.0.0.0', PORT), H).serve_forever()
