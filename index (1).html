@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" name="viewport"/>
+  <title>
+   DiGa Coin
+  </title>
+  <script src="https://telegram.org/js/telegram-web-app.js">
+  </script>
+  <script src="https://sad.adsgram.ai/js/sad.min.js">
+  </script>
+  <style>
+   * {
+  box-sizing:border-box}
+body {
+  margin:0;
+  background:#0a0a0f;
+  color:#fff;
+  font-family:system-ui;
+  padding-bottom:86px}
+.top {
+  position:sticky;
+  top:0;
+  background:#0a0a0fee;
+  padding:12px 16px;
+  display:flex;
+  justify-content:space-between;
+  z-index:5;
+  border-bottom:1px solid #ffffff22}
+.wrap {
+  max-width:440px;
+  margin:auto;
+  padding:14px}
+.card {
+  background:#15151f;
+  border:1px solid #ffffff1f;
+  border-radius:20px;
+  padding:16px;
+  margin-bottom:12px}
+.bal {
+  font-size:38px;
+  font-weight:900;
+  color:#ffd700;
+  text-align:center}
+.muted {
+  color:#b8b8c8;
+  font-size:12px}
+.row {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px}
+.btn {
+  width:100%;
+  min-height:44px;
+  border:0;
+  border-radius:14px;
+  background:#ffd700;
+  color:#000;
+  font-weight:900;
+  padding:11px;
+  cursor:pointer}
+.btn:disabled {
+  opacity:.4}
+.sec {
+  background:#222231;
+  color:#fff;
+  border:1px solid #ffffff2a}
+.grid2 {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px}
+.grid3 {
+  display:grid;
+  grid-template-columns:1fr 1fr 1fr;
+  gap:8px}
+input,select {
+  width:100%;
+  padding:12px;
+  border-radius:12px;
+  border:1px solid #ffffff2a;
+  background:#1d1d2a;
+  color:#fff;
+  margin:7px 0}
+.page {
+  display:none}
+.page.active {
+  display:block}
+.coin {
+  display:block;
+  margin:18px auto;
+  width:170px;
+  height:170px;
+  border-radius:50%;
+  border:3px solid #ffd70088;
+  background:radial-gradient(circle at 30% 28%,#fff7b2,#ffd700 40%,#b96f00);
+  font-size:74px;
+  box-shadow:0 12px 0 #694100}
+.coin:active {
+  transform:translateY(6px) scale(.96)}
+.bar {
+  height:14px;
+  background:#08080d;
+  border-radius:99px;
+  overflow:hidden}
+.fill {
+  height:100%;
+  width:0;
+  background:linear-gradient(90deg,#f59e0b,#ffd700);
+  transition:.15s}
+.nav {
+  position:fixed;
+  bottom:0;
+  left:0;
+  right:0;
+  display:flex;
+  background:#11111bee;
+  backdrop-filter:blur(16px);
+  padding:7px;
+  border-top:1px solid #ffffff22;
+  z-index:9}
+.nav button {
+  flex:1;
+  background:none;
+  border:0;
+  color:#aaa;
+  padding:10px 2px;
+  border-radius:12px;
+  font-weight:800;
+  font-size:11px}
+.nav button.active {
+  color:#ffd700;
+  background:#ffd70022}
+.toast {
+  position:fixed;
+  top:62px;
+  left:50%;
+  transform:translateX(-50%);
+  background:#222231;
+  border:1px solid #ffd700;
+  padding:9px 15px;
+  border-radius:99px;
+  display:none;
+  z-index:20;
+  font-size:12px;
+  white-space:nowrap}
+.wheel {
+  width:230px;
+  height:230px;
+  margin:14px auto;
+  border-radius:50%;
+  border:8px solid #d9a400;
+  background:conic-gradient(#7c3aed 0 45deg,#0ea5e9 45deg 90deg,#10b981 90deg 135deg,#f59e0b 135deg 180deg,#ef4444 180deg 225deg,#ec4899 225deg 270deg,#6366f1 270deg 315deg,#14b8a6 315deg);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:42px;
+  transition:transform 3.8s cubic-bezier(.16,.88,.22,1)}
+canvas {
+  width:100%;
+  height:168px;
+  background:#0d0d14;
+  border-radius:12px;
+  touch-action:none}
+.task {
+  display:flex;
+  justify-content:space-between;
+  gap:8px;
+  padding:11px 0;
+  border-bottom:1px solid #ffffff18}
+.task button {
+  width:auto}
+.chip {
+  padding:8px;
+  border-radius:10px;
+  background:#1d1d2a;
+  text-align:center;
+  font-size:11px}
+.ok {
+  color:#6ee7b7}
+  </style>
+ </head>
+ <body>
+  <header class="top">
+   <b>
+    🪙 DiGa Coin
+   </b>
+   <span id="rank">
+    🥉 برونزي
+   </span>
+   <span class="muted" id="user">
+    ...
+   </span>
+  </header>
+  <div class="toast" id="toast">
+  </div>
+  <main class="wrap">
+   <section class="page active" id="p-home">
+    <div class="card">
+     <div class="row">
+      <b>
+       الرصيد
+      </b>
+      <span class="muted" id="usdt">
+       0.000 USDT
+      </span>
+     </div>
+     <div class="bal" id="balance">
+      0
+     </div>
+     <div class="row muted">
+      <span>
+       إعلانات اليوم
+       <b id="ads">
+        0/25
+       </b>
+      </span>
+      <span>
+       السحب من
+       <b>
+        100,000
+       </b>
+      </span>
+     </div>
+     <br/>
+     <button class="btn sec" onclick="task('watch_ad')">
+      📺 إعلان (+25)
+     </button>
+    </div>
+    <div class="card">
+     <div class="row">
+      <b>
+       ⚡ تحدي اليوم
+      </b>
+      <b style="color:#ffd700">
+       +20
+      </b>
+     </div>
+     <p class="muted" id="chalTxt">
+      100 ضغطة + لفة عجلة
+     </p>
+     <button class="btn" disabled="" id="chalBtn" onclick="post('/api/daily-challenge/claim')">
+      غير مكتمل
+     </button>
+    </div>
+    <div class="card">
+     <div class="row">
+      <b id="stageTxt">
+       المرحلة 1
+      </b>
+      <span class="muted" id="stageReward">
+      </span>
+     </div>
+     <br/>
+     <div class="bar">
+      <div class="fill" id="stageFill">
+      </div>
+     </div>
+     <p class="muted row">
+      <span id="stageProg">
+      </span>
+      <span id="streak">
+      </span>
+     </p>
+     <button class="coin" id="coin">
+      🎁
+     </button>
+     <div class="grid2">
+      <button class="btn" id="burstBtn" onclick="adPost('/api/stage-burst/claim','stage_burst')" style="display:none">
+       📺 استلام الجائزة
+      </button>
+      <button class="btn sec" id="doubleBtn" onclick="adPost('/api/stage-burst/double-ad','double_burst')" style="display:none">
+       ⚡ ×2 بإعلان
+      </button>
+     </div>
+     <br/>
+     <button class="btn sec" id="turboBtn" onclick="turbo()">
+      🚀 توربو 30ث ×2 بإعلان
+     </button>
+    </div>
+    <div class="card">
+     <h3>
+      الإحالة +25 لكل صديق
+     </h3>
+     <input id="ref" readonly=""/>
+     <div class="grid2">
+      <button class="btn" onclick="copyRef()">
+       نسخ
+      </button>
+      <button class="btn sec" onclick="shareRef()">
+       مشاركة
+      </button>
+     </div>
+     <p class="muted" id="refTxt">
+     </p>
+    </div>
+    <div class="card">
+     <h3>
+      الترقيات
+     </h3>
+     <div class="task">
+      <span>
+       لفات إعلان:
+       <b id="cap">
+       </b>
+       <br/>
+       <span class="muted" id="capCost">
+       </span>
+      </span>
+      <button class="btn" onclick="upgrade('ad_spin_cap')">
+       ترقية
+      </button>
+     </div>
+     <div class="task">
+      <span>
+       أساس المرحلة:
+       <b id="step">
+       </b>
+       <br/>
+       <span class="muted" id="stepCost">
+       </span>
+      </span>
+      <button class="btn" onclick="upgrade('stage_step')">
+       ترقية
+      </button>
+     </div>
+    </div>
+   </section>
+   <section class="page" id="p-tasks">
+    <div class="card">
+     <h3>
+      المهام
+     </h3>
+     <div class="task">
+      <span>
+       🃏 بطاقة حظ اليوم
+       <br/>
+       <span class="muted">
+        +20 نقطة
+       </span>
+      </span>
+      <button class="btn" id="luckBtn" onclick="post('/api/daily-luck-card/claim')">
+       كشف
+      </button>
+     </div>
+     <div class="task">
+      <span>
+       تسجيل يومي
+       <br/>
+       <span class="muted" id="checkTxt">
+        +25
+       </span>
+      </span>
+      <button class="btn" id="checkBtn" onclick="task('daily_checkin')">
+       استلام
+      </button>
+     </div>
+     <div class="task">
+      <span>
+       الانضمام للقناة
+       <br/>
+       <span class="muted">
+        +40 مرة واحدة
+       </span>
+      </span>
+      <button class="btn" id="chanBtn" onclick="task('join_channel')">
+       إتمام
+      </button>
+     </div>
+     <div class="task">
+      <span>
+       مشاهدة إعلان
+       <br/>
+       <span class="muted">
+        +25 لكل إعلان
+       </span>
+      </span>
+      <button class="btn" onclick="task('watch_ad')">
+       مشاهدة
+      </button>
+     </div>
+    </div>
+    <div class="card">
+     <div class="row">
+      <h3>
+       🎡 عجلة الحظ
+      </h3>
+      <span>
+       لفات
+       <b id="spins">
+        1
+       </b>
+      </span>
+     </div>
+     <p class="muted">
+      الجوائز: +5 حتى +90 | كل 5 لفات +25 بإعلان (
+      <span id="mile">
+       0/5
+      </span>
+      )
+     </p>
+     <div class="wheel" id="wheel">
+      🎡
+     </div>
+     <div class="grid2">
+      <button class="btn" id="spinBtn" onclick="spin()">
+       لف
+      </button>
+      <button class="btn sec" onclick="adPost('/api/spin/grant-ad','ad_spin')">
+       لفة بإعلان
+      </button>
+     </div>
+     <br/>
+     <button class="btn sec" disabled="" id="mileBtn" onclick="adPost('/api/spin/claim-milestone','wheel_milestone')">
+      جائزة 5 لفات
+     </button>
+    </div>
+    <div class="card">
+     <h3>
+      🎁 صندوق اليوم +30
+     </h3>
+     <p class="muted" id="boxTxt">
+     </p>
+     <div class="grid2">
+      <button class="btn" id="boxBtn" onclick="post('/api/mystery-box/open')">
+       فتح
+      </button>
+      <button class="btn sec" id="boxDouble" onclick="adPost('/api/mystery-box/double-ad','double_box')">
+       ×2 بإعلان
+      </button>
+     </div>
+    </div>
+    <div class="card">
+     <h3>
+      🏅 الإنجازات
+     </h3>
+     <div id="achs">
+     </div>
+    </div>
+   </section>
+   <section class="page" id="p-games">
+    <div class="card">
+     <h3>
+      🃏 بطاقات الحظ
+     </h3>
+     <p class="muted" id="cardsTxt">
+     </p>
+     <div class="grid3">
+      <button class="btn sec" onclick="cards(0)">
+       🂠
+      </button>
+      <button class="btn sec" onclick="cards(1)">
+       🂠
+      </button>
+      <button class="btn sec" onclick="cards(2)">
+       🂠
+      </button>
+     </div>
+     <br/>
+     <button class="btn sec" onclick="adPost('/api/games/grant-ad','game_round_cards',{game:'cards'})">
+      📺 جولة بإعلان
+     </button>
+    </div>
+    <div class="card">
+     <h3>
+      ⭐ صائد النجوم حتى +12
+     </h3>
+     <p class="muted" id="arcTxt">
+      15 ثانية، تفادى القنابل
+     </p>
+     <canvas height="168" id="cv" width="380">
+     </canvas>
+     <br/>
+     <button class="btn" id="arcBtn" onclick="arcade()">
+      ابدأ الجولة
+     </button>
+     <br/>
+     <br/>
+     <button class="btn sec" onclick="adPost('/api/games/grant-ad','game_round_arcade',{game:'arcade'})">
+      📺 جولة بإعلان
+     </button>
+    </div>
+   </section>
+   <section class="page" id="p-withdraw">
+    <div class="card">
+     <h3>
+      السحب
+     </h3>
+     <p class="muted">
+      100,000 نقطة = 1.000 USDT | لازم 5 إعلانات + إحالة
+     </p>
+     <div class="grid3">
+      <div class="chip" id="reqBal">
+      </div>
+      <div class="chip" id="reqAds">
+      </div>
+      <div class="chip" id="reqRef">
+      </div>
+     </div>
+     <select id="method">
+      <option value="binance">
+       Binance USDT
+      </option>
+      <option value="ccp">
+       CCP
+      </option>
+     </select>
+     <input id="wallet" placeholder="Binance ID / محفظة / CCP + المفتاح"/>
+     <input id="amount" oninput="preview()" placeholder="المبلغ بالنقاط مثال 100000" type="number"/>
+     <p class="muted" id="prev">
+      0.000 USDT
+     </p>
+     <button class="btn" onclick="withdraw()">
+      إرسال طلب السحب
+     </button>
+    </div>
+    <div class="card">
+     <h3>
+      سجل السحب
+     </h3>
+     <div class="muted" id="wds">
+      لا يوجد
+     </div>
+    </div>
+   </section>
+   <section class="page" id="p-leader">
+    <div class="card">
+     <div class="row">
+      <h3>
+       🏆 الترتيب
+      </h3>
+      <button class="btn sec" onclick="leader()" style="width:auto">
+       تحديث
+      </button>
+     </div>
+     <div id="board">
+     </div>
+    </div>
+   </section>
+  </main>
+  <nav class="nav">
+   <button class="active" onclick="page('home',this)">
+    🏠 الرئيسية
+   </button>
+   <button onclick="page('tasks',this)">
+    🎯 المهام
+   </button>
+   <button onclick="page('games',this)">
+    🎮 الألعاب
+   </button>
+   <button onclick="page('withdraw',this)">
+    💸 السحب
+   </button>
+   <button onclick="page('leader',this)">
+    🏆 الترتيب
+   </button>
+  </nav>
+  <script>
+   const tg=window.Telegram?.WebApp;
+ tg?.ready();
+ tg?.expand();
+let S= {
+}
+,spinI= {
+}
+,box= {
+}
+,games= {
+}
+,chal= {
+}
+,achs=[],costs= {
+}
+,bot='',channel='@ayoubhub',pending=0,timer=null,angle=0,turboUntil=0,busy=false;
+const $=id=>document.getElementById(id), init=()=>tg?.initData||'';
+function toast(m) {
+$('toast').textContent=m;
+$('toast').style.display='block';
+setTimeout(()=>$('toast').style.display='none',2600)
+}
+function page(p,b) {
+document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));
+$('p-'+p).classList.add('active');
+document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));
+b.classList.add('active');
+if(p=='leader')leader()
+}
+async function api(path,body= {
+}
+) {
+let r=await fetch(path, {
+method:'POST',headers: {
+'Content-Type':'application/json','X-Telegram-Init-Data':init()
+}
+,body:JSON.stringify(body)
+}
+);
+return r.json()
+}
+function apply(d) {
+if(d.user)S= {
+...S,...d.user
+}
+;
+if(d.spin)spinI=d.spin;
+if(d.mysteryBox)box=d.mysteryBox;
+if(d.games)games=d.games;
+if(d.dailyChallenge)chal=d.dailyChallenge;
+if(d.achievements)achs=d.achievements;
+if(d.upgradeCosts)costs=d.upgradeCosts;
+if(d.rank)$('rank').textContent=d.rank.name;
+render()
+}
+async function flush() {
+if(!pending)return;
+let n=Math.min(40,pending);
+pending-=n;
+try {
+apply(await api('/api/tap', {
+taps:n
+}
+))
+}
+catch {
+pending+=n
+}
+ if(pending)timer=setTimeout(flush,300)
+}
+async function awaitTaps() {
+clearTimeout(timer);
+while(pending)await flush()
+}
+$('coin').onclick=()=> {
+let gain=Date.now()<turboUntil?2:1;
+pending+=gain;
+S.stageClicks=(S.stageClicks||0)+gain;
+S.dailyTaps=(S.dailyTaps||0)+gain;
+render();
+clearTimeout(timer);
+timer=setTimeout(flush,500)
+}
+;
+document.addEventListener('visibilitychange',()=> {
+if(document.hidden&&pending) {
+fetch('/api/tap', {
+method:'POST',headers: {
+'Content-Type':'application/json','X-Telegram-Init-Data':init()
+}
+,body:JSON.stringify( {
+taps:Math.min(40,pending)
+}
+),keepalive:true
+}
+);pending=0
+}
+}
+);
+async function adToken(purpose) {
+if(!window.Adsgram)return toast('الإعلانات غير متاحة'),null;
+let d=await api('/api/ad/challenge', {
+purpose
+}
+);
+if(!d.ok)return toast('اكتمل حد الإعلانات'),null;
+try {
+await Adsgram.init( {
+blockId:'65466'
+}
+).show();
+return d.adToken
+}
+catch {
+toast('لم يكتمل الإعلان');
+return null
+}
+}
+async function adPost(path,purpose,extra= {
+}
+) {
+if(busy)return;
+busy=true;
+let t=await adToken(purpose);
+if(t) {
+await awaitTaps();
+let d=await api(path, {
+...extra,adToken:t
+}
+);
+apply(d);
+toast(d.ok?'تمت العملية ✅':'تعذرت العملية')
+}
+busy=false;
+render()
+}
+async function post(path,body= {
+}
+) {
+await awaitTaps();
+let d=await api(path,body);
+apply(d);
+toast(d.message||(d.ok?`+${d.reward||d.bonus||0} نقطة`:'تعذرت العملية'));
+return d
+}
+async function task(id) {
+if(id=='watch_ad')return adPost('/api/task','task_watch_ad', {
+taskId:id
+}
+);
+let d=await post('/api/task', {
+taskId:id
+}
+);
+if(id=='join_channel'&&!d.ok) {
+toast('انضم للقناة أولا');
+tg?.openTelegramLink('https://t.me/'+channel.replace('@',''))
+}
+}
+async function turbo() {
+let t=await adToken('turbo');
+if(!t)return;
+let d=await api('/api/turbo/activate', {
+adToken:t
+}
+);
+apply(d);
+if(d.ok) {
+turboUntil=Date.now()+30000;
+toast('🚀 توربو نشط')
+}
+}
+async function spin() {
+await awaitTaps();
+let d=await api('/api/spin');
+if(!d.ok)return apply(d),toast('لا توجد لفات');
+angle+=1800+Math.random()*360;
+$('wheel').style.transform=`rotate(${angle}deg)`;
+setTimeout(()=> {
+apply(d);toast(d.prize.label+' نقطة')
+}
+,3900)
+}
+async function cards(i) {
+let d=await post('/api/games/cards', {
+cardIndex:i
+}
+);
+}
+async function upgrade(t) {
+await post('/api/upgrade', {
+type:t
+}
+)
+}
+function copyRef() {
+navigator.clipboard?.writeText($('ref').value);
+toast('تم النسخ')
+}
+function shareRef() {
+let u='https://t.me/share/url?url='+encodeURIComponent($('ref').value);
+tg?tg.openTelegramLink(u):window.open(u)
+}
+function preview() {
+let a=+$('amount').value||0,u=a/100000;
+$('prev').textContent=u.toFixed(3)+' USDT'+($('method').value=='ccp'?` (~${Math.round(u*240)} د.ج)`:'')
+}
+async function withdraw() {
+let d=await post('/api/withdraw', {
+method:$('method').value,wallet:$('wallet').value.trim(),amount:+$('amount').value
+}
+);
+if(d.ok)toast('تم إرسال السحب ✅')
+}
+async function leader() {
+let d=await(await fetch('/api/leaderboard')).json();
+$('board').innerHTML=(d.leaderboard||[]).map((u,i)=>`<div class="task"><span>#${i+1} ${u.name}<br><span class="muted">${u.rank}</span></span><b>${u.balance.toLocaleString()}</b></div>`).join('')||'لا توجد بيانات'
+}
+let px=164,stars=0,items=[],running=false;
+$('cv').addEventListener('pointermove',e=> {
+let r=$('cv').getBoundingClientRect();px=Math.max(0,Math.min(328,(e.clientX-r.left)*380/r.width-26))
+}
+);
+async function arcade() {
+if(running||games.arcadeLeft<=0)return;
+let s=await api('/api/games/arcade/start');
+if(!s.ok)return toast('لا توجد جولات');
+running=true;
+stars=0;
+items=[];
+$('arcBtn').disabled=true;
+let start=Date.now();
+let loop=setInterval(()=> {
+let c=$('cv').getContext('2d');c.clearRect(0,0,380,168);c.fillStyle='#ffd700';c.fillRect(px,146,52,13);c.font='20px sans-serif';
+if(Math.random()<.25)items.push( {
+x:Math.random()*340,y:0,b:Math.random()<.25
+}
+);
+items=items.filter(it=> {
+it.y+=4;let hit=it.y>132&&it.y<160&&it.x>px-16&&it.x<px+52;if(hit) {
+stars=it.b?0:Math.min(9,stars+1);return false
+}
+c.fillText(it.b?'💣':'⭐',it.x,it.y);return it.y<180
+}
+);
+$('arcTxt').textContent=`⭐ ${stars} | ⏱ ${Math.max(0,15-(Date.now()-start)/1000).toFixed(1)}`;
+}
+,60);
+setTimeout(async()=> {
+clearInterval(loop);running=false;$('arcBtn').disabled=false;await post('/api/games/arcade', {
+stars,sessionId:s.sessionId
+}
+)
+}
+,15000)
+}
+function render() {
+let b=S.balance||0;
+$('balance').textContent=b.toLocaleString();
+$('usdt').textContent=(b/100000).toFixed(3)+' USDT';
+$('user').textContent=S.name||'لاعب';
+$('ads').textContent=`${S.adsToday||0}/25`;
+let stage=S.currentStage||1,goal=stage*(S.stageStep||500),prog=Math.min(goal,S.stageClicks||0);
+$('stageTxt').textContent='المرحلة '+stage+(stage%3==0?' 🐉':'');
+$('stageReward').textContent=`الجائزة ${stage*25}-${stage*25+100+(stage%3==0?50:0)}`;
+$('stageFill').style.width=(prog/goal*100)+'%';
+$('stageProg').textContent=`${prog}/${goal}`;
+$('streak').textContent=`انفجارات اليوم ${S.dailyBurstStreak||0}🔥`;
+$('burstBtn').style.display=S.pendingStageBurst?'block':'none';
+$('doubleBtn').style.display=(!S.pendingStageBurst&&!S.lastStageBurstDoubled&&S.lastStageBurstReward>0)?'block':'none';
+$('ref').value=bot?`https://t.me/${bot}?startapp=ref_${S.user_id}`:'رابط الإحالة غير مضبوط: BOT_USERNAME';
+$('refTxt').textContent=`إحالات ${S.refCount||0} | أرباح ${S.refEarn||0}`;
+$('cap').textContent=S.adSpinCap||3;
+$('step').textContent=S.stageStep||500;
+$('capCost').textContent='التكلفة '+(costs.ad_spin_cap||200);
+$('stepCost').textContent='التكلفة '+(costs.stage_step||250);
+$('chalTxt').textContent=`ضغطات ${chal.tapsToday||0}/100 | لفات ${chal.spinsToday||0}/1`;
+$('chalBtn').disabled=!chal.completed||chal.claimed;
+$('chalBtn').textContent=chal.claimed?'تم الاستلام':'استلام +20';
+$('spins').textContent=spinI.totalLeft??1;
+$('mile').textContent=`${spinI.milestoneProgress||0}/5`;
+$('mileBtn').disabled=!spinI.milestoneReady;
+$('boxTxt').textContent=box.openedToday?'مفتوح اليوم':`ضغطات ${box.dailyTaps||0}/100`;
+$('boxBtn').disabled=!box.ready;
+$('boxDouble').disabled=!box.canDoubleWithAd;
+$('cardsTxt').textContent=`جولات ${games.cardsLeft??3} | سلسلة ${games.cardsStreak||0}🔥`;
+$('arcBtn').textContent=`ابدأ الجولة (${games.arcadeLeft??3})`;
+$('luckBtn').disabled=S.dailyLuckCardClaimedDate==new Date().toISOString().slice(0,10);
+$('checkBtn').disabled=S.lastCheckinDate==new Date().toISOString().slice(0,10);
+$('chanBtn').disabled=!!S.claimed?.join_channel;
+$('achs').innerHTML=achs.map(a=>`<div class="task"><span>${a.title}<br><span class="muted">+${a.reward} (${a.current}/${a.target})</span></span><button class="btn" ${a.claimed||!a.unlocked?'disabled':''} onclick="post('/api/achievement/claim',{achievementId:'${a.id}'})">${a.claimed?'مستلم':'استلام'}</button></div>`).join('');
+$('reqBal').innerHTML=`النقاط<br>${b.toLocaleString()}/100,000`;
+$('reqAds').innerHTML=`إعلانات<br>${S.totalAdsWatched||0}/5`;
+$('reqRef').innerHTML=`إحالات<br>${S.refCount||0}/1`;
+preview()
+}
+async function initSession() {
+if(!init()) {
+$('user').textContent='افتح من تيليغرام';
+return
+}
+let d=await api('/api/session');
+bot=d.botUsername||'';
+channel=d.channel||channel;
+$('checkTxt').textContent='+'+(d.nextCheckinReward||25);
+apply(d);
+if(d.withdraws?.length)$('wds').innerHTML=d.withdraws.map(w=>`<div class="task"><span>${w.amount.toLocaleString()} (${w.usdt_amount} USDT)<br><span class="muted">${w.method} ${w.wallet}</span></span><span>${w.status}</span></div>`).join('');
+let sp=tg?.initDataUnsafe?.start_param||'';
+if(sp.startsWith('ref_')&&!S.referredBy) {
+let r=await api('/api/referral', {
+referrerId:sp.slice(4)
+}
+);
+apply(r)
+}
+}
+initSession();
+  </script>
+ </body>
+</html>
