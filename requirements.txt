@@ -1,2 +1,2 @@
-Flask==3.1.0
-gunicorn==23.0.0
+# diga_server.py uses Python standard library only (no external packages required).
+# If you deploy with Render/Railway/etc., use Start Command: python diga_server.py
