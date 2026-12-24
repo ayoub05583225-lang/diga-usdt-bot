@@ -1,0 +1,1 @@
+# DiGa server uses only Python standard library - nothing to install
