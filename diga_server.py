@@ -1,3 +1,4 @@
+import glob
 import gzip,hashlib,hmac,json,os,threading,time,urllib.error,urllib.parse,urllib.request,uuid
 from datetime import datetime,timezone,timedelta
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -316,8 +317,10 @@ class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   path=self.path.split("?",1)[0]
   if path in ("/","/index.html"):
-   p=os.path.join(os.path.dirname(os.path.abspath(__file__)),"index.html")
-   if os.path.exists(p):
+   here=os.path.dirname(os.path.abspath(__file__))
+   cands=[os.path.join(here,n) for n in ("index.html","diga_index_2127.html")]+sorted(glob.glob(os.path.join(here,"*.html")))+sorted(glob.glob("*.html"))
+   p=next((c for c in cands if os.path.exists(c)),"")
+   if p:
     raw=open(p,"rb").read();self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
    else:self.send_json(404,{"ok":False,"error":"index_not_found"})
    return
