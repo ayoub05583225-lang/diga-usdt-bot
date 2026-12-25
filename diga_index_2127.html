@@ -36,14 +36,14 @@
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 input,select{width:100%;padding:12px;border-radius:12px;border:1px solid #ffffff2a;background:#1d1d2a;color:#fff;margin:7px 0}
 .page{display:none}.page.active{display:block}
-.coin{display:block;margin:18px auto;width:170px;height:170px;border-radius:50%;border:3px solid #22d3ee88;background:radial-gradient(circle at 30% 28%,#fff7b2,#22d3ee 40%,#155e75);font-size:74px;box-shadow:0 12px 0 #694100}
+.coin{display:block;margin:18px auto;width:170px;height:170px;border-radius:50%;border:3px solid #22d3ee88;background:radial-gradient(circle at 30% 28%,#a5f3fc,#22d3ee 40%,#155e75);font-size:74px;box-shadow:0 12px 0 #0e7490}
 .coin:active{transform:translateY(6px) scale(.96)}
 .bar{height:14px;background:#08080d;border-radius:99px;overflow:hidden}.fill{height:100%;width:0;background:linear-gradient(90deg,#8b5cf6,#22d3ee);transition:.15s}
 .nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#11111bee;padding:7px;border-top:1px solid #ffffff22;z-index:9}
 .nav button{flex:1;background:none;border:0;color:#aaa;padding:10px 2px;border-radius:12px;font-weight:800;font-size:11px}
 .nav button.active{color:#22d3ee;background:#22d3ee22}
 .toast{position:fixed;top:62px;left:50%;transform:translateX(-50%);background:#222231;border:1px solid #22d3ee;padding:9px 15px;border-radius:99px;display:none;z-index:20;font-size:12px;white-space:nowrap}
-.wheel{width:230px;height:230px;margin:14px auto;border-radius:50%;border:8px solid #d9a400;background:conic-gradient(#7c3aed 0 45deg,#0ea5e9 45deg 90deg,#10b981 90deg 135deg,#8b5cf6 135deg 180deg,#ef4444 180deg 225deg,#ec4899 225deg 270deg,#6366f1 270deg 315deg,#14b8a6 315deg);display:flex;align-items:center;justify-content:center;font-size:42px;transition:transform 3.8s cubic-bezier(.16,.88,.22,1)}
+.wheel{width:230px;height:230px;margin:14px auto;border-radius:50%;border:8px solid #7c3aed;background:conic-gradient(#7c3aed 0 45deg,#0ea5e9 45deg 90deg,#10b981 90deg 135deg,#8b5cf6 135deg 180deg,#ef4444 180deg 225deg,#ec4899 225deg 270deg,#6366f1 270deg 315deg,#14b8a6 315deg);display:flex;align-items:center;justify-content:center;font-size:42px;transition:transform 3.8s cubic-bezier(.16,.88,.22,1)}
 canvas{width:100%;height:168px;background:#0d0d14;border-radius:12px;touch-action:none}
 .task{display:flex;justify-content:space-between;gap:8px;padding:11px 0;border-bottom:1px solid #ffffff18}.task button{width:auto}
 .chip{padding:8px;border-radius:10px;background:#1d1d2a;text-align:center;font-size:11px}
@@ -107,17 +107,174 @@ body.lite *{box-shadow:none!important;animation:none!important;transition:none!i
 .wlab{font-size:12px;position:absolute;top:50%;left:50%;margin:-10px 0 0 -16px;width:32px;text-align:center;font-weight:900;color:#fff;text-shadow:0 1px 3px #000}
 .whub{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:58px;height:58px;border-radius:50%;background:linear-gradient(145deg,#1b1b30,#0a0a18);border:2px solid #818cf8;display:flex;align-items:center;justify-content:center;font-weight:900;color:#a5b4fc}
 .page{padding-top:6px}
+
+/* premium 2127 v2 */
+body{padding-bottom:104px;background-color:#04040a}
+.wrap{padding:12px 12px 4px}
+.card{border-radius:26px;padding:16px;margin-bottom:12px;background:linear-gradient(165deg,#1a1738b8,#070714e8);backdrop-filter:blur(14px);border-color:#a78bfa2e;box-shadow:0 22px 50px #000c,0 0 34px #7c3aed17,inset 0 1px 0 #ffffff2b}
+.card::before{border-radius:26px}
+h3{font-size:15px;margin:2px 0 10px;display:flex;align-items:center;gap:8px}
+h3::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,#a78bfa55,transparent)}
+.bal{font-size:52px;letter-spacing:.5px;font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#fff,#a5f3fc 55%,#22d3ee);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 22px #06b6d455);line-height:1.15}
+#todayCard{background:#ffffff08;border:1px solid #ffffff14;box-shadow:none;padding:12px;border-radius:20px}
+#todayCard::before{display:none}
+.btn{border-radius:18px;min-height:48px;transition:transform .12s,filter .12s}
+.btn:active{transform:scale(.97)}
+.btn.sec{background:#ffffff0d;border:1px solid #ffffff1f;box-shadow:none;color:#e7e7f5}
+input,select{border-radius:16px;background:#ffffff0a;border-color:#ffffff1f;font-variant-numeric:tabular-nums}
+.chip{border-radius:16px;background:#ffffff08;border:1px solid #ffffff14}
+.task{padding:12px 2px}
+.bar{height:10px;background:#ffffff12}
+.fill{box-shadow:0 0 14px #22d3ee88}
+.nav{left:12px;right:12px;bottom:12px;border-radius:26px;padding:7px;background:#0d0c1fd9;backdrop-filter:blur(18px);border:1px solid #a78bfa33;box-shadow:0 18px 44px #000d,0 0 28px #7c3aed22}
+.nav button{border-radius:19px;padding:9px 2px;color:#8f8fb3}
+.nav button.active{color:#fff;background:linear-gradient(150deg,#7c3aed,#06b6d4);box-shadow:0 8px 22px #06b6d455}
+#p-trade .card:first-child{padding:8px;border-radius:26px}
+#chart{border-radius:20px;background:linear-gradient(#7c3aed12 1px,transparent 1px),linear-gradient(90deg,#7c3aed12 1px,transparent 1px),#060612;background-size:34px 34px,34px 34px,auto}
+#buyBtn,#sellBtn{min-height:66px!important;font-size:20px!important;border-radius:20px;line-height:1.15}
+#buyBtn{box-shadow:0 14px 34px #16a34a55}
+#sellBtn{box-shadow:0 14px 34px #dc262655}
+#buyBtn small,#sellBtn small{display:block;font-size:11px;opacity:.85;font-weight:800}
+@keyframes pulseTrade{0%,100%{filter:brightness(1)}50%{filter:brightness(1.35)}}
+.trading-open #buyBtn,.trading-open #sellBtn{animation:pulseTrade 1s infinite}
+@keyframes riseIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.page.active .card{animation:riseIn .45s both}
+.page.active .card:nth-child(2){animation-delay:.06s}.page.active .card:nth-child(3){animation-delay:.12s}
+.page.active .card:nth-child(4){animation-delay:.18s}.page.active .card:nth-child(5){animation-delay:.24s}
+.assetPills{display:flex;gap:7px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}
+.assetPills::-webkit-scrollbar{display:none}
+.assetPills button{flex:0 0 auto;border:1px solid #ffffff22;background:#ffffff0a;color:#cfcfe8;border-radius:99px;padding:8px 13px;font-weight:900;font-size:12px}
+.assetPills button.on{background:linear-gradient(135deg,#7c3aed,#06b6d4);color:#fff;border-color:transparent;box-shadow:0 8px 20px #06b6d444}
+
+/* premium v3 */
+.logoSpin{display:inline-block;animation:spinSlow 7s linear infinite;color:#22d3ee}
+@keyframes spinSlow{to{transform:rotate(360deg)}}
+#balCard{transition:transform .25s;transform-style:preserve-3d;will-change:transform}
+.ticker{overflow:hidden;white-space:nowrap;border:1px solid #a78bfa2e;background:#ffffff07;border-radius:99px;padding:7px 0;margin-bottom:12px;font-size:12px;color:#cfcfe8}
+.ticker span{display:inline-block;padding-left:100%;animation:tick 22s linear infinite}
+@keyframes tick{to{transform:translateX(100%)}}
+.amtQuick{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:8px}
+.amtQuick button{min-height:36px;border-radius:14px;border:1px solid #ffffff22;background:#ffffff0a;color:#fff;font-weight:900}
+.amtQuick button:active{background:linear-gradient(135deg,#7c3aed,#06b6d4)}
+.nav svg{width:20px;height:20px;display:block;margin:0 auto 2px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#avatar{width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid #22d3ee;display:none;vertical-align:middle}
+
+/* premium v4 */
+#avatarWrap{position:relative;width:38px;height:38px;border-radius:50%;padding:3px;background:conic-gradient(#22d3ee var(--xp,0%),#ffffff22 0);display:none}
+#avatarWrap img{width:100%;height:100%}
+.task{position:relative;overflow:hidden}
+.task.shine::after{content:'';position:absolute;top:0;bottom:0;width:45%;background:linear-gradient(100deg,transparent,#ffffff33,transparent);animation:shineMove .8s both}
+@keyframes shineMove{from{right:-50%}to{right:110%}}
+#buyBtn,#sellBtn{position:relative;overflow:hidden}
+#buyBtn::after,#sellBtn::after{content:'';position:absolute;inset:0;background:conic-gradient(#ffffff38 var(--p,0%),transparent 0);opacity:0}
+.trading-open #buyBtn::after,.trading-open #sellBtn::after{opacity:1}
+#chart.winTint{background-color:#052e16}#chart.loseTint{background-color:#2e0a0a}
+body.flashWin{box-shadow:inset 0 0 0 3px #4ade80}body.flashLose{box-shadow:inset 0 0 0 3px #f87171}
+.btn{position:relative;overflow:hidden}
+.ripple{position:absolute;border-radius:50%;background:#ffffff55;transform:scale(0);animation:rip .55s ease-out forwards;pointer-events:none}
+@keyframes rip{to{transform:scale(4);opacity:0}}
+.bankCard{background:linear-gradient(135deg,#312e81,#0e7490 60%,#155e75);border-radius:22px;padding:18px;margin-bottom:12px;box-shadow:0 18px 40px #000a,0 0 30px #06b6d433;position:relative;overflow:hidden}
+.bankCard::after{content:'◈';position:absolute;left:10px;bottom:-28px;font-size:110px;opacity:.14}
+.bankCard .chipSim{width:42px;height:30px;border-radius:7px;background:linear-gradient(135deg,#e7e7f5,#9ca3af)}
+body[data-page=tasks] .nav{box-shadow:0 18px 44px #000d,0 0 28px #f472b633}
+body[data-page=trade] .nav{box-shadow:0 18px 44px #000d,0 0 28px #22c55e33}
+body[data-page=withdraw] .nav{box-shadow:0 18px 44px #000d,0 0 28px #eab30833}
+body[data-page=leader] .nav{box-shadow:0 18px 44px #000d,0 0 28px #a78bfa55}
+
+/* premium v5 */
+#user{background:linear-gradient(90deg,#a5f3fc,#a78bfa,#f472b6,#a5f3fc);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:nameFlow 5s linear infinite;font-weight:900}
+@keyframes nameFlow{to{background-position:300% 0}}
+.todayBoxes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin:9px 0}
+.todayBoxes div{background:#ffffff09;border:1px solid #ffffff16;border-radius:16px;padding:9px 4px;text-align:center}
+.todayBoxes b{display:block;font-size:16px}.todayBoxes span{font-size:10px;color:#b8b8c8}
+.dur{border-radius:99px!important;padding:8px 14px!important}
+.dur:not(.sec){background:linear-gradient(135deg,#7c3aed,#06b6d4)!important;color:#fff!important}
+.wheel{box-shadow:0 0 0 3px #a78bfa66,0 0 42px #7c3aed66}
+#board .task{border-radius:16px;padding:12px;margin-bottom:7px;border:1px solid #ffffff14}
+#board .top1{background:linear-gradient(135deg,#f59e0b33,#ffffff08);box-shadow:0 0 26px #f59e0b44}
+#board .top2{background:linear-gradient(135deg,#e5e7eb2b,#ffffff06);box-shadow:0 0 20px #e5e7eb33}
+#board .top3{background:linear-gradient(135deg,#b4530933,#ffffff06);box-shadow:0 0 20px #b4530944}
+.streakDots{display:flex;gap:6px;justify-content:center;margin:8px 0}
+.streakDots i{width:11px;height:11px;border-radius:50%;background:#ffffff1f}
+.streakDots i.on{background:#22d3ee;box-shadow:0 0 12px #22d3ee}
+body[data-page=trade]{background-color:#020208}
+#wdBtn.ready{animation:wdGlow 1.4s infinite}
+@keyframes wdGlow{0%,100%{box-shadow:0 8px 24px #06b6d455}50%{box-shadow:0 8px 40px #22d3eecc}}
+.nav button{position:relative}
+.notifDot{position:absolute;top:5px;inset-inline-end:16px;width:9px;height:9px;border-radius:50%;background:#f87171;box-shadow:0 0 10px #f87171;display:none}
+.signature{text-align:center;color:#6d6d8f;font-size:11px;padding:14px 0 4px;letter-spacing:1px}
+
+/* premium v6 */
+.coin{animation:coinSpin 6s ease-in-out infinite;transform-style:preserve-3d}
+@keyframes coinSpin{0%,100%{transform:rotateY(0)}50%{transform:rotateY(180deg) scale(1.04)}}
+#chart{background-image:radial-gradient(1.5px 1.5px at 12% 22%,#ffffff88,transparent),radial-gradient(1px 1px at 68% 14%,#ffffff66,transparent),radial-gradient(1.5px 1.5px at 84% 42%,#a5f3fc88,transparent),radial-gradient(1px 1px at 34% 66%,#ffffff55,transparent),radial-gradient(1px 1px at 52% 84%,#ffffff66,transparent),linear-gradient(#7c3aed12 1px,transparent 1px),linear-gradient(90deg,#7c3aed12 1px,transparent 1px);background-size:auto,auto,auto,auto,auto,34px 34px,34px 34px}
+#price{display:inline-block;transition:transform .18s}
+#price.tick{transform:scale(1.18)}
+#buyBtn::before{content:'▲';display:block;animation:arrUp 1s ease-in-out infinite;font-size:13px}
+#sellBtn::before{content:'▼';display:block;animation:arrDown 1s ease-in-out infinite;font-size:13px}
+@keyframes arrUp{0%,100%{transform:translateY(2px)}50%{transform:translateY(-3px)}}
+@keyframes arrDown{0%,100%{transform:translateY(-2px)}50%{transform:translateY(3px)}}
+#achs .task{border-radius:16px;padding:12px;margin-bottom:7px;border:1px solid #ffffff14}
+#achs .rare1{box-shadow:inset 3px 0 #94a3b8}#achs .rare2{box-shadow:inset 3px 0 #22d3ee,0 0 16px #22d3ee33}
+#achs .rare3{box-shadow:inset 3px 0 #e879f9,0 0 22px #e879f955}
+#ads{background-image:repeating-linear-gradient(90deg,#22d3ee55 0 7px,transparent 7px 10px)!important}
+body.focus .top,body.focus .nav{display:none}
+body.focus{padding-bottom:12px}
+body.focus #p-trade .card:not(:first-child){display:none}
+.crack{position:fixed;inset:0;z-index:70;pointer-events:none;background:linear-gradient(115deg,transparent 49.7%,#ffffff55 50%,transparent 50.3%),linear-gradient(35deg,transparent 49.8%,#ffffff44 50%,transparent 50.2%),linear-gradient(160deg,transparent 49.8%,#ffffff33 50%,transparent 50.2%)}
+#refQr{width:130px;height:130px;border-radius:16px;margin:10px auto;display:none;background:#fff;padding:6px}
+.assetPills small{display:block;font-size:10px;opacity:.9}
+
+/* premium v7 */
+#balCard{background-image:radial-gradient(420px 180px at 15% 0%,#7c3aed44,transparent 60%),radial-gradient(420px 180px at 85% 100%,#06b6d444,transparent 60%),linear-gradient(165deg,#1a1738b8,#070714e8);background-size:180% 180%,180% 180%,auto;animation:waveMove 9s ease-in-out infinite alternate}
+@keyframes waveMove{to{background-position:90% 40%,10% 60%,0 0}}
+#rank{transition:font-size .4s}
+.priceTicker{overflow:hidden;white-space:nowrap;font-size:11px;color:#b8b8c8;padding:2px 4px 7px}
+.priceTicker span{display:inline-block;padding-left:100%;animation:tick 18s linear infinite}
+#buyBtn:active,#sellBtn:active{transform:scale(1.07)}
+.task.done{opacity:0;max-height:0;padding:0;overflow:hidden;transition:.5s}
+#p-home{position:relative}
+#p-home::before{content:'';position:absolute;inset:auto 0 0 0;height:150px;pointer-events:none;opacity:.16;background:linear-gradient(0deg,#06b6d4,transparent),repeating-linear-gradient(90deg,#1e1b4b 0 26px,transparent 26px 34px),repeating-linear-gradient(90deg,#312e81 0 16px,transparent 16px 46px);background-size:auto,100% 90px,100% 130px;background-repeat:no-repeat;background-position:bottom,bottom,bottom;-webkit-mask:linear-gradient(0deg,#000,transparent);mask:linear-gradient(0deg,#000,transparent)}
+.flyPts{position:fixed;z-index:85;font-weight:900;color:#4ade80;font-size:20px;pointer-events:none;transition:all .9s cubic-bezier(.22,1,.36,1);text-shadow:0 4px 16px #000}
+#board .me{border:2px solid #f59e0b!important;box-shadow:0 0 26px #f59e0b66}
+#splash>*{animation:splashZoom 1.1s cubic-bezier(.22,1,.36,1) both}
+@keyframes splashZoom{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+
+/* premium v8 */
+#balCard.gold{border-color:#f59e0b99;box-shadow:0 22px 50px #000c,0 0 38px #f59e0b44,inset 0 1px 0 #fde68a66}
+#wdProgFill{background:repeating-linear-gradient(90deg,#22d3ee 0 14px,#a78bfa 14px 18px)}
+.task>span:first-child{border-inline-start:3px solid #22d3ee;padding-inline-start:9px;border-radius:3px}
+.task:nth-child(2n)>span:first-child{border-color:#f472b6}.task:nth-child(3n)>span:first-child{border-color:#4ade80}
+.task:nth-child(4n)>span:first-child{border-color:#a78bfa}
+.wheelWrap{position:relative}
+.wheelWrap::before{content:'';position:absolute;inset:-26px;border-radius:50%;background:repeating-conic-gradient(#7c3aed22 0 12deg,transparent 12deg 24deg);animation:spinSlow 24s linear infinite;pointer-events:none}
+#entryBadge{position:absolute;top:8px;inset-inline-start:8px;z-index:5;background:#0d0c1fd9;border:1px solid #a78bfa55;border-radius:99px;padding:5px 11px;font-size:11px;font-weight:900;display:none}
+.amtQuick button.on{background:linear-gradient(135deg,#7c3aed,#06b6d4);box-shadow:0 8px 22px #06b6d455;border-color:transparent}
+.assetMark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:64px;font-weight:900;color:#ffffff09;z-index:0;pointer-events:none}
+.nav button.active svg{animation:navJump .45s cubic-bezier(.22,1,.36,1)}
+@keyframes navJump{40%{transform:translateY(-6px) scale(1.15)}}
+#achPop{position:fixed;top:14px;left:12px;right:12px;z-index:90;background:linear-gradient(135deg,#312e81,#0e7490);border:1px solid #a78bfa66;border-radius:20px;padding:14px;text-align:center;font-weight:900;transform:translateY(-130%);transition:transform .5s cubic-bezier(.22,1,.36,1);box-shadow:0 18px 44px #000c}
+#achPop.show{transform:none}
+.snowPts{position:fixed;top:-10px;z-index:65;color:#a5f3fc;pointer-events:none;animation:fallPts linear forwards}
+@keyframes fallPts{to{transform:translateY(105vh) rotate(300deg);opacity:.2}}
+@media (orientation:landscape){body[data-page=trade] .top,body[data-page=trade] .nav{display:none}body[data-page=trade]{padding-bottom:8px}}
 </style></head><body><div id="splash" style="position:fixed;inset:0;background:#070714;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:99;transition:opacity .5s">
 <div style="font-size:44px;font-weight:900;background:linear-gradient(90deg,#67e8f9,#818cf8,#e879f9);-webkit-background-clip:text;background-clip:text;color:transparent">DiGa</div>
 <div class="muted">2127</div></div>
 <div id="announce" class="chip" style="display:none;margin:8px;text-align:center"></div>
-<header class="top"><b>◈ DiGa Coin</b><span id="rank">🥉 برونزي</span><span class="muted" id="user">...</span></header>
-<div class="toast" id="toast"></div>
+<header class="top"><b><span class="logoSpin">◈</span> DiGa Coin</b><span id="avatarWrap"><img id="avatar" alt=""/></span><span class="muted" id="pageTitle">الرئيسية</span><span id="rank">🥉 برونزي</span><button id="soundBtn" onclick="toggleSound()" style="background:none;border:0;font-size:16px">🔊</button><span class="muted" id="user">...</span></header>
+<div class="toast" id="toast"></div><button id="randomBox" onclick="claimRandomBox()" style="display:none;position:fixed;bottom:110px;inset-inline-end:14px;z-index:60;width:58px;height:58px;border-radius:50%;border:0;font-size:28px;background:linear-gradient(135deg,#f472b6,#7c3aed);box-shadow:0 12px 30px #000a">🎁</button><div id="achPop"></div>
 <div id="onboard" style="display:none;position:fixed;inset:0;background:#05050cd9;z-index:60;padding:24px"><div class="card" style="margin-top:18vh;text-align:center"><h2>◈ DiGa Coin</h2><p>1️⃣ اضغط واجمع<br/>2️⃣ شاهد إعلانات وتداول<br/>3️⃣ اسحب USDT من 25,000 نقطة</p><button class="btn" onclick="closeOnboard()">نبدا 🚀</button></div></div><canvas id="particles" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.5"></canvas><main class="wrap">
 <section class="page active" id="p-home">
-<div class="card"><div class="row"><b>الرصيد</b><span class="muted" id="usdt">0.000 USDT</span></div><div class="bal" id="balance">0</div>
-<div class="row muted"><span>إعلانات اليوم <b id="ads">0/20</b></span><span>السحب من <b>25,000</b></span></div><br/>
-<button class="btn sec" onclick="task('watch_ad')">📺 إعلان (+50)</button></div>
+<div class="ticker"><span id="tickerTxt">🏆 آخر الرابحين يبانو هنا</span></div><div class="card" id="balCard"><div class="row"><b>الرصيد</b><span class="muted" id="usdt">0.000 USDT</span></div><div class="card" id="todayCard"><div class="row"><b>📅 اليوم</b><span class="muted" id="todayTxt"></span></div>
+<div class="todayBoxes"><div><b id="todayEarn">0</b><span>ربح اليوم</span></div><div><b id="todayTrades">0</b><span>صفقات رابحة</span></div><div><b id="todayStreak">0</b><span>سلسلة أيام</span></div></div><div class="streakDots" id="streakDots"></div><div class="row muted"><span>🎯 هدف 500</span><span id="goalTxt"></span></div>
+<div class="bar"><div class="fill" id="goalFill" style="width:0%"></div></div>
+<button class="btn sec" onclick="post('/api/goal/claim')">استلام جائزة الهدف +100</button>
+<div class="row muted"><span>💸 أقرب للسحب</span><span id="wdProgTxt"></span></div>
+<div class="bar"><div class="fill" id="wdProgFill" style="width:0%"></div></div></div>
+<div class="bal" id="balance">0</div>
+<div class="row muted"><span>إعلانات اليوم <b id="ads" style="background:conic-gradient(#22d3ee var(--ads,0%),#ffffff22 0);border-radius:99px;padding:3px 9px">0/20</b></span><span>السحب من <b>25,000</b></span></div><br/>
+<button class="btn" onclick="task('watch_ad')" style="min-height:54px;font-size:16px">📺 إعلان (+50)</button></div>
 <div class="card"><div class="row"><b id="titleTxt"></b><span class="muted" id="xpTxt"></span></div>
 <div class="bar"><div class="fill" id="xpFill"></div></div>
 <p class="muted" id="weekendTxt"></p>
@@ -148,7 +305,7 @@ body.lite *{box-shadow:none!important;animation:none!important;transition:none!i
 <div class="card" id="adminCard" style="display:none"><h3>🛠️ لوحة الإدارة</h3><div id="adminTxt" class="muted"></div><div id="adminWds"></div><button class="btn sec" onclick="broadcast()">📣 رسالة جماعية</button>
 <div class="grid2"><button class="btn sec" onclick="announceSet()">📢 شريط إعلان</button>
 <button class="btn sec" onclick="maintToggle()">🛠️ وضع صيانة</button></div>
-<button class="btn sec" onclick="backupDl()">💾 نسخة احتياطية</button><div id="adminChart"></div></div>
+<button class="btn sec" onclick="banUser()">🚫 حظر/رفع حظر</button><button class="btn sec" onclick="backupDl()">💾 نسخة احتياطية</button><div id="adminChart"></div></div>
 <div class="card"><div class="row"><b>⚡ تحدي اليوم</b><b style="color:#22d3ee">+25</b></div><p class="muted" id="chalTxt">100 ضغطة + لفة عجلة</p>
 <button class="btn" disabled id="chalBtn" onclick="post('/api/daily-challenge/claim')">غير مكتمل</button></div>
 <div class="card"><div class="row"><b id="stageTxt">المرحلة 1</b><span class="muted" id="stageReward"></span></div><br/>
@@ -157,17 +314,26 @@ body.lite *{box-shadow:none!important;animation:none!important;transition:none!i
 <div class="grid2"><button class="btn" id="burstBtn" onclick="adPost('/api/stage-burst/claim','stage_burst')" style="display:none">📺 استلام الجائزة</button>
 <button class="btn sec" id="doubleBtn" onclick="adPost('/api/stage-burst/double-ad','double_burst')" style="display:none">⚡ ×2 بإعلان</button></div><br/>
 <button class="btn sec" id="turboBtn" onclick="turbo()">🚀 توربو 30ث ×2 بإعلان</button></div>
-<div class="card"><h3>الإحالة +50 لكل صديق + 10% من نشاطو</h3><input id="ref" readonly/>
+<div class="card"><h3>الإحالة +50 لكل صديق + 10% من نشاطو</h3><input id="ref" readonly/><img id="refQr" alt="QR" onerror="this.style.display='none'"/>
 <div class="grid2"><button class="btn" onclick="copyRef()">نسخ</button><button class="btn sec" onclick="shareRef()">مشاركة</button></div>
-<p class="muted" id="refTxt"></p><p class="muted" id="refLevelTxt"></p><button class="btn sec" onclick="shareCard()">🖼️ بطاقة مشاركة</button></div>
-</section>
+<p class="muted" id="refTxt"></p><p class="muted" id="refLevelTxt"></p><div id="friendsList"></div><button class="btn sec" onclick="shareCard()">🖼️ بطاقة مشاركة</button></div>
+<div class="card"><h3>⭐ متجر النجوم</h3>
+<div class="grid3"><button class="btn sec" onclick="buyStars(50)">50⭐<br>5,000</button>
+<button class="btn sec" onclick="buyStars(120)">120⭐<br>15,000</button>
+<button class="btn sec" onclick="buyStars(250)">250⭐<br>40,000</button></div>
+<p class="muted">الدفع بنجوم تيليغرام، النقاط توصل وحدها</p></div>
+<div class="signature">◈ DiGa Coin · 2127</div></section>
 <section class="page" id="p-tasks"><div class="card"><h3>المهام</h3>
 <div class="task"><span>🃏 بطاقة حظ اليوم<br/><span class="muted">+80 نقطة</span></span><button class="btn" id="luckBtn" onclick="post('/api/daily-luck-card/claim')">كشف</button></div>
 <div class="task"><span>تسجيل يومي<br/><span class="muted" id="checkTxt">+100</span></span><button class="btn" id="checkBtn" onclick="task('daily_checkin')">استلام</button></div>
 <div class="task"><span>الانضمام للقناة<br/><span class="muted">+150 مرة واحدة</span></span><button class="btn" id="chanBtn" onclick="task('join_channel')">إتمام</button></div>
 <div class="task"><span>مشاهدة إعلان<br/><span class="muted">+100 لكل إعلان</span></span><button class="btn" onclick="task('watch_ad')">مشاهدة</button></div></div>
+<div class="card"><h3>🧩 مهام متسلسلة</h3><p class="muted" id="questTxt"></p>
+<button class="btn" id="questBtn" onclick="post('/api/quest/claim')">استلام المرحلة</button>
+<div class="grid2"><button class="btn sec" onclick="post('/api/weekly-wheel')">🎡 عجلة أسبوعية</button>
+<button class="btn sec" onclick="post('/api/challenge7/claim')">📦 تحدي 7 أيام +400</button></div><div class="grid2"><button class="btn sec" onclick="post('/api/tournament/claim')">🏆 جائزة البطولة</button><button class="btn sec" onclick="post('/api/partner/claim')">🤝 مهمة شريك +200</button><button class="btn sec" onclick="challengeFriend()">⚔️ تحدي صديق</button></div><div class="grid2"><button class="btn sec" onclick="acceptChallenge()">✅ قبول تحدي</button><button class="btn sec" onclick="post('/api/challenge/settle')">🏁 إنهاء التحدي</button></div></div>
 <div class="card"><div class="row"><h3>🎡 عجلة الحظ</h3><span>لفات <b id="spins">1</b></span></div>
-<p class="muted">الجوائز: +15 حتى +350 | كل 5 لفات +100 بإعلان (<span id="mile">0/5</span>)</p><div style="position:relative;width:246px;margin:0 auto"><div style="position:absolute;top:-4px;left:50%;transform:translateX(-50%);z-index:3;font-size:26px;color:#e879f9">▼</div><div class="wheel" id="wheel"><span class="wlab" style="transform:rotate(22.5deg) translateY(-86px)">+10</span><span class="wlab" style="transform:rotate(67.5deg) translateY(-86px)">+15</span><span class="wlab" style="transform:rotate(112.5deg) translateY(-86px)">+25</span><span class="wlab" style="transform:rotate(157.5deg) translateY(-86px)">+40</span><span class="wlab" style="transform:rotate(202.5deg) translateY(-86px)">+80</span><span class="wlab" style="transform:rotate(247.5deg) translateY(-86px)">+20</span><span class="wlab" style="transform:rotate(292.5deg) translateY(-86px)">+12</span><span class="wlab" style="transform:rotate(337.5deg) translateY(-86px)">+5</span><span class="whub">DiGa</span></div></div>
+<p class="muted">الجوائز: +15 حتى +350 | كل 5 لفات +100 بإعلان (<span id="mile">0/5</span>)</p><div style="position:relative;width:246px;margin:0 auto"><div style="position:absolute;top:-4px;left:50%;transform:translateX(-50%);z-index:3;font-size:26px;color:#e879f9">▼</div><div class="wheelWrap"><div class="wheel" id="wheel"><span class="wlab" style="transform:rotate(22.5deg) translateY(-86px)">+10</span><span class="wlab" style="transform:rotate(67.5deg) translateY(-86px)">+15</span><span class="wlab" style="transform:rotate(112.5deg) translateY(-86px)">+25</span><span class="wlab" style="transform:rotate(157.5deg) translateY(-86px)">+40</span><span class="wlab" style="transform:rotate(202.5deg) translateY(-86px)">+80</span><span class="wlab" style="transform:rotate(247.5deg) translateY(-86px)">+20</span><span class="wlab" style="transform:rotate(292.5deg) translateY(-86px)">+12</span><span class="wlab" style="transform:rotate(337.5deg) translateY(-86px)">+5</span><span class="whub">DiGa</span></div></div></div>
 <div class="grid2"><button class="btn" id="spinBtn" onclick="spin()">لف</button><button class="btn sec" onclick="adPost('/api/spin/grant-ad','ad_spin')">لفة بإعلان</button></div><br/>
 <button class="btn sec" disabled id="mileBtn" onclick="adPost('/api/spin/claim-milestone','wheel_milestone')">جائزة 5 لفات</button></div>
 <div class="card"><h3>🎁 صندوق اليوم +120</h3><p class="muted" id="boxTxt"></p>
@@ -176,15 +342,15 @@ body.lite *{box-shadow:none!important;animation:none!important;transition:none!i
 <div class="card"><h3>🏅 الإنجازات</h3><div id="achs"></div></div></section>
 <section class="page" id="p-trade">
 <div class="card" style="padding:10px">
-<div class="row"><select id="asset" onchange="savePrefs();tradeState()" style="width:46%;margin:0">
+<div class="priceTicker"><span id="priceTickerTxt">الأسعار تحمل…</span></div><div class="assetPills" id="assetPills"></div><div class="row"><select id="asset" style="display:none" onchange="savePrefs();tradeState()" style="width:46%;margin:0">
 <option value="EURUSD">EUR/USD</option><option value="GBPUSD">GBP/USD</option><option value="BTCUSD">BTC/USD</option><option value="ETHUSD">ETH/USD</option><option value="XAUUSD">XAU/USD الذهب</option><option value="GBPJPY">GBP/JPY</option><option value="US30">US30 داو جونز</option></select>
-<div style="text-align:left"><div class="muted">رصيدك <b id="tradeBal">0</b> <button class="btn sec" id="soundBtn" onclick="toggleSound()" style="width:auto;min-height:26px;padding:2px 8px">🔊</button></div><div id="price" style="font-size:20px;font-weight:900">--</div><div class="muted" id="payoutTxt">العائد +80%</div></div></div>
+<button class="btn sec" id="favBtn" onclick="favAsset()" style="width:auto;min-height:30px;padding:2px 10px">☆</button><div style="text-align:left"><div class="muted">رصيدك <b id="tradeBal">0</b> <button class="btn sec" id="soundBtn" onclick="toggleSound()" style="width:auto;min-height:26px;padding:2px 8px">🔊</button></div><div id="price" style="font-size:20px;font-weight:900">--</div><div class="muted" id="payoutTxt">العائد +80%</div></div></div>
 <div class="row" style="margin:6px 0"><span class="muted">الشمعة</span><div>
 <button class="btn tf" onclick="setTF(15,this)" style="width:auto;min-height:32px;padding:4px 10px">15ث</button>
 <button class="btn sec tf" onclick="setTF(30,this)" style="width:auto;min-height:32px;padding:4px 10px">30ث</button>
 <button class="btn sec tf" onclick="setTF(60,this)" style="width:auto;min-height:32px;padding:4px 10px">1د</button>
 <button class="btn sec tf" onclick="setTF(300,this)" style="width:auto;min-height:32px;padding:4px 10px">5د</button><button class="btn sec" id="lineBtn" onclick="toggleLine()" style="width:auto;min-height:32px;padding:4px 10px">📈 خط</button></div></div>
-<div class="row muted"><span id="candleCd"></span><button class="btn sec" onclick="zoomChart(-6)" style="width:auto;min-height:26px;padding:2px 10px">＋</button><button class="btn sec" onclick="zoomChart(6)" style="width:auto;min-height:26px;padding:2px 10px">－</button><button class="btn sec" onclick="fullChart()" style="width:auto;min-height:26px;padding:2px 8px">⛶</button><button class="btn sec" onclick="liteMode()" style="width:auto;min-height:26px;padding:2px 8px">🪶 خفيف</button><button class="btn sec" onclick="priceAlert()" style="width:auto;min-height:26px;padding:2px 8px">🔔 تنبيه سعر</button></div><div class="bar" style="margin:4px 0"><div class="fill" id="tradeCountdown" style="width:0%"></div></div><canvas id="chart" width="400" height="210" style="height:210px;width:100%"></canvas>
+<div class="row muted"><span id="candleCd"></span><button class="btn sec" onclick="zoomChart(-6)" style="width:auto;min-height:26px;padding:2px 10px">＋</button><button class="btn sec" onclick="zoomChart(6)" style="width:auto;min-height:26px;padding:2px 10px">－</button><button class="btn sec" onclick="document.body.classList.toggle('focus')" style="width:auto;min-height:26px;padding:2px 8px">🎯 تركيز</button><button class="btn sec" onclick="candleColors()" style="width:auto;min-height:26px;padding:2px 8px">🎨 شموع</button><button class="btn sec" onclick="fullChart()" style="width:auto;min-height:26px;padding:2px 8px">⛶</button><button class="btn sec" onclick="liteMode()" style="width:auto;min-height:26px;padding:2px 8px">🪶 خفيف</button><button class="btn sec" onclick="priceAlert()" style="width:auto;min-height:26px;padding:2px 8px">🔔 تنبيه سعر</button></div><div class="bar" style="margin:4px 0"><div class="fill" id="tradeCountdown" style="width:0%"></div></div><div style="position:relative"><div class="assetMark" id="assetMark"></div><div id="entryBadge"></div><div id="resultPop" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:34px;font-weight:900;z-index:4;text-shadow:0 4px 18px #000"></div><canvas id="chart" width="400" height="210" style="height:210px;width:100%"></canvas></div>
 <div class="row" style="margin-top:8px"><input id="tradeAmount" type="number" value="50" style="width:34%;margin:0" oninput="previewProfit()"/><input id="amtSlider" type="range" min="10" max="500" step="10" value="50" style="flex:1;margin:0" oninput="setAmt(+this.value)"/></div><div class="grid2" style="grid-template-columns:repeat(5,1fr);gap:4px;margin-top:6px"><button class="btn sec quickAmt" onclick="setAmt(10)" style="min-height:30px;padding:2px">10</button><button class="btn sec quickAmt" onclick="setAmt(25)" style="min-height:30px;padding:2px">25</button><button class="btn sec quickAmt" onclick="setAmt(50)" style="min-height:30px;padding:2px">50</button><button class="btn sec quickAmt" onclick="setAmt(100)" style="min-height:30px;padding:2px">100</button><button class="btn sec quickAmt" onclick="setAmt(S.balance||0)" style="min-height:30px;padding:2px">الكل</button></div>
 </div>
 <div class="row" style="margin-top:6px"><span class="muted">المدة</span><div>
@@ -195,22 +361,28 @@ body.lite *{box-shadow:none!important;animation:none!important;transition:none!i
 <button class="btn" id="buyBtn" onclick="openTrade('up')" style="background:linear-gradient(135deg,#4ade80,#16a34a);color:#04150a;min-height:58px;font-size:19px">⬆ شراء</button>
 <button class="btn" id="sellBtn" onclick="openTrade('down')" style="background:linear-gradient(135deg,#f87171,#dc2626);color:#1a0505;min-height:58px;font-size:19px">⬇ بيع</button></div>
 <div class="row" style="margin-top:6px"><span class="muted" id="tradeStatus">اختر الاتجاه وافتح صفقة</span><span class="muted">الربح <b id="profit" style="color:#4ade80">+40</b></span></div>
-<div id="pending"></div><div id="tradeHistory"></div>
+<div class="grid2" style="margin-top:8px">
+<button class="btn sec" onclick="doubleTrade()">⚖️ صفقة مزدوجة</button>
+<button class="btn sec" onclick="copyLeader()">👑 انسخ المتصدر</button>
+<button class="btn sec" onclick="priceAlert()">🔔 تنبيه سعر</button>
+<button class="btn sec" onclick="doubleWin()">×2 الربح بإعلان</button><button class="btn sec" onclick="boostTrade()">⚡ عائد +5% بإعلان</button><button class="btn sec" onclick="shareResult()">🖼️ شارك النتيجة</button></div>
+<div id="tradeDots" style="text-align:center;font-size:15px;margin:6px 0"></div>
+<canvas id="curve" width="400" height="70" style="width:100%;height:70px"></canvas><div id="pending"></div><div id="tradeHistory"></div>
 <div class="grid3" style="margin-top:6px"><div class="chip">الاتجاه<br/><b id="trendTxt">--</b></div><div class="chip">RSI<br/><b id="rsiTxt">--</b></div><div class="chip">نسبة الربح<br/><b id="winRate">--</b></div></div>
 </div>
 <div class="card"><h3>👑 صفقات رابحة للنسخ</h3><div id="topTrades" class="muted">لا توجد صفقات رابحة بعد</div></div>
 </section>
-<section class="page" id="p-withdraw"><div class="card"><h3>السحب</h3>
+<section class="page" id="p-withdraw"><div class="bankCard"><div class="row"><b>DiGa Coin</b><span class="muted">USDT</span></div><div class="chipSim" style="margin:14px 0"></div><div class="muted">رصيدك</div><b id="bankBal" style="font-size:24px">0</b> <span class="muted" id="bankUsdt"></span></div><div class="card"><h3>السحب</h3>
 <p class="muted">50,000 نقطة = 1.000 USDT | لازم 5 إعلانات + إحالة</p>
 <div class="grid3"><div class="chip" id="reqBal"></div><div class="chip" id="reqAds"></div><div class="chip" id="reqRef"></div></div>
 <select id="method"><option value="binance">Binance USDT</option><option value="ccp">CCP</option></select>
 <input id="wallet" placeholder="Binance ID / محفظة / CCP + المفتاح"/>
 <input id="amount" oninput="preview()" placeholder="المبلغ بالنقاط مثال 25000" type="number"/>
-<label class="muted"><input type="checkbox" id="fastWd" style="width:auto"/> ⚡ سحب سريع (رسوم 2%)</label><p class="muted" id="prev">0.000 USDT</p><button class="btn" onclick="withdraw()">إرسال طلب السحب</button></div>
+<label class="muted"><input type="checkbox" id="fastWd" style="width:auto"/> ⚡ سحب سريع (رسوم 2%)</label><p class="muted" id="prev">0.000 USDT</p><button class="btn" id="wdBtn" onclick="withdraw()">إرسال طلب السحب</button></div>
 <div class="card"><h3>سجل السحب</h3><div id="pubWds" class="muted"></div><div class="muted" id="wds">لا يوجد</div></div></section>
-<section class="page" id="p-leader"><div class="card"><div class="row"><h3>🏆 الترتيب</h3><button class="btn sec" onclick="leader()" style="width:auto">تحديث</button></div><div id="board"></div></div></section>
+<section class="page" id="p-leader"><div class="card"><div class="row"><h3><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>الترتيب</h3><button class="btn sec" onclick="leader()" style="width:auto">تحديث</button></div><div id="board"></div></div></section>
 </main>
-<nav class="nav"><button class="active" onclick="page('home',this)">🏠 الرئيسية</button><button onclick="page('tasks',this)">🎯 المهام</button><button onclick="page('trade',this)">📈 التداول</button><button onclick="page('withdraw',this)">💸 السحب</button><button onclick="page('leader',this)">🏆 الترتيب</button></nav>
+<nav class="nav"><button class="active" onclick="page('home',this)"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>الرئيسية</button><button onclick="page('tasks',this)"><i class="notifDot" id="notifDot"></i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>المهام</button><button onclick="page('trade',this)"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>التداول</button><button onclick="page('withdraw',this)"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12h.01"/></svg>السحب</button><button onclick="page('leader',this)"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>الترتيب</button></nav>
 <script>
 const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
 let S={},spinI={},box={},chal={},achs=[],costs={},bot='',channel='@ayoubhub',pending=0,timer=null,angle=0,busy=false,flushing=false;
@@ -218,9 +390,9 @@ const $=id=>document.getElementById(id),init=()=>tg?.initData||'';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const todayDZ=()=>new Date(Date.now()+3600000).toISOString().slice(0,10);
 function toast(m){$('toast').textContent=m;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',2600)}
-function page(p,b){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$('p-'+p).classList.add('active');document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');if(p=='leader')leader();clearInterval(tradePoll);document.body.classList.toggle('trading',p=='trade');if(p=='trade'){tradeState();tradePoll=setInterval(tradeState,1500)}}
+function page(p,b){document.body.dataset.page=p;if($('pageTitle'))$('pageTitle').textContent={home:'الرئيسية',tasks:'المهام',trade:'التداول',withdraw:'السحب',leader:'الترتيب'}[p]||'';try{localStorage.setItem('lastPage',p)}catch(e){}document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$('p-'+p).classList.add('active');document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');if(p=='leader')leader();clearInterval(tradePoll);document.body.classList.toggle('trading',p=='trade');if(p=='trade'){tradeState();tradePoll=setInterval(tradeState,1500)}}
 async function api(path,body={}){try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':init()},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)return{ok:false,error:d.error||`http_${r.status}`,...d};return d}catch{return{ok:false,error:'network_error'}}}
-function apply(d){if(!d||typeof d!=='object')return;if(d.user)S={...S,...d.user};if(d.spin)spinI=d.spin;if(d.mysteryBox)box=d.mysteryBox;if(d.dailyChallenge)chal=d.dailyChallenge;if(d.achievements)achs=d.achievements;if(d.upgradeCosts)costs=d.upgradeCosts;if(d.rank)$('rank').textContent=d.rank.name;if(d.nextCheckinReward)$('checkTxt').textContent='+'+d.nextCheckinReward;render()}
+function apply(d){if(!d||typeof d!=='object')return;if(d.user)S={...S,...d.user};if(d.spin)spinI=d.spin;if(d.mysteryBox)box=d.mysteryBox;if(d.dailyChallenge)chal=d.dailyChallenge;if(d.achievements)achs=d.achievements;if(d.upgradeCosts)costs=d.upgradeCosts;if(d.rank)$('rank').textContent=d.rank.name;if(d.level)$('rank').style.fontSize=(12+Math.min(10,(d.level.level||1)))+'px';if(d.nextCheckinReward)$('checkTxt').textContent='+'+d.nextCheckinReward;render()}
 async function flush(){if(flushing||!pending)return;flushing=true;let n=Math.min(40,pending);let d=await api('/api/tap',{taps:n});if(d.ok){pending-=n;apply(d)}flushing=false;if(pending)timer=setTimeout(flush,d.ok?200:1500)}
 async function awaitTaps(){clearTimeout(timer);let guard=0;while(pending&&guard++<20){await flush();if(pending)await new Promise(r=>setTimeout(r,300))}}
 $('coin').onclick=()=>{pending+=1;let gain=Date.now()<(S.turboUntil||0)*1000?2:1;S.stageClicks=(S.stageClicks||0)+gain;S.dailyTaps=(S.dailyTaps||0)+gain;render();clearTimeout(timer);timer=setTimeout(flush,500);floatPlus()};
@@ -236,13 +408,13 @@ function copyRef(){if(!bot)return toast('رابط الإحالة غير مضبو
 function shareRef(){if(!bot)return toast('رابط الإحالة غير مضبوط');let u='https://t.me/share/url?url='+encodeURIComponent($('ref').value);tg?tg.openTelegramLink(u):window.open(u)}
 function preview(){let a=+$('amount').value||0,u=a/100000;$('prev').textContent=u.toFixed(3)+' USDT'+($('method').value=='ccp'?` (~${Math.round(u*240)} د.ج)`:'')}
 async function withdraw(){await post('/api/withdraw',{method:$('method').value,wallet:$('wallet').value.trim(),amount:+$('amount').value})}
-async function leader(){try{const r=await fetch('/api/leaderboard');const d=await r.json();$('board').innerHTML=(d.leaderboard||[]).map((u,i)=>`<div class="task"><span>#${i+1} ${esc(u.name)}<br><span class="muted">${esc(u.rank)}</span></span><b>${Number(u.balance).toLocaleString()}</b></div>`).join('')||'لا توجد بيانات'}catch{$('board').textContent='تعذر تحميل الترتيب'}}
+async function leader(){try{const r=await fetch('/api/leaderboard');const d=await r.json();if($('tickerTxt')&&d.leaderboard?.length)$('tickerTxt').textContent='🏆 '+d.leaderboard.slice(0,5).map(u=>u.name+' · '+Number(u.balance).toLocaleString()).join('   ✦   ');$('board').innerHTML=(d.leaderboard||[]).map((u,i)=>`<div class="task ${i<3?'top'+(i+1):''} ${u.name==S.name?'me':''}"><span>#${i+1} ${esc(u.name)}<br><span class="muted">${esc(u.rank)}</span></span><b>${Number(u.balance).toLocaleString()}</b></div>`).join('')||'لا توجد بيانات'}catch{$('board').textContent='تعذر تحميل الترتيب'}}
 
 let assets={},tradePoll=null,candleTF=15,tradeDur=30,payouts={15:.7,30:.8,60:.9},pendingTrades=[];
 function setTF(v,b){candleTF=v;savePrefs();tradeState();document.querySelectorAll('.tf').forEach(x=>x.classList.add('sec'));b.classList.remove('sec');drawChart()}
 function setDur(v,b){tradeDur=v;savePrefs();document.querySelectorAll('.dur').forEach(x=>x.classList.add('sec'));b.classList.remove('sec');$('payoutTxt').textContent='العائد +'+Math.round(payouts[v]*100)+'%';previewProfit()}
 function setAmount(v){$('tradeAmount').value=v;previewProfit()}
-function previewProfit(){$('profit').textContent='+'+Math.round((+$('tradeAmount').value||0)*payouts[tradeDur]);checkAfford();savePrefs()}
+function previewProfit(){let pr=Math.round((+$('tradeAmount').value||0)*payouts[tradeDur]);$('profit').textContent='+'+pr;let pct=Math.round(payouts[tradeDur]*100);if($('buyBtn'))$('buyBtn').innerHTML='⬆ شراء<small>+'+pr+' · '+pct+'%</small>';if($('sellBtn'))$('sellBtn').innerHTML='⬇ بيع<small>+'+pr+' · '+pct+'%</small>';checkAfford();savePrefs()}
 function buzz(t){try{tg?.HapticFeedback?.notificationOccurred(t||'success')}catch{}}
 async function tradeState(){let d=await api('/api/trade/state',{asset:$('asset').value,tf:candleTF});
 if(!d.ok){if($('aiSignal'))$('aiSignal').innerHTML='⚠️ ما وصلاتش بيانات السوق ('+esc(d.error||'خطأ')+'). تأكد بلي السيرفر محدث.';$('tradeStatus').textContent='السوق غير متصل';return}
@@ -251,23 +423,23 @@ if(d.stats)$('winRate').textContent=d.stats.winRate+'% ('+d.stats.won+'/'+(d.sta
 drawChart();aiAnalyze();renderTop(d.topTrades);renderPending();window._histTrades=d.tradeHistory||[];renderHistory(d.tradeHistory);
 if(pendingTrades.some(t=>Date.now()/1000>=t.expiresAt))settleTrade()}
 function drawChart(){let a=assets[$('asset').value];if(!a||!a.hist.length)return;
-let pr=$('price');if(window._lp&&a.price!=window._lp)pr.style.color=a.price>window._lp?'#4ade80':'#f87171';window._lp=a.price;pr.textContent=(window._dispPrice??a.price).toFixed(a.dec);
+let pr=$('price');if(window._lp&&a.price!=window._lp)pr.style.color=a.price>window._lp?'#4ade80':'#f87171';window._lp=a.price;pr.textContent=(window._dispPrice??a.price).toFixed(a.dec);pr.classList.remove('tick');void pr.offsetWidth;pr.classList.add('tick');
 let hist=a.hist||[],step=candleTF,candles=(a.candles&&a.candles.length)?a.candles.map(c=>({...c})):[];
 if(candles.length&&window._dispPrice!=null){let lc=candles[candles.length-1];lc.c=window._dispPrice;lc.h=Math.max(lc.h,lc.c);lc.l=Math.min(lc.l,lc.c)}
 if(!candles.length){
 for(let i=Math.max(0,hist.length-step*28);i+step<=hist.length;i+=step){let o=hist[i][1],c=hist[i+step-1][1],hi=o,lo=o;
 for(let j=i;j<i+step;j++){let v=hist[j][1];if(v>hi)hi=v;if(v<lo)lo=v}candles.push({o,c,h:hi,l:lo})}}
 if(!candles.length)return;
-let cv=$('chart'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+let cv=$('chart'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);{let pt=(pendingTrades||[]).find(t=>t.asset==$('asset').value);cv.classList.toggle('winTint',!!pt&&((pt.direction=='up')==(a.price>=pt.entryPrice)));cv.classList.toggle('loseTint',!!pt&&((pt.direction=='up')!=(a.price>=pt.entryPrice)))}
 let hi=Math.max(...candles.map(c=>c.h)),lo=Math.min(...candles.map(c=>c.l)),pad=(hi-lo)*.12||1;hi+=pad;lo-=pad;
 candles=candles.slice(-(window._zoomN||28));let y=p=>H-(p-lo)/(hi-lo)*H,cw=W/candles.length;
 ctx.strokeStyle='#ffffff14';for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(0,H*i/4);ctx.lineTo(W,H*i/4);ctx.stroke()}
 if(window._line){ctx.strokeStyle='#22d3ee';ctx.lineWidth=2;ctx.beginPath();candles.forEach((c,i)=>{let x=i*cw+cw/2;i?ctx.lineTo(x,y(c.c)):ctx.moveTo(x,y(c.c))});ctx.stroke();ctx.lineWidth=1}
-else candles.forEach((c,i)=>{let x=i*cw+cw/2,up=c.c>=c.o;ctx.strokeStyle=up?'#22c55e':'#ef4444';ctx.fillStyle=ctx.strokeStyle;
+else candles.forEach((c,i)=>{let x=i*cw+cw/2,up=c.c>=c.o;ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=i==candles.length-1?18:0;let alt=localStorage.getItem('candleAlt')=='1';ctx.strokeStyle=up?(alt?'#22d3ee':'#22c55e'):(alt?'#f472b6':'#ef4444');ctx.fillStyle=ctx.strokeStyle;
 ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();
-let top=y(Math.max(c.o,c.c)),bot=y(Math.min(c.o,c.c));ctx.fillRect(x-cw*.32,top,cw*.64,Math.max(2,bot-top))});
+let top=y(Math.max(c.o,c.c)),bot=y(Math.min(c.o,c.c));let ww=i==candles.length-1?cw*.95:cw*.64;ctx.fillRect(x-ww/2,top,ww,Math.max(2,bot-top))});
 ctx.strokeStyle='#22d3ee';ctx.setLineDash([5,4]);let dp=window._dispPrice??a.price;ctx.beginPath();ctx.moveTo(0,y(dp));ctx.lineTo(W,y(dp));ctx.stroke();ctx.setLineDash([]);
-pendingTrades.filter(t=>t.asset==$('asset').value).forEach(t=>{ctx.strokeStyle=t.direction=='up'?'#4ade80':'#f87171';ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(0,y(t.entryPrice));ctx.lineTo(W,y(t.entryPrice));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=ctx.strokeStyle;ctx.font='bold 11px system-ui';ctx.fillText(t.entryPrice.toFixed(a.dec)+' +'+Math.round(t.amount*0.8),6,y(t.entryPrice)-4)});
+pendingTrades.filter(t=>t.asset==$('asset').value).forEach(t=>{ctx.strokeStyle=t.direction=='up'?'#4ade80':'#f87171';ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(0,y(t.entryPrice));ctx.lineTo(W,y(t.entryPrice));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=ctx.strokeStyle;ctx.font='bold 11px system-ui';ctx.fillText((t.direction=='up'?'⬆ ':'⬇ ')+t.amount+' ← +'+Math.round(t.amount*(payouts[t.duration]||.8)),6,y(t.entryPrice)-4)});
 let sup=Math.min(...candles.map(c=>c.l)),res=Math.max(...candles.map(c=>c.h));
 ctx.strokeStyle='#f8717166';ctx.setLineDash([3,5]);ctx.beginPath();ctx.moveTo(0,y(res));ctx.lineTo(W,y(res));ctx.stroke();
 ctx.strokeStyle='#4ade8066';ctx.beginPath();ctx.moveTo(0,y(sup));ctx.lineTo(W,y(sup));ctx.stroke();ctx.setLineDash([]);
@@ -279,6 +451,13 @@ let x=i*cw+cw/2;i?ctx.lineTo(x,y(ma)):ctx.moveTo(x,y(ma))});ctx.stroke();ctx.lin
 (window._histTrades||[]).filter(t=>t.asset==$('asset').value).slice(0,5).forEach((t,i)=>{
 ctx.fillStyle=t.result=='win'?'#4ade80':'#f87171';ctx.font='bold 13px system-ui';
 ctx.fillText(t.direction=='up'?'↑':'↓',W-18-i*16,y(t.entryPrice))});
+ctx.shadowBlur=0;ctx.strokeStyle='#a78bfa88';ctx.lineWidth=1.5;ctx.beginPath();candles.forEach((c,i)=>{let x=i*cw+cw/2;i?ctx.lineTo(x,y(c.c)):ctx.moveTo(x,y(c.c))});ctx.stroke();ctx.lineWidth=1;
+let lc2=candles[candles.length-1],lx=W-cw/2,ly=y(lc2.c);
+ctx.fillStyle=lc2.c>=lc2.o?'#4ade80':'#f87171';ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=16;
+ctx.beginPath();ctx.arc(lx,ly,4+Math.sin(Date.now()/220)*1.4,0,7);ctx.fill();ctx.shadowBlur=0;
+/* price axis */
+ctx.fillStyle='#94a3b8';ctx.font='9px system-ui';ctx.textAlign='left';
+for(let i=0;i<=4;i++){let p=lo+(hi-lo)*i/4;ctx.fillText(p.toFixed(a.dec),2,y(p)-2)}
 /* time axis */
 ctx.fillStyle='#94a3b8';ctx.font='9px system-ui';ctx.textAlign='center';
 candles.forEach((c,i)=>{if(c.t&&i%7==0){let d=new Date(c.t*1000);
@@ -301,8 +480,8 @@ async function openTrade(dir){let amount=+$('tradeAmount').value||0;
 if(amount>1000&&!confirm('صفقة كبيرة: '+amount+' نقطة. متأكد؟'))return;
 let d=await api('/api/trade/open',{asset:$('asset').value,direction:dir,amount,duration:tradeDur});
 if(!d.ok){toast(d.error=='max_trades_open'?'عندك 3 صفقات مفتوحة':d.error=='invalid_trade'?'تحقق من المبلغ والرصيد':'تعذر فتح الصفقة');buzz('error');return}
-apply(d);pendingTrades=d.pendingTrades||[];$('tradeStatus').textContent='صفقة مفتوحة، النتيجة بعد '+tradeDur+'ث';buzz('success');renderPending();tradeState()}
-async function settleTrade(){let d=await api('/api/trade/settle',{asset:$('asset').value});if(!d.ok)return;
+apply(d);pendingTrades=d.pendingTrades||[];document.body.classList.add('trading-open');{let n=(+localStorage.getItem('tradeCount')||0)+1;localStorage.setItem('tradeCount',n);if(n%5==0)setTimeout(()=>toast('📺 شاهد إعلان واربح +50 من الرئيسية'),1200)}$('tradeStatus').textContent='صفقة مفتوحة، النتيجة بعد '+tradeDur+'ث';buzz('success');renderPending();tradeState()}
+async function settleTrade(){let d=await api('/api/trade/settle',{asset:$('asset').value});if(!d.ok)return;document.body.classList.remove('trading-open');if(d.message)showResult(d.message,!d.message.includes('خسرت'));
 apply(d);pendingTrades=d.pendingTrades||[];$('tradeStatus').textContent=d.message;toast(d.message);
 let won=d.tradeResults?.some(r=>r.result=='win');buzz(won?'success':'error');beep(won);renderPending();tradeState()}
 
@@ -315,7 +494,7 @@ function toggleSound(){soundOn=!soundOn;localStorage.setItem('digaSound',soundOn
 function beep(win){if(!soundOn)return;try{let ctx=new(window.AudioContext||window.webkitAudioContext)(),o=ctx.createOscillator(),g=ctx.createGain();
 o.connect(g);g.connect(ctx.destination);o.frequency.value=win?880:220;g.gain.value=.08;o.start();
 o.frequency.exponentialRampToValueAtTime(win?1320:160,ctx.currentTime+.25);o.stop(ctx.currentTime+.3)}catch{}}
-function savePrefs(){try{localStorage.setItem('digaTrade',JSON.stringify({asset:$('asset').value,amount:$('tradeAmount').value,dur:tradeDur,tf:candleTF}))}catch{}}
+function savePrefs(){try{localStorage.setItem('pref_'+$('asset').value,JSON.stringify({amount:+$('tradeAmount').value||50,dur:tradeDur}))}catch(e){}try{localStorage.setItem('digaTrade',JSON.stringify({asset:$('asset').value,amount:$('tradeAmount').value,dur:tradeDur,tf:candleTF}))}catch{}}
 function loadPrefs(){if(![15,30,60,300].includes(candleTF))candleTF=15;try{let p=JSON.parse(localStorage.getItem('digaTrade')||'{}');
 if(p.asset)$('asset').value=p.asset;if(p.amount)$('tradeAmount').value=p.amount;
 if(p.dur){tradeDur=p.dur;document.querySelectorAll('.dur').forEach(x=>x.classList.toggle('sec',!x.textContent.startsWith(p.dur+'ث')))}
@@ -328,12 +507,25 @@ $('goalTxt').textContent=b>=25000?'تقدر تسحب ضرك ✅':'بقالك '+(
 if(d.events&&d.events.length){window._events=d.events;let i=0;$('eventsTxt').textContent='✨ '+d.events[0].text;
 clearInterval(window._evTimer);window._evTimer=setInterval(()=>{i=(i+1)%window._events.length;$('eventsTxt').textContent='✨ '+window._events[i].text},4000)}
 if(d.title&&$('titleTxt'))$('titleTxt').textContent=d.title;
-if(d.level&&$('xpFill')){let L=d.level;$('xpFill').style.width=Math.min(100,(L.xp||0)/(L.need||200)*100)+'%';$('xpTxt').textContent='مستوى '+(L.level||1)}
+if(d.level&&$('xpFill')){let L=d.level;$('xpFill').style.width=Math.min(100,(L.xp||0)/(L.need||200)*100)+'%';document.getElementById('avatarWrap')?.style.setProperty('--xp',Math.min(100,(L.xp||0)/(L.need||200)*100)+'%');$('xpTxt').textContent='مستوى '+(L.level||1)}
 if($('weekendTxt'))$('weekendTxt').textContent=d.weekend?'🎉 ويكاند ×2: مكافآت اليوم مضاعفة!':'';
 if(d.surprise&&$('surpriseBtn'))$('surpriseBtn').style.display=d.surprise.available?'block':'none';
 if(d.channel2){window._chan2=d.channel2;if($('chan2Btn'))$('chan2Btn').style.display='block'}
 if(d.botUsername)window._bot=d.botUsername;
 if(d.ledger&&$('ledgerTxt'))$('ledgerTxt').innerHTML=d.ledger.length?'<b>آخر الحركات</b>'+d.ledger.slice(0,6).map(m=>`<div class="task"><span>${esc(m.reason)}</span><b style="color:${m.amount>0?'#4ade80':'#f87171'}">${m.amount>0?'+':''}${m.amount}</b></div>`).join(''):'';
+if($('todayTxt')&&d.user){let today=new Date().toDateString();
+let earn=(d.ledger||[]).filter(x=>x.amount>0&&new Date(x.at*1000).toDateString()==today).reduce((t,x)=>t+x.amount,0);
+$('todayTxt').textContent='';if($('todayEarn'))$('todayEarn').textContent='+'+earn;if($('todayTrades'))$('todayTrades').textContent=d.user.tradesWon||0;if($('todayStreak'))$('todayStreak').textContent=d.user.checkinStreak||0;if($('streakDots'))$('streakDots').innerHTML=Array.from({length:7},(_,i)=>`<i class="${i<(d.user.checkinStreak||0)%8?'on':''}"></i>`).join('');if($('notifDot'))$('notifDot').style.display=earn>=500?'block':'none';if($('wdBtn'))$('wdBtn').classList.toggle('ready',(d.user.balance||0)>=25000);if($('friendsList')&&d.friends)$('friendsList').innerHTML=d.friends.map(f=>`<div class="task"><span>👤 ${esc(f.name)}</span><b>${f.balance.toLocaleString()}</b></div>`).join('')||'<p class="muted">ما عندكش مدعوين بعد</p>';if($('tradeDots')&&d.user?.tradeHistory)$('tradeDots').textContent=d.user.tradeHistory.slice(0,20).map(t=>t.payout>0?'🟢':'🔴').join(' ');if($('balCard'))$('balCard').classList.toggle('gold',(d.level?.level||1)>=5);{let claimed=(d.achievements||[]).filter(a=>a.claimed).length,prev=+localStorage.getItem('achClaimed')||0;if(claimed>prev&&prev>0){let p=$('achPop');p.textContent='🏅 إنجاز جديد تفتح!';p.classList.add('show');snowPoints();setTimeout(()=>p.classList.remove('show'),3200)}localStorage.setItem('achClaimed',claimed)}if($('xpFill')&&d.level)$('xpFill').style.filter='hue-rotate('+((d.level.level||1)*28)+'deg)';let rq=$('refQr'),rv=$('ref')?.value;if(rq&&rv&&rq.dataset.v!=rv){rq.dataset.v=rv;rq.src='https://api.qrserver.com/v1/create-qr-code/?size=240x240&data='+encodeURIComponent(rv);rq.style.display='block'}
+if($('goalTxt'))$('goalTxt').textContent=Math.min(earn,500)+'/500';
+if($('goalFill'))$('goalFill').style.width=Math.min(100,earn/5)+'%';
+let bal=d.user.balance||0;if($('wdProgTxt'))$('wdProgTxt').textContent=bal.toLocaleString()+'/25,000';
+if($('wdProgFill'))$('wdProgFill').style.width=Math.min(100,bal/250)+'%';
+let needs=[3,10,25,50,100],st=d.user.questStage||0,prog=(d.user.totalAdsWatched||0)+(d.user.tradesWon||0);
+if($('questTxt'))$('questTxt').textContent=st>=5?'كملت كل المراحل 🏆':'مرحلة '+(st+1)+': '+Math.min(prog,needs[st])+'/'+needs[st]+' نشاط';
+let cv=$('curve');if(cv&&d.ledger){let ctx=cv.getContext('2d');ctx.clearRect(0,0,400,70);
+let pts=[bal];[...d.ledger].forEach(x=>pts.push(pts[pts.length-1]-x.amount));pts.reverse();
+let mn=Math.min(...pts),mx=Math.max(...pts),rg=(mx-mn)||1;ctx.strokeStyle='#818cf8';ctx.lineWidth=2;ctx.beginPath();
+pts.forEach((p,i)=>{let x=i/(pts.length-1||1)*396+2,y=66-(p-mn)/rg*60;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}}
 if(d.tournament&&$('tournamentTxt'))$('tournamentTxt').innerHTML=d.tournament.length?d.tournament.map((t,i)=>`<div class="task"><span>${i+1}. ${esc(t.name)}</span><b style="color:#4ade80">+${t.profit}</b></div>`).join(''):'ما كاش أرباح هذا الأسبوع بعد';
 if($('winsTxt'))$('winsTxt').textContent='ربحت اليوم '+(d.winsToday||0)+'/3';
 if(d.announcement!==undefined&&$('announce')){$('announce').style.display=d.announcement?'block':'none';$('announce').textContent='📢 '+d.announcement}
@@ -366,7 +558,7 @@ for(let i=0;i<20;i++)ps.push({x:Math.random()*innerWidth,y:Math.random()*innerHe
 x.globalAlpha=.55;x.fillStyle=p.h;x.beginPath();x.arc(p.x,p.y,p.r,0,7);x.fill()});requestAnimationFrame(loop)})()})();
 function floatPlus(){let el=document.createElement('div');el.textContent='+'+(S.tapValue||1);el.style.cssText='position:fixed;left:'+(42+Math.random()*16)+'vw;top:52vh;color:#67e8f9;font-weight:900;font-size:22px;z-index:55;pointer-events:none;transition:all .9s ease-out;text-shadow:0 0 12px #22d3ee';document.body.appendChild(el);requestAnimationFrame(()=>{el.style.top='38vh';el.style.opacity=0});setTimeout(()=>el.remove(),950)}
 
-function setAmt(v){$('tradeAmount').value=v;checkAfford()}
+function setAmt(v){$('tradeAmount').value=v;document.querySelectorAll('.amtQuick button').forEach(b=>b.classList.toggle('on',+b.textContent==v));previewProfit();checkAfford()}
 function toggleLine(){window._line=!window._line;$('lineBtn').textContent=window._line?'🕯️ شموع':'📈 خط';drawChart()}
 function support(){let u=window._bot||'DiGaBot';window.open('https://t.me/'+u,'_blank')}
 function chan2(){if(window._chan2)window.open('https://t.me/'+window._chan2,'_blank');setTimeout(()=>post('/api/channel2/claim'),3000)}
@@ -400,7 +592,7 @@ let d=await api('/api/admin/broadcast',{text:t});apply(d);toast(d.message||d.err
 async function decideWd(id,decision){let d=await api('/api/admin/withdraw-decide',{id,decision});apply(d);toast(d.message||d.error||'')}
 setInterval(()=>{let el=$('candleCd');if(!el||!document.querySelector('#p-trade.active'))return;
 let nowS=Math.floor(Date.now()/1000)+(window._srvOff||0);let left=candleTF-(nowS%candleTF);el.textContent='🕯️ الشمعة تخلص في '+left+'ث'},500);
-setTimeout(()=>{let sp=$('splash');if(sp){sp.style.opacity=0;setTimeout(()=>sp.remove(),550)}},900);
+setTimeout(()=>{try{let lp=localStorage.getItem('lastPage');if(lp&&lp!='home'){let btn=[...document.querySelectorAll('.nav button')].find(b=>b.getAttribute('onclick')?.includes("'"+lp+"'"));if(btn)page(lp,btn)}buildPills();let fa=localStorage.getItem('favAsset');if(fa&&$('asset')){$('asset').value=fa;buildPills();if($('favBtn'))$('favBtn').textContent='★'}}catch(e){}let sp=$('splash');if(sp){sp.style.opacity=0;setTimeout(()=>sp.remove(),550)}},900);
 
 function liteMode(){document.body.classList.toggle('lite');toast(document.body.classList.contains('lite')?'🪶 وضع خفيف':'✨ وضع كامل')}
 async function limitOrder(){let a=assets[$('asset').value];let t=prompt('يتنفذ كي يوصل السعر لشحال؟ ضرك '+(a?a.price:''));if(!t)return;
@@ -427,7 +619,103 @@ let d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-
 if(d0&&Math.abs(d-d0)>24){zoomChart(d>d0?-4:4);d0=d}else if(!d0)d0=d}},{passive:false});
 cv.addEventListener('touchend',()=>d0=0);
 cv.addEventListener('dblclick',()=>{window._zoomN=28;drawChart()})})();
-function render(){let b=S.balance||0;if($('tradeBal'))$('tradeBal').textContent=b.toLocaleString();checkAfford();animateBalance(b);$('usdt').textContent=(b/50000).toFixed(3)+' USDT';$('user').textContent=S.name||'لاعب';$('ads').textContent=`${S.adsToday||0}/20`;
+
+async function banUser(){let to=prompt('ID المستخدم');if(!to)return;
+let d=await api('/api/admin/ban',{to});toast(d.message||d.error||'')}
+function favAsset(){let a=$('asset').value;localStorage.setItem('favAsset',a);$('favBtn').textContent='★';toast('⭐ '+a+' مفضل')}
+function showResult(txt,win){let el=$('resultPop');if(!el)return;el.textContent=txt;
+el.style.color=win?'#4ade80':'#f87171';beep(win);try{navigator.vibrate&&navigator.vibrate(win?[50,40,90]:[160,60,160])}catch(e){}if(win){let f=document.createElement('div');f.className='flyPts';f.textContent=txt;f.style.left='45%';f.style.top='55%';document.body.appendChild(f);requestAnimationFrame(()=>{f.style.top='12%';f.style.opacity='0'});setTimeout(()=>f.remove(),950)}document.body.classList.add(win?'flashWin':'flashLose');setTimeout(()=>document.body.classList.remove('flashWin','flashLose'),700);el.style.display='flex';buzz(win);
+let amt=parseInt((txt.match(/\d+/)||[0])[0]);if(win&&amt>=100)confetti();if(!win&&amt>=100){let c=document.createElement('div');c.className='crack';document.body.appendChild(c);setTimeout(()=>c.remove(),900)}setTimeout(()=>el.style.display='none',2200)}
+document.addEventListener('click',e=>{if(e.target.closest('.btn')){try{navigator.vibrate&&navigator.vibrate(12)}catch(_){}}});
+
+function buildPills(){let sel=$('asset'),box=$('assetPills');if(!sel||!box)return;
+let fav=localStorage.getItem('favAsset');
+let opts=[...sel.options].sort((a,b)=>(b.value==fav)-(a.value==fav));
+box.innerHTML=opts.map(o=>`<button class="${o.value==sel.value?'on':''}" onclick="pickAsset('${o.value}')">${o.value==fav?'⭐ ':''}${({EURUSD:'€',GBPUSD:'£',BTCUSD:'₿',ETHUSD:'Ξ',XAUUSD:'◆',GBPJPY:'¥',US30:'$'}[o.value]||'◈')} ${o.textContent}${assets[o.value]?.price?`<small style="color:${assets[o.value].price>=(assets[o.value].prev||assets[o.value].price)?'#4ade80':'#f87171'}">${assets[o.value].price.toFixed(assets[o.value].dec||2)}</small>`:''}</button>`).join('')}
+function pickAsset(v){$('asset').value=v;try{let p=JSON.parse(localStorage.getItem('pref_'+v)||'null');if(p){$('tradeAmount').value=p.amount;setDur(p.dur,document.querySelector('.dur'))}}catch(e){}buildPills();savePrefs();tradeState()}
+
+function confetti(){let cv=document.createElement('canvas');cv.style.cssText='position:fixed;inset:0;z-index:80;pointer-events:none';
+cv.width=innerWidth;cv.height=innerHeight;document.body.appendChild(cv);let ctx=cv.getContext('2d');
+let ps=Array.from({length:90},()=>({x:Math.random()*cv.width,y:-20-Math.random()*160,s:4+Math.random()*6,
+v:2+Math.random()*3,r:Math.random()*7,c:['#22d3ee','#a78bfa','#4ade80','#f472b6'][Math.floor(Math.random()*4)]}));
+let t0=Date.now();(function fr(){ctx.clearRect(0,0,cv.width,cv.height);
+ps.forEach(p=>{p.y+=p.v;p.r+=.08;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.r);ctx.fillStyle=p.c;ctx.fillRect(-p.s/2,-p.s/2,p.s,p.s*.6);ctx.restore()});
+if(Date.now()-t0<2400)requestAnimationFrame(fr);else cv.remove()})()}
+(function(){let card=document.getElementById('balCard');if(!card)return;
+card.addEventListener('touchmove',e=>{let t=e.touches[0],r=card.getBoundingClientRect();
+let dx=(t.clientX-r.left)/r.width-.5,dy=(t.clientY-r.top)/r.height-.5;
+card.style.transform=`perspective(700px) rotateY(${dx*10}deg) rotateX(${-dy*10}deg)`},{passive:true});
+card.addEventListener('touchend',()=>card.style.transform='');
+try{let u=window.Telegram?.WebApp?.initDataUnsafe?.user;
+if(u&&u.photo_url){let av=document.getElementById('avatar');av.src=u.photo_url;document.getElementById('avatarWrap').style.display='inline-block'}}catch(e){}})();
+
+document.addEventListener('click',e=>{let b=e.target.closest('.btn');if(b){
+let r=b.getBoundingClientRect(),s=document.createElement('span');s.className='ripple';
+let d=Math.max(r.width,r.height);s.style.width=d+'px';s.style.height=d+'px';
+s.style.left=(e.clientX-r.left-d/2)+'px';s.style.top=(e.clientY-r.top-d/2)+'px';
+b.appendChild(s);setTimeout(()=>s.remove(),600)}
+let t=e.target.closest('.task');if(t){t.classList.remove('shine');void t.offsetWidth;t.classList.add('shine')}});
+setInterval(()=>{let t=(typeof pendingTrades!='undefined'?pendingTrades:[])[0];if(!t)return;
+let total=t.duration||tradeDur,left=Math.max(0,t.expiresAt-Date.now()/1000);
+let p=Math.min(100,(1-left/total)*100);
+['buyBtn','sellBtn'].forEach(id=>{let el=$(id);if(el)el.style.setProperty('--p',p+'%')})},200);
+
+function candleColors(){let cur=localStorage.getItem('candleAlt')=='1';localStorage.setItem('candleAlt',cur?'0':'1');drawChart();toast(cur?'شموع خضراء/حمراء':'شموع سماوية/وردية')}
+setInterval(()=>{let el=$('priceTickerTxt');if(!el||typeof assets=='undefined')return;
+let parts=Object.entries(assets).filter(([k,a])=>a.price).map(([k,a])=>k+' '+a.price.toFixed(a.dec||2));
+if(parts.length)el.textContent=parts.join('   ✦   ')},3000);
+new MutationObserver(()=>{document.querySelectorAll('.task button:disabled').forEach(b=>{
+let t=b.closest('.task');if(t&&!t.classList.contains('done'))setTimeout(()=>t.classList.add('done'),700)})})
+.observe(document.body,{subtree:true,attributes:true,attributeFilter:['disabled']});
+
+function snowPoints(){for(let i=0;i<36;i++){let s=document.createElement('div');s.className='snowPts';s.textContent='✦';
+s.style.left=Math.random()*100+'vw';s.style.fontSize=(9+Math.random()*13)+'px';
+s.style.animationDuration=(2.4+Math.random()*2.4)+'s';document.body.appendChild(s);
+setTimeout(()=>s.remove(),5200)}}
+setInterval(()=>{let t=(typeof pendingTrades!='undefined'?pendingTrades:[])[0],b=$('entryBadge');
+if(b){b.style.display=t?'block':'none';if(t)b.textContent=(t.direction=='up'?'⬆ شراء ':'⬇ بيع ')+t.amount+' @ '+t.entryPrice}
+let m=$('assetMark');if(m&&$('asset'))m.textContent=$('asset').value.replace('USD','')},700);
+
+async function doubleTrade(){await openTrade('up');setTimeout(()=>openTrade('down'),450)}
+async function copyLeader(){let d=await api('/api/copy-info');let t=(d.copyTrades||[])[0];
+if(!t){toast('ما كاش صفقات عند المتصدر');return}
+$('asset').value=t.asset;$('tradeAmount').value=t.amount;buildPills();previewProfit();tradeState();
+toast('👑 '+d.copyName+': '+(t.direction=='up'?'شراء':'بيع')+' '+t.amount+' في '+t.asset)}
+function priceAlert(){let cur=assets[$('asset').value]?.price;let v=prompt('نبهني كي يوصل السعر لـ:',cur||'');
+if(!v)return;localStorage.setItem('priceAlert',JSON.stringify({asset:$('asset').value,target:+v,above:+v>cur}));
+toast('🔔 التنبيه تفعّل')}
+setInterval(()=>{try{let a=JSON.parse(localStorage.getItem('priceAlert')||'null');if(!a)return;
+let p=assets[a.asset]?.price;if(p&&((a.above&&p>=a.target)||(!a.above&&p<=a.target))){
+localStorage.removeItem('priceAlert');toast('🔔 '+a.asset+' وصل '+p);beep(true);buzz(true)}}catch(e){}},2000);
+async function challengeFriend(){let to=prompt('ID صاحبك');if(!to)return;
+let amt=prompt('المبلغ 50-1000','100');let d=await api('/api/challenge/create',{to,amount:+amt});
+toast(d.message||d.error||'');if(d.ok)apply(d)}
+async function acceptChallenge(){let from=prompt('ID اللي تحداك');if(!from)return;
+let d=await api('/api/challenge/accept',{from});toast(d.message||d.error||'');if(d.ok)apply(d)}
+async function claimRandomBox(){$('randomBox').style.display='none';post('/api/random-box')}
+setTimeout(function showBox(){let b=$('randomBox');if(b)b.style.display='block';
+setTimeout(()=>{if(b)b.style.display='none'},20000);setTimeout(showBox,240000+Math.random()*240000)},60000);
+function shareResult(){let cv=document.createElement('canvas');cv.width=720;cv.height=420;let x=cv.getContext('2d');
+let g=x.createLinearGradient(0,0,720,420);g.addColorStop(0,'#312e81');g.addColorStop(1,'#0e7490');
+x.fillStyle=g;x.fillRect(0,0,720,420);x.fillStyle='#fff';x.textAlign='center';
+x.font='900 54px system-ui';x.fillText('◈ DiGa Coin',360,120);
+x.font='900 44px system-ui';x.fillText(($('balance')?.textContent||'0')+' نقطة',360,220);
+x.font='700 30px system-ui';x.fillText($('asset')?.value+' · '+($('price')?.textContent||''),360,300);
+x.font='600 24px system-ui';x.fillText('تداول بالنقاط واربح USDT',360,365);
+cv.toBlob(async b=>{let f=new File([b],'diga.png',{type:'image/png'});
+if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]});
+else{let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='diga.png';a.click()}})}
+
+async function buyStars(pack){let d=await api('/api/stars/invoice',{pack});
+if(d.invoice&&tg?.openInvoice)tg.openInvoice(d.invoice,st=>{if(st=='paid'){toast('⭐ الدفع تم، النقاط في الطريق');setTimeout(()=>post('/api/session'),1500)}});
+else toast(d.error||'الدفع غير متاح ضرك')}
+async function boostTrade(){if(typeof showAd=='function'){try{await showAd()}catch(e){}}
+let d=await api('/api/trade/boost',window._adProof||{});toast(d.message||'شاهد إعلان أولا');if(d.ok)apply(d)}
+
+async function doubleWin(){if(typeof showAd=='function'){try{await showAd()}catch(e){}}
+let d=await api('/api/trade/double-win',window._adProof||{});
+toast(d.message||(d.error=='already'?'استعملتها اليوم، غدوة ترجع':'لازم تربح صفقة أولا'));if(d.ok)apply(d)}
+function render(){let b=S.balance||0;if($('tradeBal'))$('tradeBal').textContent=b.toLocaleString();if($('bankBal'))$('bankBal').textContent=b.toLocaleString()+' نقطة';if($('bankUsdt'))$('bankUsdt').textContent='≈ '+(b/50000).toFixed(3)+' USDT';checkAfford();animateBalance(b);$('usdt').textContent=(b/50000).toFixed(3)+' USDT';$('user').textContent=S.name||'لاعب';$('ads').textContent=`${S.adsToday||0}/20`;$('ads').style.setProperty('--ads',((S.adsToday||0)/20*100)+'%');
 let stage=S.currentStage||1,goal=stage*(S.stageStep||500),prog=Math.min(goal,S.stageClicks||0);
 $('stageTxt').textContent='المرحلة '+stage+(stage%3==0?' 🐉':'');$('stageReward').textContent=`الجائزة ${stage*20}-${stage*20+60+(stage%3==0?30:0)}`;
 $('stageFill').style.width=(prog/goal*100)+'%';$('stageProg').textContent=`${prog}/${goal}`;$('streak').textContent=`انفجارات اليوم ${S.dailyBurstStreak||0}🔥`;
@@ -440,7 +728,7 @@ $('chalTxt').textContent=`ضغطات ${chal.tapsToday||0}/100 | لفات ${chal.
 $('spins').textContent=spinI.totalLeft??1;$('mile').textContent=`${spinI.milestoneProgress||0}/5`;$('mileBtn').disabled=!spinI.milestoneReady;
 $('boxTxt').textContent=box.openedToday?'مفتوح اليوم':`ضغطات ${box.dailyTaps||0}/100`;$('boxBtn').disabled=!box.ready;$('boxDouble').disabled=!box.canDoubleWithAd;
 $('luckBtn').disabled=S.dailyLuckCardClaimedDate==todayDZ();$('checkBtn').disabled=S.lastCheckinDate==todayDZ();$('chanBtn').disabled=!!S.claimed?.join_channel;
-$('achs').innerHTML=achs.map(a=>`<div class="task"><span>${esc(a.title)}<br><span class="muted">+${a.reward} (${Math.min(a.current,a.target)}/${a.target})</span></span><button class="btn" ${a.claimed||!a.unlocked?'disabled':''} onclick="post('/api/achievement/claim',{achievementId:'${esc(a.id)}'})">${a.claimed?'مستلم':'استلام'}</button></div>`).join('');
+$('achs').innerHTML=achs.map(a=>`<div class="task rare${a.reward>=300?3:a.reward>=100?2:1}"><span>${esc(a.title)}<br><span class="muted">+${a.reward} (${Math.min(a.current,a.target)}/${a.target})</span></span><button class="btn" ${a.claimed||!a.unlocked?'disabled':''} onclick="post('/api/achievement/claim',{achievementId:'${esc(a.id)}'})">${a.claimed?'مستلم':'استلام'}</button></div>`).join('');
 $('reqBal').innerHTML=`النقاط<br>${b.toLocaleString()}/100,000`;$('reqAds').innerHTML=`إعلانات<br>${S.totalAdsWatched||0}/5`;$('reqRef').innerHTML=`إحالات<br>${S.refCount||0}/1`;preview()}
 async function initSession(){if(!init()){$('user').textContent='افتح من تيليغرام';return}let d=await api('/api/session',{device:navigator.userAgent+'|'+screen.width+'x'+screen.height+'|'+(navigator.language||'')});if(!d.ok){$('user').textContent='خطأ جلسة';return}bot=d.botUsername||'';channel=d.channel||channel;apply(d);
 if(d.withdraws?.length)$('wds').innerHTML=d.withdraws.map(w=>`<div class="task"><span>${Number(w.amount).toLocaleString()} (${esc(w.usdt_amount)} USDT)<br><span class="muted">${esc(w.method)} ${esc(w.wallet)}</span></span><span>${esc(w.status)}</span></div>`).join('');
