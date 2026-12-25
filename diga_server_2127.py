@@ -214,11 +214,16 @@ def trade_state_payload(asset=None,tf=15):
   m=market_tick(k);hh=m["hist"][-60:];rng=(max(x[1] for x in hh)-min(x[1] for x in hh))/(m["price"] or 1) if hh else 0
   candles=[]
   if k==asset:
-   step=max(1,int(tf or 15));hist=m["hist"]
-   for i in range(max(0,len(hist)-step*28),len(hist)-step+1,step):
-    seg=hist[i:i+step];vals=[x[1] for x in seg]
-    candles.append({"o":vals[0],"c":vals[-1],"h":max(vals),"l":min(vals)})
-  out[k]={"name":v["name"],"price":m["price"],"dec":v["dec"],"hot":rng>0.0015,"candles":candles,"hist":m["hist"][-120:] if k==asset else []}
+   step=max(1,int(tf or 15));hist=m["hist"];now=int(time.time())
+   start=(now//step-27)*step;buckets={}
+   for t,val in hist:
+    b=(t//step)*step
+    if b<start:continue
+    c=buckets.get(b)
+    if c:c["c"]=val;c["h"]=max(c["h"],val);c["l"]=min(c["l"],val)
+    else:buckets[b]={"t":b,"o":val,"c":val,"h":val,"l":val}
+   candles=[buckets[b] for b in sorted(buckets)][-28:]
+  out[k]={"name":v["name"],"price":m["price"],"dec":v["dec"],"hot":rng>0.0015,"candles":candles,"hist":m["hist"][-120:] if k==asset else [],"serverTime":int(time.time())}
  return out
 def level_info(u):
  xp=int(u.get("clicks") or 0)//10+int(u.get("totalAdsWatched") or 0)*20+int(u.get("refCount") or 0)*100+(int(u.get("tradesWon") or 0)+int(u.get("tradesLost") or 0))*15
@@ -348,6 +353,21 @@ def _alert_loop():
   except Exception:pass
 threading.Thread(target=_alert_loop,daemon=True).start()
 
+SETTINGS_FILE=os.path.join(os.path.dirname(os.path.abspath(__file__)),"diga_settings.json")
+def load_settings():
+ try:return json.load(open(SETTINGS_FILE))
+ except Exception:return {}
+def save_settings(d):
+ try:json.dump(d,open(SETTINGS_FILE,"w"),ensure_ascii=False)
+ except Exception:pass
+def tg_send(chat,text):
+ if not BOT_TOKEN:return
+ try:
+  import urllib.request as _ur
+  data=json.dumps({"chat_id":chat,"text":text}).encode()
+  _ur.urlopen(_ur.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",data=data,headers={"Content-Type":"application/json"}),timeout=4)
+ except Exception:pass
+
 class Handler(BaseHTTPRequestHandler):
  protocol_version="HTTP/1.1"
  def log_message(self,*a):pass
@@ -385,7 +405,11 @@ class Handler(BaseHTTPRequestHandler):
   except Exception:body={}
   if not isinstance(body,dict):body={}
   with DB_LOCK:
-   users=load_all_users();u=get_user(users,tg["id"],tg["name"]);self.handle_post(path,body,tg,users,u)
+   users=load_all_users();u=get_user(users,tg["id"],tg["name"])
+   st=load_settings()
+   if st.get("maintenance") and str(tg["id"])!=ADMIN_ID and path not in ("/api/session",):
+    self.send_json(200,{"ok":False,"error":"maintenance","message":"🛠️ صيانة قصيرة، ارجع بعد شوية"});return
+   self.handle_post(path,body,tg,users,u)
  def reply(self,u,users,extra=None,save=True):
   if save:save_user(u,users)
   p={"ok":True,"user":u,"rank":rank_info(u["balance"]),"spin":spin_info(u),"mysteryBox":box_info(u),"dailyChallenge":challenge_info(u),"achievements":achievements(u),"upgradeCosts":upgrade_costs(u),"nextCheckinReward":next_checkin(u),"level":level_info(u),"league":league_info(u),"badges":badges_info(u),"themes":themes_info(u)}
@@ -400,7 +424,18 @@ class Handler(BaseHTTPRequestHandler):
   if path=="/api/session":
    if body.get("device"):u["device"]=str(body["device"])[:64]
    u["lastSeen"]=int(time.time())
-   save_user(u,users);self.send_json(200,{"ok":True,"user":u,"botUsername":BOT_USERNAME,"channel":CHANNEL_USERNAME,"minWithdraw":MIN_WITHDRAW,"pointsPerUsdt":POINTS_PER_USDT,"nextCheckinReward":next_checkin(u),"spin":spin_info(u),"mysteryBox":box_info(u),"dailyChallenge":challenge_info(u),"rank":rank_info(u["balance"]),"achievements":achievements(u),"upgradeCosts":upgrade_costs(u),"level":level_info(u),"league":league_info(u),"badges":badges_info(u),"themes":themes_info(u),"refLevel":ref_level(u),"events":live_events(users),"online":len([x for x in users.values() if int(time.time())-int(x.get("lastSeen") or 0)<3600]),"isAdmin":bool(ADMIN_ID and str(uid)==ADMIN_ID),"admin":admin_stats(users) if ADMIN_ID and str(uid)==ADMIN_ID else None,"ledger":(u.get("ledger") or [])[:20],"tournament":sorted([{"name":x.get("name") or "لاعب","profit":int(x.get("weekTradeProfit") or 0)} for x in users.values() if int(x.get("weekTradeProfit") or 0)>0],key=lambda z:-z["profit"])[:5],"winsToday":int(u.get("winsToday") or 0) if u.get("winsDate")==today_str() else 0,"title":title_of(u),"surprise":surprise_info(u),"weekend":is_weekend(),"channel2":CHANNEL2,"publicWithdraws":[{"name":str(w.get("name") or "لاعب")[:3]+"***","amount":w.get("amount"),"status":w.get("status") or "قيد المراجعة"} for w in load_withdraws()[:5]],"withdraws":user_withdraws(load_withdraws(),uid)});return
+
+   st=load_settings();wk=time.strftime("%Y-%W")
+   if st.get("tournamentWeek") and st["tournamentWeek"]!=wk and not st.get("tournamentPaid"):
+    top=sorted(users.values(),key=lambda x:-int(x.get("weekTradeProfit") or 0))[:3]
+    for i,prize in enumerate([500,300,150]):
+     if i<len(top) and int(top[i].get("weekTradeProfit") or 0)>0:
+      top[i]["balance"]=int(top[i].get("balance") or 0)+prize;log_move(top[i],prize,"جائزة بطولة");save_user(top[i],users)
+      tg_send(top[i].get("user_id"),f"🏆 ربحت المركز {i+1} في بطولة التداول: +{prize} نقطة")
+    for x in users.values():x["weekTradeProfit"]=0
+    st["tournamentPaid"]=True;save_settings(st)
+   if st.get("tournamentWeek")!=wk:st["tournamentWeek"]=wk;st["tournamentPaid"]=False;save_settings(st)
+   save_user(u,users);self.send_json(200,{"ok":True,"user":u,"botUsername":BOT_USERNAME,"channel":CHANNEL_USERNAME,"minWithdraw":MIN_WITHDRAW,"pointsPerUsdt":POINTS_PER_USDT,"nextCheckinReward":next_checkin(u),"spin":spin_info(u),"mysteryBox":box_info(u),"dailyChallenge":challenge_info(u),"rank":rank_info(u["balance"]),"achievements":achievements(u),"upgradeCosts":upgrade_costs(u),"level":level_info(u),"league":league_info(u),"badges":badges_info(u),"themes":themes_info(u),"refLevel":ref_level(u),"events":live_events(users),"online":len([x for x in users.values() if int(time.time())-int(x.get("lastSeen") or 0)<3600]),"isAdmin":bool(ADMIN_ID and str(uid)==ADMIN_ID),"admin":admin_stats(users) if ADMIN_ID and str(uid)==ADMIN_ID else None,"ledger":(u.get("ledger") or [])[:20],"tournament":sorted([{"name":x.get("name") or "لاعب","profit":int(x.get("weekTradeProfit") or 0)} for x in users.values() if int(x.get("weekTradeProfit") or 0)>0],key=lambda z:-z["profit"])[:5],"winsToday":int(u.get("winsToday") or 0) if u.get("winsDate")==today_str() else 0,"title":title_of(u),"surprise":surprise_info(u),"weekend":is_weekend(),"channel2":CHANNEL2,"announcement":load_settings().get("announcement",""),"maintenance":bool(load_settings().get("maintenance")),"publicWithdraws":[{"name":str(w.get("name") or "لاعب")[:3]+"***","amount":w.get("amount"),"status":w.get("status") or "قيد المراجعة"} for w in load_withdraws()[:5]],"withdraws":user_withdraws(load_withdraws(),uid)});return
   if path=="/api/ad/challenge":
    if int(u.get("adsToday") or 0)>=DAILY_AD_LIMIT:self.fail(u,"ad_limit_reached");return
    self.send_json(200,{"ok":True,"adToken":issue_ad(uid,body.get("purpose") or "general")});return
@@ -462,6 +497,14 @@ class Handler(BaseHTTPRequestHandler):
    if u.get("dailyLuckCardClaimedDate")==today_str():self.fail(u,"already_claimed");return
    bonus,note=surprise(15,3,10);reward=20+bonus;u["dailyLuckCardClaimedDate"]=today_str();u["balance"]+=reward;log_move(u,reward,"بطاقة الحظ");self.reply(u,users,{"reward":reward,"message":f"🃏 +{reward} نقطة"});return
   if path=="/api/trade/state":
+   lo=u.get("limitOrder")
+   if lo:
+    price=market_tick(lo["asset"])["price"]
+    hit=price>=lo["target"] if lo.get("above") else price<=lo["target"]
+    if hit and u["balance"]>=lo["amount"] and len(u.get("pendingTrades") or [])<MAX_OPEN_TRADES:
+     u["balance"]-=lo["amount"];u["limitOrder"]=None
+     u.setdefault("pendingTrades",[]).append({"id":uuid.uuid4().hex,"asset":lo["asset"],"direction":lo["direction"],"amount":lo["amount"],"entryPrice":price,"openedAt":int(time.time()),"expiresAt":int(time.time())+lo["duration"],"duration":lo["duration"],"payoutRate":PAYOUT_BY_DURATION[lo["duration"]]})
+     save_user(u,users)
    won=int(u.get("tradesWon") or 0);lost=int(u.get("tradesLost") or 0)
    self.send_json(200,{"ok":True,"assets":trade_state_payload(body.get("asset") or "EURUSD",body.get("tf") or 15),"payouts":PAYOUT_BY_DURATION,"maxOpen":MAX_OPEN_TRADES,"pendingTrades":u.get("pendingTrades") or [],"tradeHistory":(u.get("tradeHistory") or [])[:10],"topTrades":top_trades(users,u.get("user_id")),"stats":{"won":won,"lost":lost,"winRate":round(won*100/(won+lost)) if won+lost else 0},"user":u});return
   if path=="/api/trade/open":
@@ -473,7 +516,7 @@ class Handler(BaseHTTPRequestHandler):
    price=market_tick(asset)["price"];fee=int(amount*0.02) if body.get("fast") else 0
    if fee:item["fast"]=True;item["fee"]=fee
    u["balance"]-=amount;log_move(u,-amount,"سحب"+(" سريع" if fee else ""))
-   tr={"id":uuid.uuid4().hex[:8],"asset":asset,"direction":direction,"amount":amount,"duration":duration,"payoutRate":PAYOUT_BY_DURATION[duration],"entryPrice":price,"openedAt":int(time.time()),"expiresAt":int(time.time())+duration}
+   tr={"id":uuid.uuid4().hex[:8],"asset":asset,"direction":direction,"amount":amount,"duration":duration,"payoutRate":PAYOUT_BY_DURATION[duration],"entryPrice":price,"openedAt":int(time.time()),"openedAt":int(time.time()),"expiresAt":int(time.time())+duration}
    u["pendingTrades"]=(u.get("pendingTrades") or [])+[tr]
    self.reply(u,users,{"message":"تم فتح الصفقة","pendingTrades":u["pendingTrades"],"assets":trade_state_payload(asset)});return
   if path=="/api/trade/settle":
@@ -565,6 +608,46 @@ class Handler(BaseHTTPRequestHandler):
      _ur.urlopen(_ur.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",data=data,headers={"Content-Type":"application/json"}),timeout=4);sent+=1
     except Exception:pass
    self.reply(u,users,{"message":f"وصلت لـ{sent} مستخدم 📣"});return
+  if path=="/api/trade/close-early":
+   pend=u.get("pendingTrades") or []
+   if not pend:self.fail(u,"no_trade");return
+   tr=pend.pop(0);price=market_tick(tr["asset"])["price"]
+   winning=(price>tr["entryPrice"])==(tr["direction"]=="up") and price!=tr["entryPrice"]
+   total=max(1,tr["expiresAt"]-tr.get("openedAt",tr["expiresAt"]-30));left=max(0,tr["expiresAt"]-time.time())
+   frac=1-left/total
+   payout=int(tr["amount"]*(1+float(tr.get("payoutRate") or .8)*frac)) if winning else int(tr["amount"]*(1-frac)*0.7)
+   u["balance"]+=payout;u["pendingTrades"]=pend
+   self.reply(u,users,{"message":f"أغلقت مبكرا: رجعلك {payout}","payout":payout});return
+  if path=="/api/trade/limit":
+   asset=str(body.get("asset") or "");direction=str(body.get("direction") or "")
+   try:amount=int(body.get("amount") or 0);target=float(body.get("target") or 0);duration=int(body.get("duration") or 30)
+   except Exception:amount=0;target=0;duration=30
+   if asset not in ASSETS or direction not in ("up","down") or amount<TRADE_MIN or target<=0 or duration not in PAYOUT_BY_DURATION:self.fail(u,"invalid_limit");return
+   u["limitOrder"]={"asset":asset,"direction":direction,"amount":amount,"target":target,"duration":duration,"above":target>=market_tick(asset)["price"]}
+   self.reply(u,users,{"message":"📌 أمر معلق جاهز، يتنفذ كي يوصل السعر"});return
+  if path=="/api/streak-freeze/buy":
+   if u["balance"]<100:self.fail(u,"no_balance");return
+   u["balance"]-=100;u["streakFreeze"]=int(u.get("streakFreeze") or 0)+1
+   self.reply(u,users,{"message":"🧊 تجميد سلسلة جاهز"});return
+  if path=="/api/gift":
+   to=str(body.get("to") or "").strip()
+   try:amount=int(body.get("amount") or 0)
+   except Exception:amount=0
+   target=get_user(users,to,create=False) if to else None
+   if not target or to==str(uid) or amount<10 or u["balance"]<amount:self.fail(u,"invalid_gift");return
+   u["balance"]-=amount;target["balance"]=int(target.get("balance") or 0)+amount
+   log_move(u,-amount,"هدية");log_move(target,amount,"هدية من صديق");save_user(target,users)
+   tg_send(to,f"🎁 وصلتك هدية {amount} نقطة من {u.get('name')}")
+   self.reply(u,users,{"message":"🎁 وصلت الهدية"});return
+  if path=="/api/admin/settings":
+   if not ADMIN_ID or str(uid)!=ADMIN_ID:self.fail(u,"forbidden");return
+   st=load_settings()
+   if "announcement" in body:st["announcement"]=str(body.get("announcement") or "")[:200]
+   if "maintenance" in body:st["maintenance"]=bool(body.get("maintenance"))
+   save_settings(st);self.reply(u,users,{"message":"تم الحفظ ✅","announcement":st.get("announcement","")});return
+  if path=="/api/admin/backup":
+   if not ADMIN_ID or str(uid)!=ADMIN_ID:self.fail(u,"forbidden");return
+   self.send_json(200,{"ok":True,"backup":{k:{"name":v.get("name"),"balance":v.get("balance")} for k,v in users.items()}});return
   if path=="/api/theme":
    tid=str(body.get("theme") or "")
    if tid not in THEMES:self.fail(u,"invalid_theme");return
@@ -587,7 +670,10 @@ class Handler(BaseHTTPRequestHandler):
    task=str(body.get("taskId") or "");t=today_str()
    if task=="daily_checkin":
     if u.get("lastCheckinDate")==t:self.fail(u,"already_claimed");return
-    u["checkinStreak"]=int(u.get("checkinStreak") or 0)+1 if u.get("lastCheckinDate")==yesterday_str() else 1
+    gap_ok=u.get("lastCheckinDate")==yesterday_str()
+    if not gap_ok and int(u.get("streakFreeze") or 0)>0 and u.get("lastCheckinDate"):
+     u["streakFreeze"]=int(u["streakFreeze"])-1;gap_ok=True
+    u["checkinStreak"]=int(u.get("checkinStreak") or 0)+1 if gap_ok else 1
     reward=min(70,25+(u["checkinStreak"]-1)*5);u["lastCheckinDate"]=t;u["balance"]+=reward;log_move(u,reward,"دخول يومي");self.reply(u,users,{"reward":reward,"message":f"+{reward} نقطة"});return
    if task=="join_channel":
     if u["claimed"].get("join_channel"):self.fail(u,"already_claimed");return
