@@ -286,7 +286,7 @@ def pay_referrer(u,users,amount):
  if not ref or amount<=0:return
  r=get_user(users,str(ref),create=False)
  if r:
-  cut=max(1,int(amount*0.10));r["balance"]=int(r.get("balance") or 0)+cut;r["refEarn"]=int(r.get("refEarn") or 0)+cut;save_user(r,users)
+  cut=max(1,int(amount*(0.15 if int(r.get("refCount") or 0)>=10 else 0.10)));r["balance"]=int(r.get("balance") or 0)+cut;r["refEarn"]=int(r.get("refEarn") or 0)+cut;save_user(r,users)
 def live_events(users):
  out=[]
  for x in users.values():
@@ -329,6 +329,16 @@ def _notify_loop():
      except Exception:pass
     if msgs:
      with DB_LOCK:save_user(x)
+
+
+   for x in users.values():
+    if x.get("lastSeen") and int(time.time())-int(x["lastSeen"])>3*86400 and int(time.time())-int(x.get("comebackAt") or 0)>7*86400:
+     x["comebackAt"]=int(time.time());save_user(x,users)
+     tg_send(x.get("user_id") or x.get("id"),"👋 وحشتنا في DiGa! ارجع اليوم وكاين جوائز تستناك 🎁")
+   st=load_settings()
+   if ADMIN_ID and st.get("summaryDate")!=time.strftime("%Y-%m-%d"):
+    st["summaryDate"]=time.strftime("%Y-%m-%d");save_settings(st)
+    tg_send(ADMIN_ID,f"📊 ملخص DiGa\nمستخدمين: {len(users)}\nأرصدة: {sum(int(x.get('balance') or 0) for x in users.values())}")
   except Exception:pass
 threading.Thread(target=_notify_loop,daemon=True).start()
 
@@ -350,6 +360,11 @@ def _alert_loop():
      try:_ur.urlopen(_ur.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",data=data,headers={"Content-Type":"application/json"}),timeout=5)
      except Exception:pass
      with DB_LOCK:save_user(x)
+
+   st=load_settings()
+   if ADMIN_ID and st.get("summaryDate")!=time.strftime("%Y-%m-%d"):
+    st["summaryDate"]=time.strftime("%Y-%m-%d");save_settings(st)
+    tg_send(ADMIN_ID,f"📊 ملخص DiGa\nمستخدمين: {len(users)}\nأرصدة: {sum(int(x.get('balance') or 0) for x in users.values())}")
   except Exception:pass
 threading.Thread(target=_alert_loop,daemon=True).start()
 
@@ -380,6 +395,9 @@ class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   path=self.path.split("?",1)[0]
   if path=="/healthz":self.send_json(200,{"ok":True,"service":"diga"});return
+  if path=="/landing":
+   html="<!doctype html><html lang=ar dir=rtl><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>DiGa Coin</title><body style='margin:0;background:#05050c;color:#fff;font-family:system-ui;text-align:center;padding:48px 20px'><h1 style='font-size:44px'>◈ DiGa Coin</h1><p style='color:#b8b8c8;font-size:18px'>تداول بالنقاط، شاهد إعلانات، واسحب USDT من 25,000 نقطة</p><a href='https://t.me/"+(BOT_USERNAME or "")+"' style='display:inline-block;margin-top:24px;background:linear-gradient(135deg,#7c3aed,#06b6d4);color:#fff;padding:16px 34px;border-radius:18px;font-weight:900;text-decoration:none;font-size:18px'>افتح البوت في تيليغرام</a></body></html>"
+   raw=html.encode();self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
   if path in ("/","/index.html"):
    here=os.path.dirname(os.path.abspath(__file__))
    cands=[os.path.join(here,n) for n in ("index.html","diga_index_2127.html")]+sorted(glob.glob(os.path.join(here,"*.html")))+sorted(glob.glob("*.html"))
@@ -397,7 +415,30 @@ class Handler(BaseHTTPRequestHandler):
    self.send_json(200,{"ok":True,"weekly":weekly,"leaderboard":[{"name":u.get("name") or "لاعب","balance":score(u),"rank":rank_info(int(u.get("balance") or 0))["name"],"league":league_info(normalize(u)),"badges":badges_info(u),"level":level_info(u)["level"]} for u in ranked]});return
   self.send_json(404,{"ok":False,"error":"not_found"})
  def do_POST(self):
-  path=self.path.split("?",1)[0];tg=verify(self.headers.get("X-Telegram-Init-Data",""))
+  path=self.path.split("?",1)[0]
+  if path=="/api/telegram-webhook":
+   try:length=int(self.headers.get("Content-Length","0"))
+   except Exception:length=0
+   try:upd=json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+   except Exception:upd={}
+   pc=upd.get("pre_checkout_query")
+   if pc and BOT_TOKEN:
+    try:
+     data=json.dumps({"pre_checkout_query_id":pc["id"],"ok":True}).encode()
+     urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/answerPreCheckoutQuery",data=data,headers={"Content-Type":"application/json"}),timeout=8)
+    except Exception:pass
+   pay=(upd.get("message") or {}).get("successful_payment") or {}
+   payload=str(pay.get("invoice_payload") or "")
+   if payload.startswith("points:"):
+    try:
+     _,uid2,pts=payload.split(":");pts=int(pts)
+     with DB_LOCK:
+      users=load_all_users();buyer=get_user(users,uid2,create=False)
+      if buyer:buyer["balance"]=int(buyer.get("balance") or 0)+pts;log_move(buyer,pts,"شراء بالنجوم");save_user(buyer,users)
+     tg_send(uid2,f"⭐ وصلاتك {pts} نقطة، شكرا!")
+    except Exception:pass
+   self.send_json(200,{"ok":True});return
+  tg=verify(self.headers.get("X-Telegram-Init-Data",""))
   if not tg:self.send_json(401,{"ok":False,"error":"unauthorized"});return
   try:length=int(self.headers.get("Content-Length","0"))
   except Exception:length=0
@@ -407,12 +448,14 @@ class Handler(BaseHTTPRequestHandler):
   with DB_LOCK:
    users=load_all_users();u=get_user(users,tg["id"],tg["name"])
    st=load_settings()
+   if u.get("banned") and str(tg["id"])!=ADMIN_ID:
+    self.send_json(200,{"ok":False,"error":"banned","message":"🚫 الحساب محظور"});return
    if st.get("maintenance") and str(tg["id"])!=ADMIN_ID and path not in ("/api/session",):
     self.send_json(200,{"ok":False,"error":"maintenance","message":"🛠️ صيانة قصيرة، ارجع بعد شوية"});return
    self.handle_post(path,body,tg,users,u)
  def reply(self,u,users,extra=None,save=True):
   if save:save_user(u,users)
-  p={"ok":True,"user":u,"rank":rank_info(u["balance"]),"spin":spin_info(u),"mysteryBox":box_info(u),"dailyChallenge":challenge_info(u),"achievements":achievements(u),"upgradeCosts":upgrade_costs(u),"nextCheckinReward":next_checkin(u),"level":level_info(u),"league":league_info(u),"badges":badges_info(u),"themes":themes_info(u)}
+  p={"ok":True,"user":u,"rank":rank_info(u["balance"]),"spin":spin_info(u),"mysteryBox":box_info(u),"dailyChallenge":challenge_info(u),"achievements":achievements(u),"upgradeCosts":upgrade_costs(u),"nextCheckinReward":next_checkin(u),"level":level_info(u),"league":league_info(u),"badges":badges_info(u),"themes":themes_info(u),"friends":[{"name":x.get("name") or "لاعب","balance":int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "")==str(u.get("id"))][:30]}
   if extra:p.update(extra)
   self.send_json(200,p)
  def fail(self,u,error,extra=None):
@@ -435,7 +478,7 @@ class Handler(BaseHTTPRequestHandler):
     for x in users.values():x["weekTradeProfit"]=0
     st["tournamentPaid"]=True;save_settings(st)
    if st.get("tournamentWeek")!=wk:st["tournamentWeek"]=wk;st["tournamentPaid"]=False;save_settings(st)
-   save_user(u,users);self.send_json(200,{"ok":True,"user":u,"botUsername":BOT_USERNAME,"channel":CHANNEL_USERNAME,"minWithdraw":MIN_WITHDRAW,"pointsPerUsdt":POINTS_PER_USDT,"nextCheckinReward":next_checkin(u),"spin":spin_info(u),"mysteryBox":box_info(u),"dailyChallenge":challenge_info(u),"rank":rank_info(u["balance"]),"achievements":achievements(u),"upgradeCosts":upgrade_costs(u),"level":level_info(u),"league":league_info(u),"badges":badges_info(u),"themes":themes_info(u),"refLevel":ref_level(u),"events":live_events(users),"online":len([x for x in users.values() if int(time.time())-int(x.get("lastSeen") or 0)<3600]),"isAdmin":bool(ADMIN_ID and str(uid)==ADMIN_ID),"admin":admin_stats(users) if ADMIN_ID and str(uid)==ADMIN_ID else None,"ledger":(u.get("ledger") or [])[:20],"tournament":sorted([{"name":x.get("name") or "لاعب","profit":int(x.get("weekTradeProfit") or 0)} for x in users.values() if int(x.get("weekTradeProfit") or 0)>0],key=lambda z:-z["profit"])[:5],"winsToday":int(u.get("winsToday") or 0) if u.get("winsDate")==today_str() else 0,"title":title_of(u),"surprise":surprise_info(u),"weekend":is_weekend(),"channel2":CHANNEL2,"announcement":load_settings().get("announcement",""),"maintenance":bool(load_settings().get("maintenance")),"publicWithdraws":[{"name":str(w.get("name") or "لاعب")[:3]+"***","amount":w.get("amount"),"status":w.get("status") or "قيد المراجعة"} for w in load_withdraws()[:5]],"withdraws":user_withdraws(load_withdraws(),uid)});return
+   save_user(u,users);self.send_json(200,{"ok":True,"friends":[{"name":x.get("name") or "لاعب","balance":int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "")==str(uid)][:30],"user":u,"botUsername":BOT_USERNAME,"channel":CHANNEL_USERNAME,"minWithdraw":MIN_WITHDRAW,"pointsPerUsdt":POINTS_PER_USDT,"nextCheckinReward":next_checkin(u),"spin":spin_info(u),"mysteryBox":box_info(u),"dailyChallenge":challenge_info(u),"rank":rank_info(u["balance"]),"achievements":achievements(u),"upgradeCosts":upgrade_costs(u),"level":level_info(u),"league":league_info(u),"badges":badges_info(u),"themes":themes_info(u),"refLevel":ref_level(u),"events":live_events(users),"online":len([x for x in users.values() if int(time.time())-int(x.get("lastSeen") or 0)<3600]),"isAdmin":bool(ADMIN_ID and str(uid)==ADMIN_ID),"admin":admin_stats(users) if ADMIN_ID and str(uid)==ADMIN_ID else None,"ledger":(u.get("ledger") or [])[:20],"tournament":sorted([{"name":x.get("name") or "لاعب","profit":int(x.get("weekTradeProfit") or 0)} for x in users.values() if int(x.get("weekTradeProfit") or 0)>0],key=lambda z:-z["profit"])[:5],"winsToday":int(u.get("winsToday") or 0) if u.get("winsDate")==today_str() else 0,"title":title_of(u),"surprise":surprise_info(u),"weekend":is_weekend(),"channel2":CHANNEL2,"announcement":load_settings().get("announcement",""),"maintenance":bool(load_settings().get("maintenance")),"publicWithdraws":[{"name":str(w.get("name") or "لاعب")[:3]+"***","amount":w.get("amount"),"status":w.get("status") or "قيد المراجعة"} for w in load_withdraws()[:5]],"withdraws":user_withdraws(load_withdraws(),uid)});return
   if path=="/api/ad/challenge":
    if int(u.get("adsToday") or 0)>=DAILY_AD_LIMIT:self.fail(u,"ad_limit_reached");return
    self.send_json(200,{"ok":True,"adToken":issue_ad(uid,body.get("purpose") or "general")});return
@@ -516,7 +559,7 @@ class Handler(BaseHTTPRequestHandler):
    price=market_tick(asset)["price"];fee=int(amount*0.02) if body.get("fast") else 0
    if fee:item["fast"]=True;item["fee"]=fee
    u["balance"]-=amount;log_move(u,-amount,"سحب"+(" سريع" if fee else ""))
-   tr={"id":uuid.uuid4().hex[:8],"asset":asset,"direction":direction,"amount":amount,"duration":duration,"payoutRate":PAYOUT_BY_DURATION[duration],"entryPrice":price,"openedAt":int(time.time()),"openedAt":int(time.time()),"expiresAt":int(time.time())+duration}
+   tr={"id":uuid.uuid4().hex[:8],"asset":asset,"direction":direction,"amount":amount,"duration":duration,"payoutRate":PAYOUT_BY_DURATION[duration]+(0.05 if u.pop("tradeBoost",False) else 0)+(0.02 if int(u.get("balance") or 0)>=25000 else 0.01 if int(u.get("balance") or 0)>=10000 else 0),"entryPrice":price,"openedAt":int(time.time()),"openedAt":int(time.time()),"expiresAt":int(time.time())+duration}
    u["pendingTrades"]=(u.get("pendingTrades") or [])+[tr]
    self.reply(u,users,{"message":"تم فتح الصفقة","pendingTrades":u["pendingTrades"],"assets":trade_state_payload(asset)});return
   if path=="/api/trade/settle":
@@ -532,7 +575,7 @@ class Handler(BaseHTTPRequestHandler):
      result="lose";payout=0;u["tradesLost"]=int(u.get("tradesLost") or 0)+1
      if int(u.get("tradesWon") or 0)+int(u.get("tradesLost") or 0)<=3:payout=tr["amount"];result="protected"
     u["balance"]+=payout
-    if result=="win":pay_referrer(u,users,payout-tr["amount"])
+    if result=="win":pay_referrer(u,users,payout-tr["amount"]);u["lastWinProfit"]=payout-tr["amount"];u["lastWinAt"]=int(now)
     results.append({**tr,"exitPrice":exit_price,"result":result,"payout":payout,"closedAt":int(now)})
    u["pendingTrades"]=still;u["tradeHistory"]=(results+(u.get("tradeHistory") or []))[:20]
    net=sum(r["payout"]-r["amount"] for r in results)
@@ -648,6 +691,111 @@ class Handler(BaseHTTPRequestHandler):
   if path=="/api/admin/backup":
    if not ADMIN_ID or str(uid)!=ADMIN_ID:self.fail(u,"forbidden");return
    self.send_json(200,{"ok":True,"backup":{k:{"name":v.get("name"),"balance":v.get("balance")} for k,v in users.items()}});return
+  if path=="/api/goal/claim":
+   today_earn=sum(x["amount"] for x in (u.get("ledger") or []) if x["amount"]>0 and time.strftime("%Y-%m-%d",time.localtime(x["at"]))==today_str())
+   if today_earn<500 or u.get("goalDate")==today_str():self.fail(u,"not_ready");return
+   u["goalDate"]=today_str();u["balance"]+=100;log_move(u,100,"هدف يومي")
+   self.reply(u,users,{"message":"+100 هدف اليوم 🎯"});return
+  if path=="/api/quest/claim":
+   stage=int(u.get("questStage") or 0);needs=[3,10,25,50,100]
+   if stage>=len(needs) or int(u.get("totalAdsWatched") or 0)+int(u.get("tradesWon") or 0)<needs[stage]:self.fail(u,"not_ready");return
+   prize=50*(stage+1);u["questStage"]=stage+1;u["balance"]+=prize;log_move(u,prize,"مهمة متسلسلة")
+   self.reply(u,users,{"message":f"+{prize} مرحلة {stage+1} ✅"});return
+  if path=="/api/weekly-wheel":
+   wk=time.strftime("%Y-%W")
+   if u.get("weeklyWheelWeek")==wk:self.fail(u,"already");return
+   u["weeklyWheelWeek"]=wk;prize=_random.choice([100,150,200,300,500])
+   u["balance"]+=prize;log_move(u,prize,"عجلة أسبوعية")
+   self.reply(u,users,{"message":f"🎡 +{prize} من العجلة الأسبوعية"});return
+  if path=="/api/challenge7/claim":
+   if int(u.get("checkinStreak") or 0)<7 or u.get("challenge7Date")==today_str():self.fail(u,"not_ready");return
+   u["challenge7Date"]=today_str();u["balance"]+=400;log_move(u,400,"تحدي 7 أيام")
+   self.reply(u,users,{"message":"+400 صندوق 7 أيام 📦"});return
+  if path=="/api/admin/ban":
+   if not ADMIN_ID or str(uid)!=ADMIN_ID:self.fail(u,"forbidden");return
+   target=get_user(users,str(body.get("to") or ""),create=False)
+   if not target:self.fail(u,"not_found");return
+   target["banned"]=not target.get("banned");save_user(target,users)
+   self.reply(u,users,{"message":("🚫 حظر " if target["banned"] else "✅ رفع الحظر عن ")+str(target.get("name"))});return
+  if path=="/api/copy-info":
+   ranked=sorted(users.values(),key=lambda x:int(x.get("tradesWon") or 0),reverse=True)
+   top=ranked[0] if ranked else {}
+   hist=(top.get("tradeHistory") or [])[:5]
+   self.reply(u,users,{"copyName":top.get("name") or "المتصدر","copyTrades":hist},save=False);return
+  if path=="/api/tournament/claim":
+   wk=time.strftime("%Y-%W")
+   if u.get("tournamentWeek")==wk:self.fail(u,"already");return
+   ranked=sorted(users.values(),key=lambda x:int(x.get("balance") or 0)-int(x.get("weekStartBalance") or 0),reverse=True)
+   pos=[str(x.get("id")) for x in ranked].index(str(uid)) if str(uid) in [str(x.get("id")) for x in ranked] else 99
+   prize=[500,300,150][pos] if pos<3 else 0
+   if not prize:self.fail(u,"not_ready");return
+   u["tournamentWeek"]=wk;u["balance"]+=prize;log_move(u,prize,"بطولة أسبوعية")
+   self.reply(u,users,{"message":f"🏆 مركز {pos+1} +{prize}"});return
+  if path=="/api/random-box":
+   if int(time.time())-int(u.get("randomBoxAt") or 0)<3600:self.fail(u,"already");return
+   u["randomBoxAt"]=int(time.time());prize=_random.choice([30,50,80,120])
+   u["balance"]+=prize;log_move(u,prize,"صندوق مفاجئ")
+   self.reply(u,users,{"message":f"🎁 +{prize} من الصندوق المفاجئ"});return
+  if path=="/api/challenge/create":
+   amt=int(body.get("amount") or 0);target=get_user(users,str(body.get("to") or ""),create=False)
+   if not target or amt<50 or amt>1000 or u["balance"]<amt:self.fail(u,"invalid");return
+   u["balance"]-=amt;u["challenge"]={"to":str(body.get("to")),"amount":amt,"at":int(time.time()),"won0":int(u.get("tradesWon") or 0),"state":"open"}
+   log_move(u,-amt,"تحدي صديق")
+   self.reply(u,users,{"message":"⚔️ التحدي تبعث، صاحبك يقبل من عندو"});return
+  if path=="/api/challenge/accept":
+   from_id=str(body.get("from") or "");opp=get_user(users,from_id,create=False)
+   ch=(opp or {}).get("challenge") or {}
+   if not opp or ch.get("to")!=str(uid) or ch.get("state")!="open" or u["balance"]<ch["amount"]:self.fail(u,"not_found");return
+   u["balance"]-=ch["amount"];log_move(u,-ch["amount"],"قبول تحدي")
+   ch["state"]="active";ch["endsAt"]=int(time.time())+600;ch["oppWon0"]=int(u.get("tradesWon") or 0)
+   opp["challenge"]=ch;save_user(opp,users)
+   u["challengeWith"]=from_id
+   self.reply(u,users,{"message":"⚔️ بدا التحدي، 10 دقائق أكثر صفقات رابحة يربح الكل"});return
+  if path=="/api/challenge/settle":
+   ch=u.get("challenge") or {};opp_id=ch.get("to") if ch else u.get("challengeWith")
+   owner=u if ch else get_user(users,str(opp_id or ""),create=False)
+   ch=(owner or {}).get("challenge") or {}
+   if not owner or ch.get("state")!="active" or int(time.time())<ch.get("endsAt",0):self.fail(u,"not_ready");return
+   other=get_user(users,ch["to"],create=False)
+   a=int(owner.get("tradesWon") or 0)-ch.get("won0",0);b=int((other or {}).get("tradesWon") or 0)-ch.get("oppWon0",0)
+   pot=ch["amount"]*2;winner=owner if a>=b else other
+   if winner:winner["balance"]+=pot;log_move(winner,pot,"فوز تحدي");save_user(winner,users)
+   owner["challenge"]=None;save_user(owner,users)
+   self.reply(u,users,{"message":f"⚔️ سالى التحدي {a}-{b}"});return
+  if path=="/api/stars/invoice":
+   pack=int(body.get("pack") or 0);packs={50:5000,120:15000,250:40000}
+   if pack not in packs or not BOT_TOKEN:self.fail(u,"invalid");return
+   try:
+    data=json.dumps({"title":f"{packs[pack]} نقطة DiGa","description":"نقاط داخل البوت","payload":f"points:{uid}:{packs[pack]}","currency":"XTR","prices":[{"label":"نقاط","amount":pack}]}).encode()
+    req=urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/createInvoiceLink",data=data,headers={"Content-Type":"application/json"})
+    res=json.loads(urllib.request.urlopen(req,timeout=8).read())
+    self.reply(u,users,{"invoice":res.get("result")},save=False)
+   except Exception:self.fail(u,"invoice_failed")
+   return
+  if path=="/api/partner/claim":
+   st=load_settings();chan=st.get("partnerChannel") or ""
+   if not chan or u.get("partnerDone")==chan:self.fail(u,"not_ready");return
+   ok=False
+   try:
+    url=f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id=@{chan}&user_id={uid}"
+    res=json.loads(urllib.request.urlopen(url,timeout=8).read())
+    ok=(res.get("result") or {}).get("status") in ("member","administrator","creator")
+   except Exception:ok=False
+   if not ok:self.fail(u,"join_first");return
+   u["partnerDone"]=chan;u["balance"]+=200;log_move(u,200,"مهمة شريك")
+   self.reply(u,users,{"message":"+200 مهمة الشريك 🤝"});return
+  if path=="/api/trade/boost":
+   if not ad_ok(u,body,uid,"trade_boost"):self.fail(u,"ad_not_verified");return
+   count_ad(u);u["tradeBoost"]=True
+   self.reply(u,users,{"message":"⚡ عائد +5% في صفقتك الجاية"});return
+  if path=="/api/trade/double-win":
+   if u.get("doubleDate")==today_str():self.fail(u,"already");return
+   profit=int(u.get("lastWinProfit") or 0)
+   if profit<=0 or int(time.time())-int(u.get("lastWinAt") or 0)>3600:self.fail(u,"not_ready");return
+   if not ad_ok(u,body,uid,"double_win"):self.fail(u,"ad_not_verified");return
+   count_ad(u);bonus=min(profit,50);u["doubleDate"]=today_str();u["lastWinProfit"]=0
+   u["balance"]+=bonus;log_move(u,bonus,"مضاعفة ربح")
+   self.reply(u,users,{"message":f"×2 +{bonus} نقطة 🎉"});return
   if path=="/api/theme":
    tid=str(body.get("theme") or "")
    if tid not in THEMES:self.fail(u,"invalid_theme");return
@@ -681,7 +829,7 @@ class Handler(BaseHTTPRequestHandler):
     u["claimed"]["join_channel"]=True;u["balance"]+=50;self.reply(u,users,{"reward":50,"message":"+50 نقطة"});return
    if task=="watch_ad":
     if not ad_ok(u,body,uid,"task_watch_ad"):self.fail(u,"ad_not_verified");return
-    count_ad(u);got=earn(u,50);pay_referrer(u,users,got);self.reply(u,users,{"reward":got,"message":("+"+str(got)+" نقطة") if got else "وصلت حد الربح اليومي"});return
+    count_ad(u);got=earn(u,70 if int(u.get("checkinStreak") or 0)>=3 else 50);pay_referrer(u,users,got);self.reply(u,users,{"reward":got,"message":("+"+str(got)+" نقطة") if got else "وصلت حد الربح اليومي"});return
    self.fail(u,"unknown_task");return
   if path=="/api/referral":
    ref=str(body.get("referrerId") or "").strip()
