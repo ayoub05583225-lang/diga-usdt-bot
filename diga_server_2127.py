@@ -861,8 +861,18 @@ class Handler(BaseHTTPRequestHandler):
    self.reply(u,users,{"withdraw":item,"message":"تم إرسال السحب ✅"});return
   self.send_json(404,{"ok":False,"error":"not_found"})
 
+def setup_webhook():
+ base=(os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
+ if not BOT_TOKEN or not base:print("[DiGa] webhook skipped: no BOT_TOKEN or public URL");return
+ try:
+  data=json.dumps({"url":base+"/api/telegram-webhook","allowed_updates":["message","pre_checkout_query"]}).encode()
+  r=urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/setWebhook",data=data,headers={"Content-Type":"application/json"}),timeout=10)
+  print("[DiGa] webhook:",r.read().decode()[:200])
+ except Exception as e:print("[DiGa] webhook error:",e)
+
 if __name__=="__main__":
  if not BOT_TOKEN:print("[DiGa] WARNING: BOT_TOKEN missing, all logins will be rejected")
  if not BOT_USERNAME:print("[DiGa] WARNING: BOT_USERNAME missing, referral link will not work")
  print(f"[DiGa] port={PORT} supabase={'ON' if supa_on() else 'OFF'}")
+ import threading;threading.Thread(target=setup_webhook,daemon=True).start()
  ThreadingHTTPServer(("0.0.0.0",PORT),Handler).serve_forever()
