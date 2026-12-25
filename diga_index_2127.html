@@ -104,7 +104,7 @@ input,select{background:#0d0d1d;border:1px solid #ffffff22;border-radius:16px;bo
 h2,h3{letter-spacing:.2px}
 body.lite *{box-shadow:none!important;animation:none!important;transition:none!important}
 .wheel{position:relative;border-color:#312e81!important;box-shadow:0 18px 40px #000a,inset 0 0 0 6px #ffffff22}
-.wlab{position:absolute;top:50%;left:50%;margin:-10px 0 0 -16px;width:32px;text-align:center;font-weight:900;color:#fff;text-shadow:0 1px 3px #000}
+.wlab{font-size:12px;position:absolute;top:50%;left:50%;margin:-10px 0 0 -16px;width:32px;text-align:center;font-weight:900;color:#fff;text-shadow:0 1px 3px #000}
 .whub{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:58px;height:58px;border-radius:50%;background:linear-gradient(145deg,#1b1b30,#0a0a18);border:2px solid #818cf8;display:flex;align-items:center;justify-content:center;font-weight:900;color:#a5b4fc}
 .page{padding-top:6px}
 </style></head><body><div id="splash" style="position:fixed;inset:0;background:#070714;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:99;transition:opacity .5s">
@@ -118,7 +118,7 @@ body.lite *{box-shadow:none!important;animation:none!important;transition:none!i
 <div class="card"><div class="row"><b>الرصيد</b><span class="muted" id="usdt">0.000 USDT</span></div><div class="bal" id="balance">0</div>
 <div class="row muted"><span>إعلانات اليوم <b id="ads">0/20</b></span><span>السحب من <b>25,000</b></span></div><br/>
 <button class="btn sec" onclick="task('watch_ad')">📺 إعلان (+50)</button></div>
-<div class="card"><div class="row"><b id="titleTxt">🌱 مبتدئ</b><span class="muted" id="xpTxt"></span></div>
+<div class="card"><div class="row"><b id="titleTxt"></b><span class="muted" id="xpTxt"></span></div>
 <div class="bar"><div class="fill" id="xpFill"></div></div>
 <p class="muted" id="weekendTxt"></p>
 <button class="btn" id="surpriseBtn" style="display:none" onclick="post('/api/surprise/claim')">🎁 صندوق مفاجأة! اضغط قبل ما يروح</button>
@@ -160,9 +160,6 @@ body.lite *{box-shadow:none!important;animation:none!important;transition:none!i
 <div class="card"><h3>الإحالة +50 لكل صديق + 10% من نشاطو</h3><input id="ref" readonly/>
 <div class="grid2"><button class="btn" onclick="copyRef()">نسخ</button><button class="btn sec" onclick="shareRef()">مشاركة</button></div>
 <p class="muted" id="refTxt"></p><p class="muted" id="refLevelTxt"></p><button class="btn sec" onclick="shareCard()">🖼️ بطاقة مشاركة</button></div>
-<div class="card"><h3>🎨 الثيمات</h3><div id="themesHome" class="muted">…</div></div><div class="card"><h3>الترقيات</h3>
-<div class="task"><span>لفات إعلان: <b id="cap"></b><br/><span class="muted" id="capCost"></span></span><button class="btn" onclick="upgrade('ad_spin_cap')">ترقية</button></div>
-<div class="task"><span>أساس المرحلة: <b id="step"></b><br/><span class="muted" id="stepCost"></span></span><button class="btn" onclick="upgrade('stage_step')">ترقية</button></div></div>
 </section>
 <section class="page" id="p-tasks"><div class="card"><h3>المهام</h3>
 <div class="task"><span>🃏 بطاقة حظ اليوم<br/><span class="muted">+80 نقطة</span></span><button class="btn" id="luckBtn" onclick="post('/api/daily-luck-card/claim')">كشف</button></div>
@@ -170,7 +167,7 @@ body.lite *{box-shadow:none!important;animation:none!important;transition:none!i
 <div class="task"><span>الانضمام للقناة<br/><span class="muted">+150 مرة واحدة</span></span><button class="btn" id="chanBtn" onclick="task('join_channel')">إتمام</button></div>
 <div class="task"><span>مشاهدة إعلان<br/><span class="muted">+100 لكل إعلان</span></span><button class="btn" onclick="task('watch_ad')">مشاهدة</button></div></div>
 <div class="card"><div class="row"><h3>🎡 عجلة الحظ</h3><span>لفات <b id="spins">1</b></span></div>
-<p class="muted">الجوائز: +15 حتى +350 | كل 5 لفات +100 بإعلان (<span id="mile">0/5</span>)</p><div style="position:relative;width:246px;margin:0 auto"><div style="position:absolute;top:-4px;left:50%;transform:translateX(-50%);z-index:3;font-size:26px;color:#e879f9">▼</div><div class="wheel" id="wheel"><span class="wlab" style="transform:rotate(22.5deg) translateY(-88px)">+10</span><span class="wlab" style="transform:rotate(67.5deg) translateY(-88px)">+15</span><span class="wlab" style="transform:rotate(112.5deg) translateY(-88px)">+25</span><span class="wlab" style="transform:rotate(157.5deg) translateY(-88px)">+40</span><span class="wlab" style="transform:rotate(202.5deg) translateY(-88px)">+80</span><span class="wlab" style="transform:rotate(247.5deg) translateY(-88px)">+20</span><span class="wlab" style="transform:rotate(292.5deg) translateY(-88px)">+12</span><span class="wlab" style="transform:rotate(337.5deg) translateY(-88px)">+5</span><span class="whub">DiGa</span></div></div>
+<p class="muted">الجوائز: +15 حتى +350 | كل 5 لفات +100 بإعلان (<span id="mile">0/5</span>)</p><div style="position:relative;width:246px;margin:0 auto"><div style="position:absolute;top:-4px;left:50%;transform:translateX(-50%);z-index:3;font-size:26px;color:#e879f9">▼</div><div class="wheel" id="wheel"><span class="wlab" style="transform:rotate(22.5deg) translateY(-86px)">+10</span><span class="wlab" style="transform:rotate(67.5deg) translateY(-86px)">+15</span><span class="wlab" style="transform:rotate(112.5deg) translateY(-86px)">+25</span><span class="wlab" style="transform:rotate(157.5deg) translateY(-86px)">+40</span><span class="wlab" style="transform:rotate(202.5deg) translateY(-86px)">+80</span><span class="wlab" style="transform:rotate(247.5deg) translateY(-86px)">+20</span><span class="wlab" style="transform:rotate(292.5deg) translateY(-86px)">+12</span><span class="wlab" style="transform:rotate(337.5deg) translateY(-86px)">+5</span><span class="whub">DiGa</span></div></div>
 <div class="grid2"><button class="btn" id="spinBtn" onclick="spin()">لف</button><button class="btn sec" onclick="adPost('/api/spin/grant-ad','ad_spin')">لفة بإعلان</button></div><br/>
 <button class="btn sec" disabled id="mileBtn" onclick="adPost('/api/spin/claim-milestone','wheel_milestone')">جائزة 5 لفات</button></div>
 <div class="card"><h3>🎁 صندوق اليوم +120</h3><p class="muted" id="boxTxt"></p>
@@ -187,10 +184,7 @@ body.lite *{box-shadow:none!important;animation:none!important;transition:none!i
 <button class="btn sec tf" onclick="setTF(30,this)" style="width:auto;min-height:32px;padding:4px 10px">30ث</button>
 <button class="btn sec tf" onclick="setTF(60,this)" style="width:auto;min-height:32px;padding:4px 10px">1د</button>
 <button class="btn sec tf" onclick="setTF(300,this)" style="width:auto;min-height:32px;padding:4px 10px">5د</button><button class="btn sec" id="lineBtn" onclick="toggleLine()" style="width:auto;min-height:32px;padding:4px 10px">📈 خط</button></div></div>
-<div class="row muted"><span id="candleCd"></span><button class="btn sec" onclick="fullChart()" style="width:auto;min-height:26px;padding:2px 8px">⛶ تكبير</button><button class="btn sec" onclick="liteMode()" style="width:auto;min-height:26px;padding:2px 8px">🪶 خفيف</button><button class="btn sec" onclick="priceAlert()" style="width:auto;min-height:26px;padding:2px 8px">🔔 تنبيه سعر</button></div><div class="bar" style="margin:4px 0"><div class="fill" id="tradeCountdown" style="width:0%"></div></div><canvas id="chart" width="400" height="210" style="height:210px;width:100%"></canvas>
-<div class="chip" id="aiSignal" style="margin-top:6px;text-align:right">🤖 المساعد الذكي: يحلل السوق…</div>
-<div class="grid2"><button class="btn sec" onclick="post('/api/trade/close-early')">⏩ إغلاق مبكر</button>
-<button class="btn sec" onclick="limitOrder()">📌 أمر معلق</button></div>
+<div class="row muted"><span id="candleCd"></span><button class="btn sec" onclick="zoomChart(-6)" style="width:auto;min-height:26px;padding:2px 10px">＋</button><button class="btn sec" onclick="zoomChart(6)" style="width:auto;min-height:26px;padding:2px 10px">－</button><button class="btn sec" onclick="fullChart()" style="width:auto;min-height:26px;padding:2px 8px">⛶</button><button class="btn sec" onclick="liteMode()" style="width:auto;min-height:26px;padding:2px 8px">🪶 خفيف</button><button class="btn sec" onclick="priceAlert()" style="width:auto;min-height:26px;padding:2px 8px">🔔 تنبيه سعر</button></div><div class="bar" style="margin:4px 0"><div class="fill" id="tradeCountdown" style="width:0%"></div></div><canvas id="chart" width="400" height="210" style="height:210px;width:100%"></canvas>
 <div class="row" style="margin-top:8px"><input id="tradeAmount" type="number" value="50" style="width:34%;margin:0" oninput="previewProfit()"/><input id="amtSlider" type="range" min="10" max="500" step="10" value="50" style="flex:1;margin:0" oninput="setAmt(+this.value)"/></div><div class="grid2" style="grid-template-columns:repeat(5,1fr);gap:4px;margin-top:6px"><button class="btn sec quickAmt" onclick="setAmt(10)" style="min-height:30px;padding:2px">10</button><button class="btn sec quickAmt" onclick="setAmt(25)" style="min-height:30px;padding:2px">25</button><button class="btn sec quickAmt" onclick="setAmt(50)" style="min-height:30px;padding:2px">50</button><button class="btn sec quickAmt" onclick="setAmt(100)" style="min-height:30px;padding:2px">100</button><button class="btn sec quickAmt" onclick="setAmt(S.balance||0)" style="min-height:30px;padding:2px">الكل</button></div>
 </div>
 <div class="row" style="margin-top:6px"><span class="muted">المدة</span><div>
@@ -216,7 +210,7 @@ body.lite *{box-shadow:none!important;animation:none!important;transition:none!i
 <div class="card"><h3>سجل السحب</h3><div id="pubWds" class="muted"></div><div class="muted" id="wds">لا يوجد</div></div></section>
 <section class="page" id="p-leader"><div class="card"><div class="row"><h3>🏆 الترتيب</h3><button class="btn sec" onclick="leader()" style="width:auto">تحديث</button></div><div id="board"></div></div></section>
 </main>
-<nav class="nav"><button class="active" onclick="page('home',this)">🏠 الرئيسية</button><button onclick="page('tasks',this)">🎯 المهام</button><button onclick="page('trade',this)">🎮 الألعاب</button><button onclick="page('withdraw',this)">💸 السحب</button><button onclick="page('leader',this)">🏆 الترتيب</button></nav>
+<nav class="nav"><button class="active" onclick="page('home',this)">🏠 الرئيسية</button><button onclick="page('tasks',this)">🎯 المهام</button><button onclick="page('trade',this)">📈 التداول</button><button onclick="page('withdraw',this)">💸 السحب</button><button onclick="page('leader',this)">🏆 الترتيب</button></nav>
 <script>
 const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
 let S={},spinI={},box={},chal={},achs=[],costs={},bot='',channel='@ayoubhub',pending=0,timer=null,angle=0,busy=false,flushing=false;
@@ -251,7 +245,7 @@ function setAmount(v){$('tradeAmount').value=v;previewProfit()}
 function previewProfit(){$('profit').textContent='+'+Math.round((+$('tradeAmount').value||0)*payouts[tradeDur]);checkAfford();savePrefs()}
 function buzz(t){try{tg?.HapticFeedback?.notificationOccurred(t||'success')}catch{}}
 async function tradeState(){let d=await api('/api/trade/state',{asset:$('asset').value,tf:candleTF});
-if(!d.ok){$('aiSignal').innerHTML='⚠️ ما وصلاتش بيانات السوق ('+esc(d.error||'خطأ')+'). تأكد بلي السيرفر محدث.';$('tradeStatus').textContent='السوق غير متصل';return}
+if(!d.ok){if($('aiSignal'))$('aiSignal').innerHTML='⚠️ ما وصلاتش بيانات السوق ('+esc(d.error||'خطأ')+'). تأكد بلي السيرفر محدث.';$('tradeStatus').textContent='السوق غير متصل';return}
 assets=d.assets;if(d.assets&&Object.values(d.assets)[0]?.serverTime)window._srvOff=Object.values(d.assets)[0].serverTime-Math.floor(Date.now()/1000);if(d.payouts)payouts=d.payouts;pendingTrades=d.pendingTrades||[];
 if(d.stats)$('winRate').textContent=d.stats.winRate+'% ('+d.stats.won+'/'+(d.stats.won+d.stats.lost)+')';
 drawChart();aiAnalyze();renderTop(d.topTrades);renderPending();window._histTrades=d.tradeHistory||[];renderHistory(d.tradeHistory);
@@ -266,7 +260,7 @@ for(let j=i;j<i+step;j++){let v=hist[j][1];if(v>hi)hi=v;if(v<lo)lo=v}candles.pus
 if(!candles.length)return;
 let cv=$('chart'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
 let hi=Math.max(...candles.map(c=>c.h)),lo=Math.min(...candles.map(c=>c.l)),pad=(hi-lo)*.12||1;hi+=pad;lo-=pad;
-let y=p=>H-(p-lo)/(hi-lo)*H,cw=W/28;
+candles=candles.slice(-(window._zoomN||28));let y=p=>H-(p-lo)/(hi-lo)*H,cw=W/candles.length;
 ctx.strokeStyle='#ffffff14';for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(0,H*i/4);ctx.lineTo(W,H*i/4);ctx.stroke()}
 if(window._line){ctx.strokeStyle='#22d3ee';ctx.lineWidth=2;ctx.beginPath();candles.forEach((c,i)=>{let x=i*cw+cw/2;i?ctx.lineTo(x,y(c.c)):ctx.moveTo(x,y(c.c))});ctx.stroke();ctx.lineWidth=1}
 else candles.forEach((c,i)=>{let x=i*cw+cw/2,up=c.c>=c.o;ctx.strokeStyle=up?'#22c55e':'#ef4444';ctx.fillStyle=ctx.strokeStyle;
@@ -297,7 +291,7 @@ let rsi=l?100-100/(1+g/l):100;$('rsiTxt').textContent=rsi.toFixed(0);
 let ma=p.slice(-20).reduce((x,y)=>x+y,0)/20,above=a.price>ma,signal,conf;
 if(rsi<30){signal='صعود محتمل (تشبع بيعي)';conf=72}else if(rsi>70){signal='هبوط محتمل (تشبع شرائي)';conf=72}
 else if(above&&rsi>55){signal='اتجاه صاعد';conf=64}else if(!above&&rsi<45){signal='اتجاه هابط';conf=64}else{signal='سوق متذبذب، انتظر';conf=50}
-$('aiSignal').innerHTML='🤖 المساعد الذكي: <b>'+signal+'</b> · ثقة '+conf+'% · RSI '+rsi.toFixed(0)}
+if($('aiSignal'))$('aiSignal').innerHTML='🤖 المساعد الذكي: <b>'+signal+'</b> · ثقة '+conf+'% · RSI '+rsi.toFixed(0)}
 function renderPending(){$('pending').innerHTML=pendingTrades.map(t=>{let left=Math.max(0,Math.ceil(t.expiresAt-Date.now()/1000));
 if(left==3&&!window._warned?.has(t.id)){(window._warned=window._warned||new Set()).add(t.id);buzz('warning')}
 return `<div class="task"><span>${esc(t.asset)} ${t.direction=='up'?'⬆ شراء':'⬇ بيع'} · ${t.amount}</span><b>${left}ث</b></div>`}).join('')}
@@ -343,7 +337,7 @@ if(d.ledger&&$('ledgerTxt'))$('ledgerTxt').innerHTML=d.ledger.length?'<b>آخر 
 if(d.tournament&&$('tournamentTxt'))$('tournamentTxt').innerHTML=d.tournament.length?d.tournament.map((t,i)=>`<div class="task"><span>${i+1}. ${esc(t.name)}</span><b style="color:#4ade80">+${t.profit}</b></div>`).join(''):'ما كاش أرباح هذا الأسبوع بعد';
 if($('winsTxt'))$('winsTxt').textContent='ربحت اليوم '+(d.winsToday||0)+'/3';
 if(d.announcement!==undefined&&$('announce')){$('announce').style.display=d.announcement?'block':'none';$('announce').textContent='📢 '+d.announcement}
-if(d.level&&$('xpTxt'))$('xpTxt').textContent='مستوى '+d.level.level+' · الجاي يفتح لقب وثيمات';
+if(d.level&&$('xpTxt'))$('xpTxt').textContent='مستوى '+d.level.level+' ';
 if(d.admin&&$('adminWds'))$('adminWds').innerHTML=(d.admin.recentWithdraws||[]).filter(w=>w.status=='pending').map(w=>`<div class="task"><span>${esc(w.user_name||'')} ${w.amount}</span><span><button class="btn" style="width:auto;min-height:28px;padding:2px 10px" onclick="decideWd('${w.id}','approved')">قبول</button> <button class="btn sec" style="width:auto;min-height:28px;padding:2px 10px" onclick="decideWd('${w.id}','rejected')">رفض</button></span></div>`).join('');
 if(d.online&&$('onlineTxt'))$('onlineTxt').textContent='🟢 '+d.online+' متصل هذي الساعة';
 if($('weeklyTxt'))$('weeklyTxt').textContent='إعلانات الأسبوع: '+(S.weekAds||0)+'/30';
@@ -425,6 +419,14 @@ function buzz(win){try{navigator.vibrate&&navigator.vibrate(win?[60,40,120]:200)
 try{let ctx=window._ac||(window._ac=new(window.AudioContext||window.webkitAudioContext)());
 let o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=win?880:220;g.gain.value=.06;
 o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.18)}catch(e){}}
+window._zoomN=28;function zoomChart(d){window._zoomN=Math.max(10,Math.min(28,(window._zoomN||28)+d));drawChart()}
+
+(function(){let cv=document.getElementById('chart');if(!cv)return;let d0=0;
+cv.addEventListener('touchmove',e=>{if(e.touches.length==2){e.preventDefault();
+let d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+if(d0&&Math.abs(d-d0)>24){zoomChart(d>d0?-4:4);d0=d}else if(!d0)d0=d}},{passive:false});
+cv.addEventListener('touchend',()=>d0=0);
+cv.addEventListener('dblclick',()=>{window._zoomN=28;drawChart()})})();
 function render(){let b=S.balance||0;if($('tradeBal'))$('tradeBal').textContent=b.toLocaleString();checkAfford();animateBalance(b);$('usdt').textContent=(b/50000).toFixed(3)+' USDT';$('user').textContent=S.name||'لاعب';$('ads').textContent=`${S.adsToday||0}/20`;
 let stage=S.currentStage||1,goal=stage*(S.stageStep||500),prog=Math.min(goal,S.stageClicks||0);
 $('stageTxt').textContent='المرحلة '+stage+(stage%3==0?' 🐉':'');$('stageReward').textContent=`الجائزة ${stage*20}-${stage*20+60+(stage%3==0?30:0)}`;
@@ -433,7 +435,7 @@ $('burstBtn').style.display=S.pendingStageBurst?'block':'none';$('doubleBtn').st
 $('turboBtn').textContent=Date.now()<(S.turboUntil||0)*1000?'🚀 توربو نشط ×2':'🚀 توربو 30ث ×2 بإعلان';
 $('ref').value=bot?`https://t.me/${bot}?startapp=ref_${S.user_id}`:'رابط الإحالة غير مضبوط: BOT_USERNAME';
 $('refTxt').textContent=`إحالات ${S.refCount||0} | أرباح ${S.refEarn||0}`;
-$('cap').textContent=S.adSpinCap||3;$('step').textContent=S.stageStep||500;$('capCost').textContent='التكلفة '+(costs.ad_spin_cap||500);$('stepCost').textContent='التكلفة '+(costs.stage_step||600);
+if($('cap'))$('cap').textContent=S.adSpinCap||3;if($('step'))$('step').textContent=S.stageStep||500;if($('capCost'))$('capCost').textContent='التكلفة '+(costs.ad_spin_cap||500);if($('stepCost'))$('stepCost').textContent='التكلفة '+(costs.stage_step||600);
 $('chalTxt').textContent=`ضغطات ${chal.tapsToday||0}/100 | لفات ${chal.spinsToday||0}/1`;$('chalBtn').disabled=!chal.completed||chal.claimed;$('chalBtn').textContent=chal.claimed?'تم الاستلام':'استلام +75';
 $('spins').textContent=spinI.totalLeft??1;$('mile').textContent=`${spinI.milestoneProgress||0}/5`;$('mileBtn').disabled=!spinI.milestoneReady;
 $('boxTxt').textContent=box.openedToday?'مفتوح اليوم':`ضغطات ${box.dailyTaps||0}/100`;$('boxBtn').disabled=!box.ready;$('boxDouble').disabled=!box.canDoubleWithAd;
