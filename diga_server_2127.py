@@ -13,7 +13,7 @@ SUPABASE_KEY=os.environ.get("SUPABASE_KEY","").strip()
 USERS_TABLE=os.environ.get("SUPABASE_USERS_TABLE","users").strip() or "users"
 WITHDRAWS_TABLE=os.environ.get("SUPABASE_WITHDRAWS_TABLE","diga_withdraws").strip() or "diga_withdraws"
 CHANNEL_USERNAME=os.environ.get("CHANNEL_USERNAME","@ayoubhub").strip()
-MIN_WITHDRAW=25000;MIN_ADS_FOR_WITHDRAW=5;MIN_REFS_FOR_WITHDRAW=1
+MIN_WITHDRAW=250000;MIN_ADS_FOR_WITHDRAW=5;MIN_REFS_FOR_WITHDRAW=1
 DAILY_AD_LIMIT=20;POINTS_PER_USDT=50000;DZD_PER_USDT=240
 DEFAULT_STAGE_STEP=500;MIN_STAGE_STEP=400;STAGE_STEP_DECREMENT=50
 DAILY_BOX_TAPS=100;DAILY_CHALLENGE_TAPS=100;DAILY_CHALLENGE_SPINS=1
@@ -261,7 +261,7 @@ def top_trades(users,me):
    if t.get("result")=="win":out.append({"name":x.get("name") or "لاعب","asset":t["asset"],"direction":t["direction"],"amount":t["amount"],"payout":t["payout"],"closedAt":t.get("closedAt",0)})
  _top_cache["at"]=time.time();_top_cache["data"]=sorted(out,key=lambda t:-t["closedAt"])[:8];return _top_cache["data"]
 
-ADMIN_ID=os.getenv("ADMIN_ID","")
+ADMIN_ID=os.getenv("ADMIN_ID","").strip()
 CHANNEL2=os.getenv("CHANNEL2_USERNAME","").strip().lstrip("@")
 DAILY_EARN_CAP=2000
 _top_cache={"at":0,"data":[]}
