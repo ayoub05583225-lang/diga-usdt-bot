@@ -59,15 +59,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   align-items:center;justify-content:center;font-style:normal;
   background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#050712;
 }
-.top-actions{display:flex;align-items:center;gap:6px}
+.top-actions{display:flex;align-items:center;gap:6px;min-width:0}
 .icon-btn{
   background:var(--surface-2);border:1px solid var(--border);color:var(--text);
-  border-radius:12px;min-width:34px;height:34px;padding:0 8px;font-size:14px;
+  border-radius:12px;min-width:34px;height:34px;padding:0 8px;font-size:14px;flex-shrink:0;
 }
 #avatarWrap{
   position:relative;width:32px;height:32px;border-radius:50%;padding:2px;
   background:conic-gradient(var(--accent) var(--xp,0%),rgba(255,255,255,.14) 0);
-  display:none;
+  display:none;flex-shrink:0;
 }
 #avatar{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 
@@ -168,7 +168,8 @@ input,select{
 .assetPills{display:flex;gap:7px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
 .assetPills::-webkit-scrollbar{display:none}
 .assetPills button{
-  flex:0 0 auto;border:1px solid var(--border);background:rgba(255,255,255,.04);
+  flex:0 0 auto;white-space:nowrap;
+  border:1px solid var(--border);background:rgba(255,255,255,.04);
   color:var(--text);border-radius:99px;padding:8px 13px;font-weight:800;font-size:12px;
 }
 .assetPills button.on{background:linear-gradient(135deg,var(--accent-2),var(--accent));color:#fff;border-color:transparent}
@@ -178,7 +179,7 @@ input,select{
 .trade-cta button{min-height:60px;font-size:18px;border-radius:18px}
 #buyBtn{background:linear-gradient(135deg,#4ade80,#16a34a);color:#04150a}
 #sellBtn{background:linear-gradient(135deg,#f87171,#dc2626);color:#1a0505}
-.trade-cta small{display:block;font-size:11px;font-weight:800;opacity:.9}
+.trade-cta small{display:block;font-size:11px;font-weight:800;opacity:.9;direction:ltr}
 
 .bankCard{
   background:linear-gradient(135deg,#312e81,#0e7490 65%,#155e75);
@@ -511,10 +512,10 @@ body.lite *{animation:none!important;transition:none!important}
 
       <div class="row" style="margin:8px 0 4px;flex-wrap:wrap">
         <div style="display:flex;gap:4px">
-          <button class="btn tf" onclick="setTF(15,this)" style="width:auto;min-height:32px;padding:4px 10px">15ث</button>
-          <button class="btn sec tf" onclick="setTF(30,this)" style="width:auto;min-height:32px;padding:4px 10px">30ث</button>
-          <button class="btn sec tf" onclick="setTF(60,this)" style="width:auto;min-height:32px;padding:4px 10px">1د</button>
-          <button class="btn sec tf" onclick="setTF(300,this)" style="width:auto;min-height:32px;padding:4px 10px">5د</button>
+          <button class="btn tf" data-tf="15" onclick="setTF(15,this)" style="width:auto;min-height:32px;padding:4px 10px">15ث</button>
+          <button class="btn sec tf" data-tf="30" onclick="setTF(30,this)" style="width:auto;min-height:32px;padding:4px 10px">30ث</button>
+          <button class="btn sec tf" data-tf="60" onclick="setTF(60,this)" style="width:auto;min-height:32px;padding:4px 10px">1د</button>
+          <button class="btn sec tf" data-tf="300" onclick="setTF(300,this)" style="width:auto;min-height:32px;padding:4px 10px">5د</button>
         </div>
         <div style="display:flex;gap:4px">
           <button class="icon-btn" id="lineBtn" onclick="toggleLine()">📈</button>
@@ -872,6 +873,7 @@ function preview(){
 }
 function withdraw(){
   const method=$('method').value, wallet=$('wallet').value.trim(), amount=+$('amount').value||0, fast=!!$('fastWd')?.checked;
+  if (amount < 250000) return toast('الحد الأدنى للسحب 250,000 نقطة','err');
   const fee=fast?Math.round(amount*.02):0, net=Math.max(0,amount-fee);
   openModal('تأكيد طلب السحب',`<p class="muted">الطريقة: <b>${esc(method.toUpperCase())}</b><br/>الرسوم: <b>${fee.toLocaleString()}</b><br/>الصافي: <b>${(net/50000).toFixed(3)} USDT</b></p>`,async()=>{
     closeModal();
@@ -890,7 +892,14 @@ async function leader(){
   }catch{ $('board').textContent = 'تعذر تحميل الترتيب'; }
 }
 
-function setTF(v,b){ candleTF=v; savePrefs(); tradeState(); document.querySelectorAll('.tf').forEach(x=>x.classList.add('sec')); b.classList.remove('sec'); drawChart(); }
+function setTF(v,b){
+  candleTF=v; savePrefs(); tradeState();
+  document.querySelectorAll('.tf').forEach(x=>{
+    const on = b ? x===b : Number(x.dataset.tf)===v;
+    x.classList.toggle('sec', !on);
+  });
+  drawChart();
+}
 function setDur(v,b){ tradeDur=v; savePrefs(); document.querySelectorAll('.dur').forEach(x=>x.classList.add('sec')); if(b) b.classList.remove('sec'); $('payoutTxt').textContent='العائد +'+Math.round((payouts[v]||.8)*100)+'%'; previewProfit(); }
 function setAmt(v){ $('tradeAmount').value=v; if($('amtSlider')) $('amtSlider').value=Math.min(500,Math.max(10,v||10)); previewProfit(); checkAfford(); }
 function previewProfit(){
@@ -971,24 +980,37 @@ function drawMA(ctx, candles, period, color, y, cw){
 
 function drawChart(){
   let a = assets[$('asset').value];
-  if (!a || !a.hist?.length){
+  if (!a || !Array.isArray(a.hist) || !a.hist.length){
     let base=1.085, hist=[];
     for(let i=0;i<60;i++){ base+=(Math.random()-.49)*0.0005; hist.push([Date.now()/1000-(60-i)*15,base]); }
     a={price:base,dec:5,hist,candles:[]};
   }
   const pr = $('price');
-  pr.textContent = Number(a.price).toFixed(a.dec||2);
-  let candles = (a.candles?.length) ? a.candles.slice(-(window._zoomN||28)) : [];
-  if (!candles.length){
-    const hist=a.hist;
-    for(let i=Math.max(0,hist.length-28);i<hist.length;i++){
-      const v=hist[i][1]; candles.push({o:v,c:v*1.0002,h:v*1.0005,l:v*0.9995});
-    }
+  pr.textContent = Number(a.price||0).toFixed(a.dec||2);
+
+  let raw = (Array.isArray(a.candles) && a.candles.length) ? a.candles.slice(-(window._zoomN||28)) : [];
+  if (!raw.length){
+    const hist=a.hist.slice(-(window._zoomN||28));
+    raw = hist.map(h=>{ const v=Number(h[1])||1; return {o:v,c:v*1.0002,h:v*1.0005,l:v*0.9995}; });
   }
+  const candles = raw.filter(c=>c && [c.o,c.c,c.h,c.l].every(Number.isFinite));
+  if (!candles.length) return;
+
   const cv=$('chart'), ctx=cv.getContext('2d'), W=cv.width, H=cv.height;
   ctx.clearRect(0,0,W,H);
-  const hi=Math.max(...candles.map(c=>c.h)), lo=Math.min(...candles.map(c=>c.l)), pad=(hi-lo)*.14||1;
-  const y=p=>H-(p-(lo-pad))/((hi+pad)-(lo-pad))*H, cw=W/candles.length;
+
+  const maVals = [];
+  for(let i=0;i<candles.length;i++){
+    if(i+1>=7) maVals.push(candles.slice(i+1-7,i+1).reduce((s,c)=>s+c.c,0)/7);
+    if(i+1>=25) maVals.push(candles.slice(i+1-25,i+1).reduce((s,c)=>s+c.c,0)/25);
+  }
+  const allPrices = candles.flatMap(c=>[c.h,c.l]).concat(maVals);
+  const hi=Math.max(...allPrices), lo=Math.min(...allPrices);
+  const pad=((hi-lo)||Math.abs(hi||1)*0.002)*0.16;
+  const minP=lo-pad, maxP=hi+pad, span=Math.max(1e-9, maxP-minP);
+  const y=p=>H-((p-minP)/span)*H;
+  const cw=W/Math.max(candles.length, 12);
+
   const alt=localStorage.getItem('candleAlt')==='1';
   if (window._line){
     ctx.strokeStyle='#22d3ee'; ctx.lineWidth=2; ctx.beginPath();
@@ -1000,15 +1022,18 @@ function drawChart(){
       ctx.strokeStyle=ctx.fillStyle=up?(alt?'#22d3ee':'#4ade80'):(alt?'#f472b6':'#f87171');
       ctx.beginPath(); ctx.moveTo(x,y(c.h)); ctx.lineTo(x,y(c.l)); ctx.stroke();
       const top=y(Math.max(c.o,c.c)), bot=y(Math.min(c.o,c.c));
-      ctx.fillRect(x-cw*.32, top, cw*.64, Math.max(2,bot-top));
+      ctx.fillRect(x-Math.max(2,cw*.32), top, Math.max(4,cw*.64), Math.max(2,bot-top));
     });
   }
   drawMA(ctx,candles,7,'#38bdf8',y,cw);
   drawMA(ctx,candles,25,'#f59e0b',y,cw);
+
   pendingTrades.filter(t=>t.asset===$('asset').value).forEach(t=>{
+    if(!Number.isFinite(+t.entryPrice)) return;
     ctx.strokeStyle=t.direction==='up'?'#4ade80':'#f87171';
-    ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(0,y(t.entryPrice)); ctx.lineTo(W,y(t.entryPrice)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(0,y(+t.entryPrice)); ctx.lineTo(W,y(+t.entryPrice)); ctx.stroke(); ctx.setLineDash([]);
   });
+
   const first=candles[0].o;
   $('trendTxt').textContent = a.price>=first?'⬆ صاعد':'⬇ هابط';
   $('trendTxt').style.color = a.price>=first?'var(--ok)':'var(--err)';
@@ -1109,7 +1134,10 @@ function loadPrefs(){
     if(p.asset) $('asset').value=p.asset;
     if(p.amount) $('tradeAmount').value=p.amount;
     if(p.dur) setDur(p.dur, document.querySelectorAll('.dur')[{15:0,30:1,60:2}[p.dur]||1]);
-    if(p.tf) candleTF=p.tf;
+    if(p.tf){
+      candleTF=p.tf;
+      document.querySelectorAll('.tf').forEach(x=>x.classList.toggle('sec', Number(x.dataset.tf)!==candleTF));
+    }
     previewProfit();
   }catch{}
 }
@@ -1335,21 +1363,23 @@ async function initSession(){
     ['#34d399','#0d9488'],
   ];
   const sel = $('accentSel');
-  sel.value = localStorage.getItem('accent') || '0';
+  try{ sel.value = localStorage.getItem('accent') || '0'; }catch{}
   const applyAccent = () => {
     const [a,b] = accents[+sel.value] || accents[0];
     document.documentElement.style.setProperty('--accent', a);
     document.documentElement.style.setProperty('--accent-2', b);
-    localStorage.setItem('accent', sel.value);
+    try{ localStorage.setItem('accent', sel.value); }catch{}
   };
   sel.onchange = applyAccent;
   applyAccent();
   document.querySelectorAll('[data-set]').forEach(cb => {
     cb.onchange = () => {
       const idx = cb.dataset.set;
-      if (idx==='0'){ soundOn=cb.checked; localStorage.setItem('digaSound',soundOn?'1':'0'); }
-      if (idx==='1'){ hapticOn=cb.checked; localStorage.setItem('digaHaptic',hapticOn?'1':'0'); vibe('impact'); }
-      if (idx==='2'){ notifyOn=cb.checked; localStorage.setItem('digaNotify',notifyOn?'1':'0'); }
+      try{
+        if (idx==='0'){ soundOn=cb.checked; localStorage.setItem('digaSound',soundOn?'1':'0'); }
+        if (idx==='1'){ hapticOn=cb.checked; localStorage.setItem('digaHaptic',hapticOn?'1':'0'); vibe('impact'); }
+        if (idx==='2'){ notifyOn=cb.checked; localStorage.setItem('digaNotify',notifyOn?'1':'0'); }
+      }catch{}
       syncSettingsUI();
     };
   });
