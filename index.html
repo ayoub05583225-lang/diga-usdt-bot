@@ -572,7 +572,7 @@ body.lite *{animation:none!important;transition:none!important}
       </div>
 
       <div class="grid2" style="margin-top:8px">
-        <button class="btn sec" onclick="doubleTrade()">⚖️ صفقة مزدوجة</button>
+        <button class="btn sec" onclick="doubleTrade()">⚖️ صفقة مضاعفة</button>
         <button class="btn sec" onclick="copyLeader()">👑 انسخ المتصدر</button>
         <button class="btn sec" onclick="priceAlert()">🔔 تنبيه سعر</button>
         <button class="btn sec" onclick="limitOrder()">📌 أمر معلق</button>
@@ -647,11 +647,11 @@ body.lite *{animation:none!important;transition:none!important}
 </main>
 
 <nav class="nav">
-  <button class="active" onclick="page('home',this)"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>الرئيسية</button>
-  <button onclick="page('tasks',this)"><i class="notifDot" id="notifDot"></i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>المهام</button>
-  <button onclick="page('trade',this)"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>التداول</button>
-  <button onclick="page('withdraw',this)"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12h.01"/></svg>السحب</button>
-  <button onclick="page('leader',this)"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/></svg>الترتيب</button>
+  <button class="active" data-p="home" onclick="page('home',this)"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>الرئيسية</button>
+  <button data-p="tasks" onclick="page('tasks',this)"><i class="notifDot" id="notifDot"></i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>المهام</button>
+  <button data-p="trade" onclick="page('trade',this)"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>التداول</button>
+  <button data-p="withdraw" onclick="page('withdraw',this)"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12h.01"/></svg>السحب</button>
+  <button data-p="leader" onclick="page('leader',this)"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/></svg>الترتيب</button>
 </nav>
 
 <script>
@@ -659,15 +659,28 @@ const tg = window.Telegram?.WebApp;
 tg?.ready(); tg?.expand();
 
 let S={}, spinI={}, box={}, chal={}, achs=[], costs={}, bot='', channel='@ayoubhub';
+let homeMeta = {};
 let pending=0, timer=null, angle=0, busy=false, flushing=false;
-let assets={}, tradePoll=null, candleTF=15, tradeDur=30, payouts={15:.7,30:.8,60:.9}, pendingTrades=[];
+let tradeSyncing=false, settling=false, clockOffsetSec=0;
+let assets={}, tradePoll=null, tickUiPoll=null, candleTF=15, tradeDur=30, payouts={15:.7,30:.8,60:.9}, pendingTrades=[];
 let soundOn = localStorage.getItem('digaSound') !== '0';
+let hapticOn = localStorage.getItem('digaHaptic') !== '0';
+let notifyOn = localStorage.getItem('digaNotify') !== '0';
 let _modalCallback = null;
 
 const $ = id => document.getElementById(id);
 const init = () => tg?.initData || '';
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const todayDZ = () => new Date(Date.now()+3600000).toISOString().slice(0,10);
+
+function vibe(type='impact'){
+  if (!hapticOn) return;
+  try{
+    if (type==='ok') tg?.HapticFeedback?.notificationOccurred?.('success');
+    else if (type==='err') tg?.HapticFeedback?.notificationOccurred?.('error');
+    else tg?.HapticFeedback?.impactOccurred?.('light');
+  }catch{}
+}
 
 (function networkWatch(){
   const bar = $('offlineBar');
@@ -714,25 +727,33 @@ function errMsg(d){
   return (d && d.message) || m[d && d.error] || 'تعذرت العملية';
 }
 
-function toast(msg){
+function toast(msg, kind='info'){
+  if (!notifyOn && kind==='info') return;
   const el = $('toast');
   el.textContent = msg;
+  el.style.borderColor = kind==='err' ? 'var(--err)' : kind==='ok' ? 'var(--ok)' : 'var(--accent)';
   el.style.display = 'block';
   clearTimeout(window._toastT);
   window._toastT = setTimeout(() => { el.style.display = 'none'; }, 2500);
 }
 
-function page(p, btn){
+function page(p, btn, save=true){
+  if (!['home','tasks','trade','withdraw','leader'].includes(p)) p='home';
   document.body.dataset.page = p;
   if ($('pageTitle')) $('pageTitle').textContent = ({home:'الرئيسية',tasks:'المهام',trade:'التداول',withdraw:'السحب',leader:'الترتيب'})[p] || '';
-  try{ localStorage.setItem('lastPage', p); }catch{}
+  if (save){ try{ localStorage.setItem('lastPage', p); }catch{} }
   document.querySelectorAll('.page').forEach(x => x.classList.remove('active'));
   $('p-'+p).classList.add('active');
-  document.querySelectorAll('.nav button').forEach(x => x.classList.remove('active'));
-  if (btn) btn.classList.add('active');
+  document.querySelectorAll('.nav button').forEach(x => x.classList.toggle('active', x.dataset.p===p));
   clearInterval(tradePoll);
+  clearInterval(tickUiPoll);
   if (p === 'leader') leader();
-  if (p === 'trade'){ drawChart(); tradeState(); tradePoll = setInterval(tradeState, 1500); }
+  if (p === 'trade'){
+    drawChart();
+    tradeState();
+    tradePoll = setInterval(tradeState, 1600);
+    tickUiPoll = setInterval(tickTradeUi, 500);
+  }
 }
 
 async function api(path, body={}){
@@ -758,7 +779,9 @@ function apply(d){
   if (d.upgradeCosts) costs = d.upgradeCosts;
   if (d.rank) $('rank').textContent = d.rank.name;
   if (d.nextCheckinReward) $('checkTxt').textContent = '+'+d.nextCheckinReward;
+  homeMeta = {...homeMeta, ...d};
   render();
+  if (d.withdraws || d.publicWithdraws || d.ledger || d.admin) renderHome(homeMeta);
 }
 
 async function flush(){
@@ -777,6 +800,7 @@ async function awaitTaps(){
 }
 
 $('coin').onclick = () => {
+  vibe('impact');
   pending += 1;
   const gain = Date.now() < (S.turboUntil||0)*1000 ? 2 : 1;
   S.stageClicks = (S.stageClicks||0) + gain;
@@ -787,11 +811,11 @@ $('coin').onclick = () => {
 };
 
 async function adToken(purpose){
-  if (!window.Adsgram){ toast('الإعلانات غير متاحة'); return null; }
+  if (!window.Adsgram){ toast('الإعلانات غير متاحة','err'); return null; }
   const d = await api('/api/ad/challenge', {purpose});
-  if (!d.ok){ toast(errMsg(d)); return null; }
+  if (!d.ok){ toast(errMsg(d),'err'); return null; }
   try{ await Adsgram.init({blockId:'65466'}).show(); return d.adToken; }
-  catch{ toast('لم يكتمل الإعلان'); return null; }
+  catch{ toast('لم يكتمل الإعلان','err'); return null; }
 }
 async function adPost(path, purpose, extra={}){
   if (busy) return; busy = true;
@@ -801,7 +825,8 @@ async function adPost(path, purpose, extra={}){
     await awaitTaps();
     const d = await api(path, {...extra, adToken:t});
     apply(d);
-    toast(d.ok ? (d.message || 'تمت العملية ✅') : errMsg(d));
+    vibe(d.ok ? 'ok' : 'err');
+    toast(d.ok ? (d.message || 'تمت العملية ✅') : errMsg(d), d.ok ? 'ok' : 'err');
   }finally{ busy = false; render(); }
 }
 async function post(path, body={}){
@@ -810,7 +835,8 @@ async function post(path, body={}){
     await awaitTaps();
     const d = await api(path, body);
     apply(d);
-    toast(d.ok ? (d.message || `+${d.reward||0} نقطة`) : errMsg(d));
+    vibe(d.ok ? 'ok' : 'err');
+    toast(d.ok ? (d.message || `+${d.reward||0} نقطة`) : errMsg(d), d.ok ? 'ok' : 'err');
     return d;
   }finally{ busy = false; }
 }
@@ -828,17 +854,17 @@ async function spin(){
   try{
     await awaitTaps();
     const d = await api('/api/spin');
-    if (!d.ok){ apply(d); toast(errMsg(d)); return; }
+    if (!d.ok){ apply(d); vibe('err'); toast(errMsg(d),'err'); return; }
     const idx = d.prizeIndex || 0;
     const target = 360 - (idx*45 + 22.5);
     angle += 1800 + ((target - (angle%360) + 360)%360);
     $('wheel').style.transform = `rotate(${angle}deg)`;
-    setTimeout(() => { apply(d); toast(d.message || 'تم'); }, 3850);
+    setTimeout(() => { apply(d); vibe('ok'); toast(d.message || 'تم','ok'); }, 3850);
   }finally{ setTimeout(() => { busy=false; $('spinBtn').disabled=false; }, 3900); }
 }
 
-function copyRef(){ if(!bot) return toast('رابط الإحالة غير مضبوط'); navigator.clipboard?.writeText($('ref').value); toast('تم النسخ'); }
-function shareRef(){ if(!bot) return toast('رابط الإحالة غير مضبوط'); const u='https://t.me/share/url?url='+encodeURIComponent($('ref').value); tg?tg.openTelegramLink(u):window.open(u); }
+function copyRef(){ if(!bot) return toast('رابط الإحالة غير مضبوط','err'); navigator.clipboard?.writeText($('ref').value); toast('تم النسخ','ok'); }
+function shareRef(){ if(!bot) return toast('رابط الإحالة غير مضبوط','err'); const u='https://t.me/share/url?url='+encodeURIComponent($('ref').value); tg?tg.openTelegramLink(u):window.open(u); }
 function preview(){
   const a = +$('amount').value || 0;
   const u = a / 50000;
@@ -849,7 +875,8 @@ function withdraw(){
   const fee=fast?Math.round(amount*.02):0, net=Math.max(0,amount-fee);
   openModal('تأكيد طلب السحب',`<p class="muted">الطريقة: <b>${esc(method.toUpperCase())}</b><br/>الرسوم: <b>${fee.toLocaleString()}</b><br/>الصافي: <b>${(net/50000).toFixed(3)} USDT</b></p>`,async()=>{
     closeModal();
-    await post('/api/withdraw',{method,wallet,amount,fast});
+    const d = await post('/api/withdraw',{method,wallet,amount,fast});
+    if (d?.withdraws) renderHome({...homeMeta, withdraws:d.withdraws});
   });
 }
 async function leader(){
@@ -857,7 +884,7 @@ async function leader(){
     const r = await fetch('/api/leaderboard');
     const d = await r.json();
     if ($('tickerTxt') && d.leaderboard?.length){
-      $('tickerTxt').textContent = '🏆 ' + d.leaderboard.slice(0,5).map(u=>`${u.name} · ${Number(u.balance).toLocaleString()}`).join('   ✦   ');
+      $('tickerTxt').textContent = '🏆 ' + d.leaderboard.slice(0,5).map(u=>`${esc(u.name)} · ${Number(u.balance).toLocaleString()}`).join('   ✦   ');
     }
     $('board').innerHTML = (d.leaderboard||[]).map((u,i)=>`<div class="task ${i<3?'top'+(i+1):''} ${u.name===S.name?'me':''}"><span>#${i+1} ${esc(u.name)}<br/><span class="muted">${esc(u.rank)}</span></span><b>${Number(u.balance).toLocaleString()}</b></div>`).join('') || 'لا توجد بيانات';
   }catch{ $('board').textContent = 'تعذر تحميل الترتيب'; }
@@ -880,15 +907,54 @@ function checkAfford(){
   ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b) b.disabled = !ok; });
 }
 
+function serverNowSec(){ return Math.floor(Date.now()/1000) + clockOffsetSec; }
+
+function tickTradeUi(){
+  const now = serverNowSec();
+  const rem = candleTF - (now % candleTF);
+  if ($('candleCd')) $('candleCd').textContent = `الشمعة التالية: ${rem}ث`;
+  renderPending();
+  if (pendingTrades.length){
+    const next = pendingTrades[0];
+    const total = Math.max(1, (next.expiresAt||0) - (next.openedAt || (next.expiresAt-30)));
+    const left = Math.max(0, (next.expiresAt||0) - now);
+    if ($('tradeCountdown')) $('tradeCountdown').style.width = Math.min(100, (left/total)*100) + '%';
+    if (left <= 0) settleTrade();
+  } else if ($('tradeCountdown')) {
+    $('tradeCountdown').style.width = '0%';
+  }
+}
+
 async function tradeState(){
-  const d = await api('/api/trade/state',{asset:$('asset').value,tf:candleTF});
-  if (!d.ok){ $('tradeStatus').textContent='السوق غير متصل'; return; }
-  assets = d.assets || {};
-  if (d.payouts) payouts = d.payouts;
-  pendingTrades = d.pendingTrades || [];
-  if (d.stats) $('winRate').textContent = `${d.stats.winRate}% (${d.stats.won}/${d.stats.won+d.stats.lost})`;
-  buildPills(); drawChart(); aiAnalyze(); renderTop(d.topTrades); renderPending(); renderHistory(d.tradeHistory);
-  if (pendingTrades.some(t => Date.now()/1000 >= t.expiresAt)) settleTrade();
+  if (tradeSyncing) return;
+  tradeSyncing = true;
+  try{
+    const d = await api('/api/trade/state',{asset:$('asset').value,tf:candleTF});
+    if (!d.ok){ $('tradeStatus').textContent='السوق غير متصل'; return; }
+    assets = d.assets || {};
+    const sample = assets[$('asset').value];
+    if (sample?.serverTime) clockOffsetSec = sample.serverTime - Math.floor(Date.now()/1000);
+    if (d.payouts) payouts = d.payouts;
+    pendingTrades = d.pendingTrades || [];
+    if (d.stats) $('winRate').textContent = `${d.stats.winRate}% (${d.stats.won}/${d.stats.won+d.stats.lost})`;
+    const tickerParts = Object.entries(assets).map(([k,v]) => `${esc(v.name)} ${Number(v.price).toFixed(v.dec||2)}`);
+    if ($('priceTickerTxt') && tickerParts.length) $('priceTickerTxt').textContent = tickerParts.join('  •  ');
+    buildPills(); drawChart(); aiAnalyze(); renderTop(d.topTrades); renderPending(); renderHistory(d.tradeHistory); drawCurve(d.tradeHistory||[]);
+    if (pendingTrades.some(t => serverNowSec() >= t.expiresAt)) settleTrade();
+  }finally{ tradeSyncing = false; }
+}
+
+function drawCurve(hist){
+  const cv=$('curve'); if(!cv) return;
+  const ctx=cv.getContext('2d'), W=cv.width, H=cv.height;
+  ctx.clearRect(0,0,W,H);
+  const pts=(hist||[]).slice(0,15).reverse().map(t=>t.result==='win'?(t.payout-t.amount):(t.result==='lose'?-t.amount:0));
+  if(pts.length<2) return;
+  let acc=0; const cum=pts.map(v=>acc+=v);
+  const hi=Math.max(...cum,1), lo=Math.min(...cum,-1), span=Math.max(1,hi-lo);
+  ctx.strokeStyle='#22d3ee'; ctx.lineWidth=2; ctx.beginPath();
+  cum.forEach((v,i)=>{ const x=(i/(cum.length-1))*W; const y=H-((v-lo)/span)*(H-12)-6; i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+  ctx.stroke();
 }
 
 function drawMA(ctx, candles, period, color, y, cw){
@@ -958,8 +1024,9 @@ function aiAnalyze(){
 }
 
 function renderPending(){
+  const now = serverNowSec();
   $('pending').innerHTML=pendingTrades.map(t=>{
-    const left=Math.max(0,Math.ceil(t.expiresAt-Date.now()/1000));
+    const left=Math.max(0,Math.ceil((t.expiresAt||0)-now));
     return `<div class="task"><span>${esc(t.asset)} ${t.direction==='up'?'⬆':'⬇'} · ${t.amount}</span><b>${left}ث</b></div>`;
   }).join('');
 }
@@ -968,30 +1035,52 @@ function renderHistory(list){
 }
 function renderTop(list){
   if(!list?.length) return;
-  $('topTrades').innerHTML=list.map(t=>`<div class="task"><span>${esc(t.name)} · ${esc(t.asset)}</span><button class="btn sec" style="width:auto" onclick="copyTrade('${t.asset}','${t.direction}',${t.amount})">نسخ</button></div>`).join('');
+  $('topTrades').innerHTML=list.map(t=>`<div class="task"><span>${esc(t.name)} · ${esc(t.asset)}</span><button class="btn sec" style="width:auto" onclick="copyTrade('${esc(t.asset)}','${esc(t.direction)}',${Number(t.amount)||50})">نسخ</button></div>`).join('');
 }
 async function copyTrade(asset,dir,amount){ $('asset').value=asset; setAmt(amount); await tradeState(); openTrade(dir); }
 async function openTrade(dir){
   const amount=+$('tradeAmount').value||0;
   const d=await api('/api/trade/open',{asset:$('asset').value,direction:dir,amount,duration:tradeDur});
-  if(!d.ok){ toast(errMsg(d)); return; }
-  apply(d); pendingTrades=d.pendingTrades||[]; $('tradeStatus').textContent=d.message; renderPending(); tradeState();
+  if(!d.ok){ vibe('err'); toast(errMsg(d),'err'); return; }
+  apply(d); pendingTrades=d.pendingTrades||[]; $('tradeStatus').textContent=d.message; vibe('ok'); renderPending(); tradeState();
 }
 async function settleTrade(){
-  const d=await api('/api/trade/settle',{asset:$('asset').value});
-  if(!d.ok) return;
-  apply(d); pendingTrades=d.pendingTrades||[]; $('tradeStatus').textContent=d.message; toast(d.message);
-  renderPending(); tradeState();
+  if (settling) return;
+  settling = true;
+  try{
+    const d=await api('/api/trade/settle',{asset:$('asset').value,tf:candleTF});
+    if(!d.ok) return;
+    apply(d); pendingTrades=d.pendingTrades||[]; $('tradeStatus').textContent=d.message;
+    const pop=$('resultPop');
+    if (pop){
+      const net=(d.tradeResults||[]).reduce((s,r)=>s+(r.payout-r.amount),0);
+      pop.textContent = net>0?`+${net} 🎉`:net===0?'تعادل':`${net}`;
+      pop.style.color = net>0?'var(--ok)':net===0?'#e2e8f0':'var(--err)';
+      pop.style.display='flex';
+      setTimeout(()=>{ pop.style.display='none'; },1400);
+    }
+    toast(d.message, d.message?.includes('ربحت')?'ok':'info');
+    renderPending(); tradeState();
+  }finally{ settling = false; }
 }
-async function doubleTrade(){ await openTrade('up'); setTimeout(()=>openTrade('down'),450); }
-async function copyLeader(){ const d=await api('/api/copy-info'); const t=(d.copyTrades||[])[0]; if(!t) return toast('لا توجد صفقات متاحة'); $('asset').value=t.asset; setAmt(t.amount); tradeState(); }
+function doubleTrade(){
+  const amount=+$('tradeAmount').value||0;
+  if (amount<=0) return toast('أدخل مبلغاً صالحاً','err');
+  openModal('⚖️ صفقة مضاعفة',`<p class="muted">سيتم فتح صفقة واحدة على <b>${esc($('asset').value)}</b> بقيمة <b>${(amount*2).toLocaleString()}</b> نقطة.</p>`,async()=>{
+    closeModal();
+    const d=await api('/api/trade/open',{asset:$('asset').value,direction:'up',amount:amount*2,duration:tradeDur});
+    if(!d.ok){ toast(errMsg(d),'err'); return; }
+    apply(d); pendingTrades=d.pendingTrades||[]; toast(d.message||'تم الفتح','ok'); renderPending();
+  });
+}
+async function copyLeader(){ const d=await api('/api/copy-info'); const t=(d.copyTrades||[])[0]; if(!t) return toast('لا توجد صفقات متاحة','err'); $('asset').value=t.asset; setAmt(t.amount); tradeState(); }
 function priceAlert(){
   const cur=assets[$('asset').value]?.price||'';
   openModal('🔔 تنبيه سعر',`<input id="mTarget" type="number" step="any" value="${cur}" placeholder="السعر المستهدف"/>`,async()=>{
     const target=+$('mTarget').value; closeModal();
     if(!target) return;
     const d=await api('/api/price-alert',{asset:$('asset').value,target});
-    toast(d.message||errMsg(d));
+    toast(d.message||errMsg(d), d.ok?'ok':'err');
   });
 }
 function limitOrder(){
@@ -999,7 +1088,7 @@ function limitOrder(){
   openModal('📌 أمر معلق',`<input id="mTarget" type="number" step="any" value="${cur}" placeholder="السعر المستهدف"/><select id="mDir"><option value="up">شراء ↑</option><option value="down">بيع ↓</option></select>`,async()=>{
     const target=+$('mTarget').value, direction=$('mDir').value; closeModal();
     const d=await api('/api/trade/limit',{asset:$('asset').value,direction,amount:+$('tradeAmount').value,target,duration:tradeDur});
-    apply(d); toast(d.message||errMsg(d));
+    apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');
   });
 }
 function toggleLine(){ window._line=!window._line; drawChart(); }
@@ -1024,8 +1113,8 @@ function loadPrefs(){
     previewProfit();
   }catch{}
 }
-function toggleSound(){ soundOn=!soundOn; localStorage.setItem('digaSound',soundOn?'1':'0'); $('soundBtn').textContent=soundOn?'🔊':'🔇'; }
-function liteMode(){ document.body.classList.toggle('lite'); toast('تم تبديل الوضع الخفيف'); }
+function toggleSound(){ soundOn=!soundOn; localStorage.setItem('digaSound',soundOn?'1':'0'); $('soundBtn').textContent=soundOn?'🔊':'🔇'; syncSettingsUI(); }
+function liteMode(){ document.body.classList.toggle('lite'); toast('تم تبديل الوضع الخفيف','info'); }
 function support(){ tg?.openTelegramLink('https://t.me/'+(bot||'DiGaBot')); }
 function chan2(){ if(window._chan2) tg?.openTelegramLink('https://t.me/'+window._chan2); setTimeout(()=>post('/api/channel2/claim'),2500); }
 
@@ -1033,7 +1122,7 @@ function challengeCreate(){
   openModal('⚔️ إنشاء تحدي',`<input id="mTo" placeholder="ID الصديق (اختياري)"/><input id="mAmt" type="number" value="100" placeholder="المبلغ 50-1000"/>`,async()=>{
     const to=$('mTo').value.trim(), amount=+$('mAmt').value; closeModal();
     const d=await api('/api/challenge/create', to?{to,amount}:{});
-    apply(d); toast(d.message||errMsg(d));
+    apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');
   });
 }
 function challengeAccept(){
@@ -1041,7 +1130,7 @@ function challengeAccept(){
     const code=$('mCode').value.trim(); closeModal();
     if(!code) return;
     const d=await api('/api/challenge/accept',{code});
-    apply(d); toast(d.message||errMsg(d));
+    apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');
   });
 }
 function challengeFriend(){ challengeCreate(); }
@@ -1050,51 +1139,51 @@ function acceptChallenge(){
     const from=$('mFrom').value.trim(); closeModal();
     if(!from) return;
     const d=await api('/api/challenge/accept',{from});
-    apply(d); toast(d.message||errMsg(d));
+    apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');
   });
 }
 function gift(){
   openModal('🎁 إرسال هدية',`<input id="mTo" placeholder="ID الصديق"/><input id="mAmt" type="number" value="50" placeholder="عدد النقاط"/>`,async()=>{
     const to=$('mTo').value.trim(), amount=+$('mAmt').value; closeModal();
     const d=await api('/api/gift',{to,amount});
-    apply(d); toast(d.message||errMsg(d));
+    apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');
   });
 }
 function broadcast(){
   openModal('📣 رسالة جماعية',`<input id="mTxt" placeholder="نص الرسالة"/>`,async()=>{
     const text=$('mTxt').value.trim(); closeModal();
     const d=await api('/api/admin/broadcast',{text});
-    apply(d); toast(d.message||errMsg(d));
+    apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');
   });
 }
 function announceSet(){
   openModal('📢 شريط إعلان',`<input id="mAnn" placeholder="اتركه فارغاً للحذف"/>`,async()=>{
     const announcement=$('mAnn').value; closeModal();
     const d=await api('/api/admin/settings',{announcement});
-    toast(d.message||errMsg(d));
+    toast(d.message||errMsg(d), d.ok?'ok':'err');
   });
 }
-async function maintToggle(){ const d=await api('/api/admin/settings',{maintenance:true}); toast(d.message||errMsg(d)); }
+async function maintToggle(){ const d=await api('/api/admin/settings',{maintenance:true}); toast(d.message||errMsg(d), d.ok?'ok':'err'); }
 function banUser(){
   openModal('🚫 حظر / رفع حظر',`<input id="mUid" placeholder="ID المستخدم"/>`,async()=>{
     const to=$('mUid').value.trim(); closeModal();
     const d=await api('/api/admin/ban',{to});
-    toast(d.message||errMsg(d));
+    toast(d.message||errMsg(d), d.ok?'ok':'err');
   });
 }
 async function backupDl(){
   const d=await api('/api/admin/backup',{});
-  if(!d.backup) return toast(errMsg(d));
+  if(!d.backup) return toast(errMsg(d),'err');
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(d.backup,null,2)],{type:'application/json'}));
   a.download='diga-backup.json'; a.click();
 }
-async function decideWd(id,decision){ const d=await api('/api/admin/withdraw-decide',{id,decision}); apply(d); toast(d.message||errMsg(d)); }
+async function decideWd(id,decision){ const d=await api('/api/admin/withdraw-decide',{id,decision}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err'); }
 async function claimRandomBox(){ $('randomBox').style.display='none'; post('/api/random-box'); }
 async function buyStars(pack){
   const d=await api('/api/stars/invoice',{pack});
-  if(d.invoice && tg?.openInvoice) tg.openInvoice(d.invoice,st=>{ if(st==='paid'){ toast('⭐ تم الدفع'); setTimeout(()=>post('/api/session'),1200); } });
-  else toast(errMsg(d));
+  if(d.invoice && tg?.openInvoice) tg.openInvoice(d.invoice,st=>{ if(st==='paid'){ toast('⭐ تم الدفع','ok'); setTimeout(()=>post('/api/session'),1200); } });
+  else toast(errMsg(d),'err');
 }
 function shareResult(){
   const c=document.createElement('canvas'); c.width=720; c.height=400; const x=c.getContext('2d');
@@ -1151,6 +1240,9 @@ function render(){
   $('checkBtn').disabled = S.lastCheckinDate === todayDZ();
   $('chanBtn').disabled = !!S.claimed?.join_channel;
 
+  const canClaimAny = (!box.openedToday && box.ready) || (chal.completed && !chal.claimed) || (S.lastCheckinDate !== todayDZ()) || (S.dailyLuckCardClaimedDate !== todayDZ());
+  if ($('notifDot')) $('notifDot').style.display = canClaimAny ? 'block' : 'none';
+
   $('achs').innerHTML = achs.map(a=>`<div class="task"><span>${esc(a.title)}<br/><span class="muted">+${a.reward} (${Math.min(a.current,a.target)}/${a.target})</span></span><button class="btn ach-claim" data-ach-id="${esc(a.id)}" ${a.claimed||!a.unlocked?'disabled':''}>${a.claimed?'مستلم':'استلام'}</button></div>`).join('');
   $('reqBal').innerHTML = `الرصيد<br/>${b.toLocaleString()}/250,000`;
   $('reqAds').innerHTML = `إعلانات<br/>${S.totalAdsWatched||0}/50`;
@@ -1159,6 +1251,7 @@ function render(){
 }
 
 function renderHome(d){
+  if (!d) return;
   if (d.title) $('titleTxt').textContent = d.title;
   if (d.level){
     const pct = Math.min(100, (d.level.xp||0)/(d.level.xpNeed||200)*100);
@@ -1175,7 +1268,8 @@ function renderHome(d){
   $('winsTxt').textContent = `أرباح اليوم: ${d.winsToday||0}/3`;
   if (d.events?.length) $('eventsTxt').textContent = '✨ '+d.events[0].text;
   if (d.ledger?.length){
-    const todayEarn = d.ledger.filter(x=>x.amount>0 && new Date(x.at*1000).toDateString()===new Date().toDateString()).reduce((t,x)=>t+x.amount,0);
+    const today = todayDZ();
+    const todayEarn = d.ledger.filter(x=>x.amount>0 && new Date((x.at||0)*1000+3600000).toISOString().slice(0,10)===today).reduce((t,x)=>t+x.amount,0);
     $('todayEarn').textContent = '+'+todayEarn;
     $('goalTxt').textContent = Math.min(todayEarn,500)+'/500';
     $('goalFill').style.width = Math.min(100, todayEarn/5)+'%';
@@ -1187,6 +1281,9 @@ function renderHome(d){
   if (d.publicWithdraws?.length){
     $('pubWds').innerHTML = d.publicWithdraws.map(w=>`<div class="task"><span>${esc(w.name)}</span><span>${Number(w.amount||0).toLocaleString()} · ${esc(w.status)}</span></div>`).join('');
   }
+  if (d.withdraws?.length){
+    $('wds').innerHTML = d.withdraws.map(w=>`<div class="task"><span>${Number(w.amount).toLocaleString()} (${esc(w.usdt_amount)} USDT)</span><span>${esc(w.status)}</span></div>`).join('');
+  }
   if (d.friends){
     $('friendsList').innerHTML = d.friends.map(f=>`<div class="task"><span>👤 ${esc(f.name)}</span><b>${Number(f.balance).toLocaleString()}</b></div>`).join('') || '<p class="muted">لا يوجد مدعوون بعد</p>';
   }
@@ -1194,7 +1291,7 @@ function renderHome(d){
   if (d.isAdmin && d.admin){
     $('adminCard').style.display='block';
     $('adminTxt').textContent = `مستخدمون ${d.admin.users} · إعلانات اليوم ${d.admin.adsToday} · سحب معلق ${d.admin.pendingWithdraws}`;
-    $('adminWds').innerHTML = (d.admin.recentWithdraws||[]).filter(w=>w.status==='pending').map(w=>`<div class="task"><span>${esc(w.user_name||'')} ${w.amount}</span><span><button class="btn" style="width:auto;min-height:30px;padding:2px 10px" onclick="decideWd('${w.id}','approved')">قبول</button> <button class="btn sec" style="width:auto;min-height:30px;padding:2px 10px" onclick="decideWd('${w.id}','rejected')">رفض</button></span></div>`).join('');
+    $('adminWds').innerHTML = (d.admin.recentWithdraws||[]).filter(w=>w.status==='pending').map(w=>`<div class="task"><span>${esc(w.user_name||'')} ${w.amount}</span><span><button class="btn" style="width:auto;min-height:30px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','approved')">قبول</button> <button class="btn sec" style="width:auto;min-height:30px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','rejected')">رفض</button></span></div>`).join('');
   }
   const rq=$('refQr'), rv=$('ref').value;
   if (rq && rv.startsWith('https://') && rq.dataset.v !== rv){
@@ -1204,17 +1301,25 @@ function renderHome(d){
   }
 }
 
+function syncSettingsUI(){
+  const c0 = document.querySelector('[data-set="0"]');
+  const c1 = document.querySelector('[data-set="1"]');
+  const c2 = document.querySelector('[data-set="2"]');
+  if (c0) c0.checked = soundOn;
+  if (c1) c1.checked = hapticOn;
+  if (c2) c2.checked = notifyOn;
+  $('soundBtn').textContent = soundOn ? '🔊' : '🔇';
+}
+
 async function initSession(){
   if (!init()){ $('user').textContent='افتح من تيليغرام'; return; }
   const d = await api('/api/session',{device:navigator.userAgent+'|'+screen.width+'x'+screen.height});
   if (!d.ok){ $('user').textContent='خطأ جلسة'; return; }
   bot = d.botUsername || '';
   channel = d.channel || channel;
+  homeMeta = d;
   apply(d);
   renderHome(d);
-  if (d.withdraws?.length){
-    $('wds').innerHTML = d.withdraws.map(w=>`<div class="task"><span>${Number(w.amount).toLocaleString()} (${esc(w.usdt_amount)} USDT)</span><span>${esc(w.status)}</span></div>`).join('');
-  }
   const sp = tg?.initDataUnsafe?.start_param || '';
   if (sp.startsWith('ref_') && !S.referredBy){
     const r = await api('/api/referral',{referrerId:sp.slice(4)});
@@ -1239,6 +1344,16 @@ async function initSession(){
   };
   sel.onchange = applyAccent;
   applyAccent();
+  document.querySelectorAll('[data-set]').forEach(cb => {
+    cb.onchange = () => {
+      const idx = cb.dataset.set;
+      if (idx==='0'){ soundOn=cb.checked; localStorage.setItem('digaSound',soundOn?'1':'0'); }
+      if (idx==='1'){ hapticOn=cb.checked; localStorage.setItem('digaHaptic',hapticOn?'1':'0'); vibe('impact'); }
+      if (idx==='2'){ notifyOn=cb.checked; localStorage.setItem('digaNotify',notifyOn?'1':'0'); }
+      syncSettingsUI();
+    };
+  });
+  syncSettingsUI();
   const u = tg?.initDataUnsafe?.user;
   if (u?.photo_url){ $('avatar').src = u.photo_url; $('avatarWrap').style.display = 'inline-block'; }
 })();
@@ -1250,7 +1365,10 @@ setTimeout(() => {
 
 buildPills();
 loadPrefs();
-if (!soundOn) $('soundBtn').textContent='🔇';
+try{
+  const last = localStorage.getItem('lastPage');
+  if (last && last !== 'home') page(last, null, false);
+}catch{}
 initSession();
 </script>
 </body>
