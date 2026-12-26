@@ -57,6 +57,7 @@ ACHIEVEMENTS_DEF = [
 RANKS = [(0, "🥉 برونزي"), (2500, "🥈 فضي"), (5000, "🥇 ذهبي"), (10000, "💠 بلاتيني"), (25000, "💎 ماسي")]
 
 DB_LOCK = threading.RLock()
+MARKET_LOCK = threading.RLock()
 _USERS_CACHE = None
 _USER_LOCKS = {}
 _RATE_BUCKETS = {}
@@ -515,26 +516,27 @@ _market = {k: {"price": v["price"], "hist": [], "last": 0} for k, v in ASSETS.it
 
 
 def market_tick(asset):
-    m = _market[asset]
-    cfg = ASSETS[asset]
-    now = int(time.time())
-    if not m["hist"]:
-        p = cfg["price"]
-        for t in range(now - 9000, now + 1):
-            p = max(p + _rng.gauss(0, cfg["vol"]), cfg["vol"])
-            m["hist"].append([t, round(p, cfg["dec"] + 2)])
-        m["price"] = m["hist"][-1][1]
-        m["last"] = now
+    with MARKET_LOCK:
+        m = _market[asset]
+        cfg = ASSETS[asset]
+        now = int(time.time())
+        if not m["hist"]:
+            p = cfg["price"]
+            for t in range(now - 9000, now + 1):
+                p = max(p + _rng.gauss(0, cfg["vol"]), cfg["vol"])
+                m["hist"].append([t, round(p, cfg["dec"] + 2)])
+            m["price"] = m["hist"][-1][1]
+            m["last"] = now
+            return m
+        steps = min(max(0, now - m["last"]), 300)
+        for i in range(steps):
+            drift = _rng.gauss(0, cfg["vol"]) + (cfg["price"] - m["price"]) * 0.002
+            m["price"] = max(m["price"] + drift, cfg["vol"])
+            m["hist"].append([m["last"] + i + 1, round(m["price"], cfg["dec"] + 2)])
+        if steps:
+            m["last"] = now
+            m["hist"] = m["hist"][-9000:]
         return m
-    steps = min(now - m["last"], 300)
-    for i in range(steps):
-        drift = _rng.gauss(0, cfg["vol"]) + (cfg["price"] - m["price"]) * 0.002
-        m["price"] = max(m["price"] + drift, cfg["vol"])
-        m["hist"].append([m["last"] + i + 1, round(m["price"], cfg["dec"] + 2)])
-    if steps:
-        m["last"] = now
-        m["hist"] = m["hist"][-9000:]
-    return m
 
 
 def trade_state_payload(asset=None, tf=15):
@@ -542,33 +544,35 @@ def trade_state_payload(asset=None, tf=15):
     now = int(time.time())
     for k, v in ASSETS.items():
         m = market_tick(k)
-        hh = m["hist"][-60:]
-        rng = (max(x[1] for x in hh) - min(x[1] for x in hh)) / (m["price"] or 1) if hh else 0
+        with MARKET_LOCK:
+            hist_copy = list(m["hist"])
+            price_now = m["price"]
+        hh = hist_copy[-60:]
+        rng = (max(x[1] for x in hh) - min(x[1] for x in hh)) / (price_now or 1) if hh else 0
         candles = []
         if k == asset:
             step = max(1, int(tf or 15))
-            hist = m["hist"]
             start = (now // step - 27) * step
             buckets = {}
-            for t, val in hist:
+            for t, val in hist_copy:
                 b = (t // step) * step
                 if b < start:
                     continue
                 c = buckets.get(b)
                 if c:
                     c["c"] = val
-                    c["h"] = max(c["h"], val)
-                    c["l"] = min(c["l"], val)
+                    c["h"] = max(c["h"], c["o"], val)
+                    c["l"] = min(c["l"], c["o"], val)
                 else:
                     buckets[b] = {"t": b, "o": val, "c": val, "h": val, "l": val}
             candles = [buckets[b] for b in sorted(buckets)][-28:]
         out[k] = {
             "name": v["name"],
-            "price": m["price"],
+            "price": price_now,
             "dec": v["dec"],
             "hot": rng > 0.0015,
             "candles": candles,
-            "hist": m["hist"][-120:] if k == asset else [],
+            "hist": hist_copy[-120:] if k == asset else [],
             "serverTime": now,
         }
     return out
@@ -659,7 +663,7 @@ def is_weekend():
     return datetime.now(DZ).weekday() >= 5
 
 
-def earn(u, amount):
+def earn(u, amount, reason="مكافأة"):
     t = today_str()
     if u.get("earnedDate") != t:
         u["earnedDate"] = t
@@ -669,7 +673,7 @@ def earn(u, amount):
     allowed = max(0, min(amount, DAILY_EARN_CAP - int(u.get("earnedToday") or 0)))
     u["earnedToday"] = int(u.get("earnedToday") or 0) + allowed
     u["balance"] = int(u.get("balance") or 0) + allowed
-    log_move(u, allowed, "مكافأة")
+    log_move(u, allowed, reason)
     return allowed
 
 
@@ -682,6 +686,7 @@ def pay_referrer(u, users, amount):
         cut = max(1, int(amount * (0.15 if int(r.get("refCount") or 0) >= 10 else 0.10)))
         r["balance"] = int(r.get("balance") or 0) + cut
         r["refEarn"] = int(r.get("refEarn") or 0) + cut
+        log_move(r, cut, "عمولة إحالة")
         save_user(r, users)
 
 
@@ -1043,6 +1048,7 @@ class Handler(BaseHTTPRequestHandler):
             u.update(pendingStageBurst=None, currentStage=stage + 1, stageClicks=0, lastStageBurstReward=base + boss, lastStageBurstDoubled=False)
             count_ad(u)
             u["balance"] += total
+            log_move(u, total, "انفجار مرحلة")
             self.reply(u, users, {"reward": total, "message": f"+{total} نقطة"})
             return
         if path == "/api/stage-burst/double-ad":
@@ -1056,6 +1062,7 @@ class Handler(BaseHTTPRequestHandler):
             u["lastStageBurstDoubled"] = True
             count_ad(u)
             u["balance"] += bonus
+            log_move(u, bonus, "مضاعفة مرحلة")
             self.reply(u, users, {"reward": bonus, "message": f"+{bonus} نقطة"})
             return
         if path == "/api/spin":
@@ -1071,7 +1078,7 @@ class Handler(BaseHTTPRequestHandler):
                     u["wheelMilestoneReady"] = True
             idx, prize = pick_wheel()
             bonus, note = surprise()
-            total = earn(u, prize["coins"] + bonus)
+            total = earn(u, prize["coins"] + bonus, "عجلة الحظ")
             self.reply(u, users, {"prize": prize, "prizeIndex": idx, "reward": total, "message": f"+{total} نقطة" + (f" ({note})" if note else "")})
             return
         if path == "/api/spin/grant-ad":
@@ -1096,6 +1103,7 @@ class Handler(BaseHTTPRequestHandler):
             u.update(wheelMilestoneReady=False, wheelMilestoneSpins=0)
             count_ad(u)
             u["balance"] += WHEEL_MILESTONE_REWARD
+            log_move(u, WHEEL_MILESTONE_REWARD, "جائزة 5 لفات")
             self.reply(u, users, {"reward": WHEEL_MILESTONE_REWARD, "message": "+30 نقطة"})
             return
         if path == "/api/mystery-box/open":
@@ -1106,6 +1114,7 @@ class Handler(BaseHTTPRequestHandler):
             reward = 30 + bonus
             u.update(boxOpenedToday=True, lastBoxCoinsReward=reward)
             u["balance"] += reward
+            log_move(u, reward, "صندوق اليوم")
             self.reply(u, users, {"reward": reward, "message": f"+{reward} نقطة"})
             return
         if path == "/api/mystery-box/double-ad":
@@ -1119,6 +1128,7 @@ class Handler(BaseHTTPRequestHandler):
             u["boxDoubledToday"] = True
             count_ad(u)
             u["balance"] += bonus
+            log_move(u, bonus, "مضاعفة الصندوق")
             self.reply(u, users, {"reward": bonus, "message": f"+{bonus} نقطة"})
             return
         if path == "/api/daily-challenge/claim":
@@ -1130,6 +1140,7 @@ class Handler(BaseHTTPRequestHandler):
             reward = DAILY_CHALLENGE_REWARD + bonus
             u["dailyChallengeClaimedDate"] = today_str()
             u["balance"] += reward
+            log_move(u, reward, "تحدي اليوم")
             self.reply(u, users, {"reward": reward, "message": f"+{reward} نقطة"})
             return
         if path == "/api/daily-luck-card/claim":
@@ -1150,6 +1161,7 @@ class Handler(BaseHTTPRequestHandler):
                 hit = price >= lo["target"] if lo.get("above") else price <= lo["target"]
                 if hit and u["balance"] >= lo["amount"] and len(u.get("pendingTrades") or []) < MAX_OPEN_TRADES:
                     u["balance"] -= lo["amount"]
+                    log_move(u, -lo["amount"], "أمر معلق")
                     u["limitOrder"] = None
                     u.setdefault("pendingTrades", []).append({
                         "id": uuid.uuid4().hex, "asset": lo["asset"], "direction": lo["direction"],
@@ -1225,6 +1237,8 @@ class Handler(BaseHTTPRequestHandler):
                     if int(u.get("tradesWon") or 0) + int(u.get("tradesLost") or 0) <= 3:
                         payout, result = tr["amount"], "protected"
                 u["balance"] += payout
+                if payout > 0:
+                    log_move(u, payout, "تسوية صفقة")
                 if result == "win":
                     pay_referrer(u, users, payout - tr["amount"])
                     u["lastWinProfit"] = payout - tr["amount"]
@@ -1245,7 +1259,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(u, "not_ready")
                 return
             u["weeklyClaimedWeek"] = week_key()
-            got = earn(u, 300)
+            got = earn(u, 300, "مهمة أسبوعية")
             self.reply(u, users, {"reward": got, "message": "+" + str(got) + " مهمة أسبوعية ✅"})
             return
         if path == "/api/surprise/claim":
@@ -1253,7 +1267,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(u, "not_available")
                 return
             u["surpriseDate"] = today_str()
-            got = earn(u, 40)
+            got = earn(u, 40, "صندوق المفاجأة")
             self.reply(u, users, {"reward": got, "message": "🎁 صندوق المفاجأة +" + str(got)})
             return
         if path == "/api/channel2/claim":
@@ -1261,7 +1275,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(u, "not_available")
                 return
             u["channel2Claimed"] = True
-            got = earn(u, 30)
+            got = earn(u, 30, "مهمة القناة الثانية")
             self.reply(u, users, {"reward": got, "message": "+" + str(got) + " مهمة القناة الثانية"})
             return
         if path == "/api/challenge/create":
@@ -1283,6 +1297,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(u, "insufficient_balance")
                 return
             u["balance"] -= 25
+            log_move(u, -25, "إنشاء تحدي")
             code = uuid.uuid4().hex[:6].upper()
             u["challenge"] = {"code": code, "bet": 25, "startBalance": u["balance"], "opponent": "", "endsAt": 0}
             self.reply(u, users, {"message": "كود التحدي: " + code, "challenge": u["challenge"]})
@@ -1314,6 +1329,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(u, "challenge_not_found")
                 return
             u["balance"] -= 25
+            log_move(u, -25, "قبول تحدي")
             ends = int(time.time()) + 86400
             u["challenge"] = {"code": code, "bet": 25, "startBalance": u["balance"], "opponent": str(rival.get("user_id")), "endsAt": ends}
             rival["challenge"]["opponent"] = uid
@@ -1352,6 +1368,7 @@ class Handler(BaseHTTPRequestHandler):
             rival_gain = (rival["balance"] - int((rival.get("challenge") or {}).get("startBalance") or rival["balance"])) if rival else -10**9
             if my_gain >= rival_gain:
                 u["balance"] += 50
+                log_move(u, 50, "فوز تحدي")
                 msg = "ربحت التحدي +50 🏆"
             else:
                 msg = "خسرت التحدي، حظ أوفر"
@@ -1366,7 +1383,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(u, "not_ready")
                 return
             u["tradeMissionDate"] = today_str()
-            got = earn(u, 50)
+            got = earn(u, 50, "مهمة تداول")
             self.reply(u, users, {"reward": got, "message": "+" + str(got) + " مهمة تداول ✅"})
             return
         if path == "/api/price-alert":
@@ -1435,6 +1452,7 @@ class Handler(BaseHTTPRequestHandler):
             frac = 1 - left / total
             payout = int(tr["amount"] * (1 + float(tr.get("payoutRate") or 0.8) * frac)) if winning else int(tr["amount"] * (1 - frac) * 0.7)
             u["balance"] += payout
+            log_move(u, payout, "إغلاق مبكر")
             u["pendingTrades"] = pend
             self.reply(u, users, {"message": f"إغلاق مبكر: +{payout}", "payout": payout})
             return
@@ -1458,6 +1476,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(u, "no_balance")
                 return
             u["balance"] -= 100
+            log_move(u, -100, "تجميد سلسلة")
             u["streakFreeze"] = int(u.get("streakFreeze") or 0) + 1
             self.reply(u, users, {"message": "🧊 تم تفعيل تجميد السلسلة"})
             return
@@ -1661,6 +1680,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.fail(u, "insufficient_balance")
                     return
                 u["balance"] -= price
+                log_move(u, -price, "شراء ثيم")
                 owned = owned + [tid]
                 u["ownedThemes"] = owned
             u["theme"] = tid
@@ -1674,6 +1694,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             u["claimedAchievements"][aid] = True
             u["balance"] += a["reward"]
+            log_move(u, a["reward"], "إنجاز")
             self.reply(u, users, {"reward": a["reward"], "message": f"+{a['reward']} نقطة"})
             return
         if path == "/api/upgrade":
@@ -1681,11 +1702,13 @@ class Handler(BaseHTTPRequestHandler):
             costs = upgrade_costs(u)
             if typ == "ad_spin_cap" and int(u["adSpinCap"]) < 7 and u["balance"] >= costs[typ]:
                 u["balance"] -= costs[typ]
+                log_move(u, -costs[typ], "ترقية عجلة")
                 u["adSpinCap"] += 1
                 self.reply(u, users, {"message": "تمت الترقية ✅"})
                 return
             if typ == "stage_step" and int(u["stageStep"]) > 400 and u["balance"] >= costs[typ]:
                 u["balance"] -= costs[typ]
+                log_move(u, -costs[typ], "ترقية مراحل")
                 u["stageStep"] -= 50
                 self.reply(u, users, {"message": "تمت الترقية ✅"})
                 return
@@ -1718,6 +1741,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 u["claimed"]["join_channel"] = True
                 u["balance"] += 50
+                log_move(u, 50, "انضمام للقناة")
                 self.reply(u, users, {"reward": 50, "message": "+50 نقطة"})
                 return
             if task == "watch_ad":
@@ -1725,7 +1749,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.fail(u, "ad_not_verified")
                     return
                 count_ad(u)
-                got = earn(u, 70 if int(u.get("checkinStreak") or 0) >= 3 else 50)
+                got = earn(u, 70 if int(u.get("checkinStreak") or 0) >= 3 else 50, "مشاهدة إعلان")
                 pay_referrer(u, users, got)
                 self.reply(u, users, {"reward": got, "message": ("+" + str(got) + " نقطة") if got else "وصلت حد الربح اليومي"})
                 return
@@ -1745,11 +1769,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             u["referredBy"] = ref
             ref_user["refCount"] = int(ref_user.get("refCount") or 0) + 1
-            ref_user["refEarn"] = int(ref_user.get("refEarn") or 0) + 50
-            ref_user["balance"] += 50
-            if ref_user["refCount"] in (5, 10, 25):
-                ref_user["balance"] += ref_user["refCount"] * 20
-                ref_user["refEarn"] += ref_user["refCount"] * 20
+            bonus = 50 + (ref_user["refCount"] * 20 if ref_user["refCount"] in (5, 10, 25) else 0)
+            ref_user["refEarn"] = int(ref_user.get("refEarn") or 0) + bonus
+            ref_user["balance"] += bonus
+            log_move(ref_user, bonus, "مكافأة إحالة")
             save_user(ref_user, users)
             self.reply(u, users, {"message": "تم ربط الإحالة ✅"})
             return
