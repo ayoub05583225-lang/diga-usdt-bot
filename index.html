@@ -535,6 +535,10 @@ body.lite *{animation:none!important;transition:none!important}
         <div id="resultPop" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:30px;font-weight:900;z-index:4;text-shadow:0 4px 18px #000"></div>
         <canvas id="chart" width="420" height="210"></canvas>
       </div>
+      <div class="row muted" style="margin-top:4px">
+        <span><b style="color:#38bdf8">— MA7</b> · <b style="color:#f59e0b">— MA25</b></span>
+        <span>خط الدخول أخضر/أحمر عند فتح الصفقة</span>
+      </div>
 
       <div class="row" style="margin-top:8px">
         <input id="tradeAmount" type="number" value="50" style="width:36%;margin:0" oninput="previewProfit()"/>
@@ -732,12 +736,12 @@ function page(p, btn){
 }
 
 async function api(path, body={}){
+  const needsIdem = ['/api/withdraw','/api/trade/open','/api/gift','/api/stars/invoice'].includes(path);
+  const idemKey = needsIdem ? (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random()) : '';
   try{
-    const r = await fetch(path, {
-      method:'POST',
-      headers:{'Content-Type':'application/json','X-Telegram-Init-Data':init()},
-      body:JSON.stringify(body),
-    });
+    const headers = {'Content-Type':'application/json','X-Telegram-Init-Data':init()};
+    if (idemKey) headers['X-Idempotency-Key'] = idemKey;
+    const r = await fetch(path, {method:'POST', headers, body:JSON.stringify(body)});
     const d = await r.json().catch(()=>({}));
     if (!r.ok) return {ok:false, error:d.error||`http_${r.status}`, ...d};
     return d;
@@ -840,8 +844,13 @@ function preview(){
   const u = a / 50000;
   $('prev').textContent = u.toFixed(3)+' USDT' + ($('method').value==='ccp' ? ` (~${Math.round(u*240)} د.ج)` : '');
 }
-async function withdraw(){
-  await post('/api/withdraw',{method:$('method').value,wallet:$('wallet').value.trim(),amount:+$('amount').value,fast:!!$('fastWd')?.checked});
+function withdraw(){
+  const method=$('method').value, wallet=$('wallet').value.trim(), amount=+$('amount').value||0, fast=!!$('fastWd')?.checked;
+  const fee=fast?Math.round(amount*.02):0, net=Math.max(0,amount-fee);
+  openModal('تأكيد طلب السحب',`<p class="muted">الطريقة: <b>${esc(method.toUpperCase())}</b><br/>الرسوم: <b>${fee.toLocaleString()}</b><br/>الصافي: <b>${(net/50000).toFixed(3)} USDT</b></p>`,async()=>{
+    closeModal();
+    await post('/api/withdraw',{method,wallet,amount,fast});
+  });
 }
 async function leader(){
   try{
@@ -882,6 +891,18 @@ async function tradeState(){
   if (pendingTrades.some(t => Date.now()/1000 >= t.expiresAt)) settleTrade();
 }
 
+function drawMA(ctx, candles, period, color, y, cw){
+  ctx.strokeStyle=color; ctx.lineWidth=1.4; ctx.beginPath();
+  let started=false;
+  for(let i=0;i<candles.length;i++){
+    if(i+1<period) continue;
+    const avg=candles.slice(i+1-period,i+1).reduce((s,c)=>s+c.c,0)/period;
+    const x=i*cw+cw/2;
+    if(!started){ ctx.moveTo(x,y(avg)); started=true; } else ctx.lineTo(x,y(avg));
+  }
+  ctx.stroke();
+}
+
 function drawChart(){
   let a = assets[$('asset').value];
   if (!a || !a.hist?.length){
@@ -903,12 +924,24 @@ function drawChart(){
   const hi=Math.max(...candles.map(c=>c.h)), lo=Math.min(...candles.map(c=>c.l)), pad=(hi-lo)*.14||1;
   const y=p=>H-(p-(lo-pad))/((hi+pad)-(lo-pad))*H, cw=W/candles.length;
   const alt=localStorage.getItem('candleAlt')==='1';
-  candles.forEach((c,i)=>{
-    const x=i*cw+cw/2, up=c.c>=c.o;
-    ctx.strokeStyle=ctx.fillStyle=up?(alt?'#22d3ee':'#4ade80'):(alt?'#f472b6':'#f87171');
-    ctx.beginPath(); ctx.moveTo(x,y(c.h)); ctx.lineTo(x,y(c.l)); ctx.stroke();
-    const top=y(Math.max(c.o,c.c)), bot=y(Math.min(c.o,c.c));
-    ctx.fillRect(x-cw*.32, top, cw*.64, Math.max(2,bot-top));
+  if (window._line){
+    ctx.strokeStyle='#22d3ee'; ctx.lineWidth=2; ctx.beginPath();
+    candles.forEach((c,i)=>{ const x=i*cw+cw/2; i?ctx.lineTo(x,y(c.c)):ctx.moveTo(x,y(c.c)); });
+    ctx.stroke();
+  }else{
+    candles.forEach((c,i)=>{
+      const x=i*cw+cw/2, up=c.c>=c.o;
+      ctx.strokeStyle=ctx.fillStyle=up?(alt?'#22d3ee':'#4ade80'):(alt?'#f472b6':'#f87171');
+      ctx.beginPath(); ctx.moveTo(x,y(c.h)); ctx.lineTo(x,y(c.l)); ctx.stroke();
+      const top=y(Math.max(c.o,c.c)), bot=y(Math.min(c.o,c.c));
+      ctx.fillRect(x-cw*.32, top, cw*.64, Math.max(2,bot-top));
+    });
+  }
+  drawMA(ctx,candles,7,'#38bdf8',y,cw);
+  drawMA(ctx,candles,25,'#f59e0b',y,cw);
+  pendingTrades.filter(t=>t.asset===$('asset').value).forEach(t=>{
+    ctx.strokeStyle=t.direction==='up'?'#4ade80':'#f87171';
+    ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(0,y(t.entryPrice)); ctx.lineTo(W,y(t.entryPrice)); ctx.stroke(); ctx.setLineDash([]);
   });
   const first=candles[0].o;
   $('trendTxt').textContent = a.price>=first?'⬆ صاعد':'⬇ هابط';
