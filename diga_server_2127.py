@@ -1,852 +1,1815 @@
 import glob
-import gzip,hashlib,hmac,json,os,threading,time,urllib.error,urllib.parse,urllib.request,uuid
-from datetime import datetime,timezone,timedelta
-from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+import gzip, hashlib, hmac, json, os, threading, time, urllib.error, urllib.parse, urllib.request, uuid
+from datetime import datetime, timezone, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import random as _random
 
-BOT_TOKEN=os.environ.get("BOT_TOKEN","").strip()
-BOT_USERNAME=os.environ.get("BOT_USERNAME","").strip().lstrip("@")
-PORT=int(os.environ.get("PORT","8080"))
-DB_FILE=os.environ.get("DB_FILE","diga_db.json")
-WITHDRAWS_FILE=os.environ.get("WITHDRAWS_FILE","withdraws.json")
-AUDIT_FILE=os.environ.get("AUDIT_FILE","diga_audit.json")
-SUPABASE_URL=os.environ.get("SUPABASE_URL","").strip().rstrip("/")
-SUPABASE_KEY=os.environ.get("SUPABASE_KEY","").strip()
-USERS_TABLE=os.environ.get("SUPABASE_USERS_TABLE","users").strip() or "users"
-WITHDRAWS_TABLE=os.environ.get("SUPABASE_WITHDRAWS_TABLE","diga_withdraws").strip() or "diga_withdraws"
-CHANNEL_USERNAME=os.environ.get("CHANNEL_USERNAME","@ayoubhub").strip()
-MIN_WITHDRAW=250000;MIN_ADS_FOR_WITHDRAW=50;MIN_REFS_FOR_WITHDRAW=5
-DAILY_AD_LIMIT=20;POINTS_PER_USDT=50000;DZD_PER_USDT=240
-DAILY_BOX_TAPS=100;DAILY_CHALLENGE_REWARD=25;DAILY_LUCK_CARD_REWARD=20
-WHEEL_MILESTONE_REWARD=30;AD_MIN_SECONDS=3
-WHEEL_PRIZES=[{"label":"+10","coins":10,"weight":24},{"label":"+15","coins":15,"weight":20},{"label":"+25","coins":25,"weight":15},{"label":"+40","coins":40,"weight":8},{"label":"+80","coins":80,"weight":4},{"label":"+20","coins":20,"weight":12},{"label":"+12","coins":12,"weight":14},{"label":"+5","coins":5,"weight":16}]
-ACHIEVEMENTS_DEF=[{"id":"taps_100","title":"100 ضغطة","target":100,"reward":30,"metric":"clicks"},{"id":"taps_500","title":"500 ضغطة","target":500,"reward":80,"metric":"clicks"},{"id":"taps_1500","title":"1,500 ضغطة","target":1500,"reward":200,"metric":"clicks"},{"id":"ads_10","title":"مشاهدة 10 إعلانات","target":10,"reward":50,"metric":"totalAdsWatched"},{"id":"ads_50","title":"مشاهدة 50 إعلاناً","target":50,"reward":200,"metric":"totalAdsWatched"},{"id":"refs_1","title":"إحالة صديق واحد","target":1,"reward":50,"metric":"refCount"},{"id":"refs_5","title":"إحالة 5 أصدقاء","target":5,"reward":250,"metric":"refCount"},{"id":"trades_10","title":"ربح 10 صفقات","target":10,"reward":100,"metric":"tradesWon"},{"id":"trades_50","title":"ربح 50 صفقة","target":50,"reward":400,"metric":"tradesWon"},{"id":"bal_5000","title":"الوصول إلى 5,000 نقطة","target":5000,"reward":50,"metric":"balance"}]
-RANKS=[(0,"🥉 برونزي"),(2500,"🥈 فضي"),(5000,"🥇 ذهبي"),(10000,"💠 بلاتيني"),(25000,"💎 ماسي")]
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+BOT_USERNAME = os.environ.get("BOT_USERNAME", "").strip().lstrip("@")
+PORT = int(os.environ.get("PORT", "8080"))
+DB_FILE = os.environ.get("DB_FILE", "diga_db.json")
+WITHDRAWS_FILE = os.environ.get("WITHDRAWS_FILE", "withdraws.json")
+AUDIT_FILE = os.environ.get("AUDIT_FILE", "diga_audit.json")
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
+USERS_TABLE = os.environ.get("SUPABASE_USERS_TABLE", "users").strip() or "users"
+WITHDRAWS_TABLE = os.environ.get("SUPABASE_WITHDRAWS_TABLE", "diga_withdraws").strip() or "diga_withdraws"
+AUDIT_TABLE = os.environ.get("SUPABASE_AUDIT_TABLE", "diga_audit").strip() or "diga_audit"
+CHANNEL_USERNAME = os.environ.get("CHANNEL_USERNAME", "@ayoubhub").strip()
+ADMIN_ID = os.getenv("ADMIN_ID", "").strip()
+CHANNEL2 = os.getenv("CHANNEL2_USERNAME", "").strip().lstrip("@")
 
-DB_LOCK=threading.RLock()
-_USERS_CACHE=None
-_USER_LOCKS={}
-_RATE_BUCKETS={}
-_IDEMPOTENCY={}
-AD_TOKENS={}
-DZ=timezone(timedelta(hours=1))
+MIN_WITHDRAW = 250000
+MIN_ADS_FOR_WITHDRAW = 50
+MIN_REFS_FOR_WITHDRAW = 5
+DAILY_AD_LIMIT = 20
+POINTS_PER_USDT = 50000
+DZD_PER_USDT = 240
+DAILY_BOX_TAPS = 100
+DAILY_CHALLENGE_REWARD = 25
+DAILY_LUCK_CARD_REWARD = 20
+WHEEL_MILESTONE_REWARD = 30
+AD_MIN_SECONDS = 3
+DAILY_EARN_CAP = 2000
+
+WHEEL_PRIZES = [
+    {"label": "+10", "coins": 10, "weight": 24},
+    {"label": "+15", "coins": 15, "weight": 20},
+    {"label": "+25", "coins": 25, "weight": 15},
+    {"label": "+40", "coins": 40, "weight": 8},
+    {"label": "+80", "coins": 80, "weight": 4},
+    {"label": "+20", "coins": 20, "weight": 12},
+    {"label": "+12", "coins": 12, "weight": 14},
+    {"label": "+5", "coins": 5, "weight": 16},
+]
+ACHIEVEMENTS_DEF = [
+    {"id": "taps_100", "title": "100 ضغطة", "target": 100, "reward": 30, "metric": "clicks"},
+    {"id": "taps_500", "title": "500 ضغطة", "target": 500, "reward": 80, "metric": "clicks"},
+    {"id": "taps_1500", "title": "1,500 ضغطة", "target": 1500, "reward": 200, "metric": "clicks"},
+    {"id": "ads_10", "title": "مشاهدة 10 إعلانات", "target": 10, "reward": 50, "metric": "totalAdsWatched"},
+    {"id": "ads_50", "title": "مشاهدة 50 إعلاناً", "target": 50, "reward": 200, "metric": "totalAdsWatched"},
+    {"id": "refs_1", "title": "إحالة صديق واحد", "target": 1, "reward": 50, "metric": "refCount"},
+    {"id": "refs_5", "title": "إحالة 5 أصدقاء", "target": 5, "reward": 250, "metric": "refCount"},
+    {"id": "trades_10", "title": "ربح 10 صفقات", "target": 10, "reward": 100, "metric": "tradesWon"},
+    {"id": "trades_50", "title": "ربح 50 صفقة", "target": 50, "reward": 400, "metric": "tradesWon"},
+    {"id": "bal_5000", "title": "الوصول إلى 5,000 نقطة", "target": 5000, "reward": 50, "metric": "balance"},
+]
+RANKS = [(0, "🥉 برونزي"), (2500, "🥈 فضي"), (5000, "🥇 ذهبي"), (10000, "💠 بلاتيني"), (25000, "💎 ماسي")]
+
+DB_LOCK = threading.RLock()
+_USERS_CACHE = None
+_USER_LOCKS = {}
+_RATE_BUCKETS = {}
+_IDEMPOTENCY = {}
+AD_TOKENS = {}
+DZ = timezone(timedelta(hours=1))
+_rng = _random.SystemRandom()
+
 
 def user_lock(uid):
- with DB_LOCK:
-  lk=_USER_LOCKS.get(str(uid))
-  if lk is None:lk=_USER_LOCKS[str(uid)]=threading.RLock()
-  return lk
+    with DB_LOCK:
+        lk = _USER_LOCKS.get(str(uid))
+        if lk is None:
+            lk = _USER_LOCKS[str(uid)] = threading.RLock()
+        return lk
 
-def rate_allow(uid,path):
- if path in ("/api/tap","/api/trade/state"):return True
- now=time.time();key=f"{uid}:{path}"
- b=[t for t in _RATE_BUCKETS.get(key,[]) if now-t<60]
- if len(b)>=35:_RATE_BUCKETS[key]=b;return False
- b.append(now);_RATE_BUCKETS[key]=b;return True
+
+def rate_allow(uid, path):
+    if path in ("/api/tap", "/api/trade/state"):
+        return True
+    now = time.time()
+    key = f"{uid}:{path}"
+    with DB_LOCK:
+        b = [t for t in _RATE_BUCKETS.get(key, []) if now - t < 60]
+        if len(b) >= 35:
+            _RATE_BUCKETS[key] = b
+            return False
+        b.append(now)
+        _RATE_BUCKETS[key] = b
+        return True
+
 
 def idem_get(key):
- if not key:return None
- e=_IDEMPOTENCY.get(key)
- if not e:return None
- if time.time()-e["at"]>600:_IDEMPOTENCY.pop(key,None);return None
- return e["payload"]
+    if not key:
+        return None
+    with DB_LOCK:
+        e = _IDEMPOTENCY.get(key)
+        if not e:
+            return None
+        if time.time() - e["at"] > 600:
+            _IDEMPOTENCY.pop(key, None)
+            return None
+        return e["payload"]
 
-def idem_set(key,payload):
- if not key:return
- now=time.time()
- for k in [k for k,v in _IDEMPOTENCY.items() if now-v["at"]>600]:_IDEMPOTENCY.pop(k,None)
- _IDEMPOTENCY[key]={"at":now,"payload":payload}
 
-def audit(uid,action,meta=None):
- try:
-  items=read_json(AUDIT_FILE,[])
-  items.insert(0,{"at":int(time.time()),"uid":str(uid),"action":action,"meta":meta or {}})
-  write_json(AUDIT_FILE,items[:1000])
- except Exception:pass
+def idem_set(key, payload):
+    if not key:
+        return
+    now = time.time()
+    with DB_LOCK:
+        for k in [k for k, v in _IDEMPOTENCY.items() if now - v["at"] > 600]:
+            _IDEMPOTENCY.pop(k, None)
+        _IDEMPOTENCY[key] = {"at": now, "payload": payload}
 
-def today_str(): return datetime.now(DZ).strftime("%Y-%m-%d")
-def yesterday_str(): return (datetime.now(DZ)-timedelta(days=1)).strftime("%Y-%m-%d")
-def surprise(chance=10,lo=3,hi=10):
- if int.from_bytes(os.urandom(2),"big")%100>=chance:return 0,""
- b=lo+int.from_bytes(os.urandom(2),"big")%(hi-lo+1);return b,f"مفاجأة: +{b}"
-def stage_reward(n): return n*20+int.from_bytes(os.urandom(4),"big")%61
-def supa_on(): return bool(SUPABASE_URL and SUPABASE_KEY)
-def supa(method,path,payload=None,params=None):
- if not supa_on():return False,None
- q="?" + urllib.parse.urlencode(params) if params else ""
- req=urllib.request.Request(f"{SUPABASE_URL}/rest/v1/{path}{q}",data=json.dumps(payload,ensure_ascii=False).encode() if payload is not None else None,headers={"apikey":SUPABASE_KEY,"Authorization":f"Bearer {SUPABASE_KEY}","Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=representation"},method=method)
- try:
-  with urllib.request.urlopen(req,timeout=8) as r:
-   raw=r.read().decode();return True,json.loads(raw) if raw else None
- except Exception as e: print("[Supabase]",e);return False,None
-def read_json(p,d):
- try:
-  with open(p,encoding="utf-8") as f:
-   x=json.load(f);return x if isinstance(x,type(d)) else d
- except Exception:return d
-def write_json(p,d):
- tmp=f"{p}.{os.getpid()}.{threading.get_ident()}.tmp"
- with open(tmp,"w",encoding="utf-8") as f:json.dump(d,f,ensure_ascii=False,indent=2)
- os.replace(tmp,p)
+
+def today_str():
+    return datetime.now(DZ).strftime("%Y-%m-%d")
+
+
+def yesterday_str():
+    return (datetime.now(DZ) - timedelta(days=1)).strftime("%Y-%m-%d")
+
+
+def surprise(chance=10, lo=3, hi=10):
+    if int.from_bytes(os.urandom(2), "big") % 100 >= chance:
+        return 0, ""
+    b = lo + int.from_bytes(os.urandom(2), "big") % (hi - lo + 1)
+    return b, f"مفاجأة: +{b}"
+
+
+def stage_reward(n):
+    return n * 20 + int.from_bytes(os.urandom(4), "big") % 61
+
+
+def supa_on():
+    return bool(SUPABASE_URL and SUPABASE_KEY)
+
+
+def supa(method, path, payload=None, params=None, prefer="resolution=merge-duplicates,return=representation"):
+    if not supa_on():
+        return False, None
+    q = "?" + urllib.parse.urlencode(params) if params else ""
+    headers = {
+        "apikey": SUPABASE_KEY,
+        "Authorization": f"Bearer {SUPABASE_KEY}",
+        "Content-Type": "application/json",
+    }
+    if method in ("POST", "PATCH"):
+        headers["Prefer"] = prefer
+    req = urllib.request.Request(
+        f"{SUPABASE_URL}/rest/v1/{path}{q}",
+        data=json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None,
+        headers=headers,
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            raw = r.read().decode()
+            return True, json.loads(raw) if raw else None
+    except Exception as e:
+        print("[Supabase]", e)
+        return False, None
+
+
+def _push_audit_supabase(entry):
+    payload = {
+        "uid": str(entry["uid"]),
+        "action": str(entry["action"]),
+        "meta": entry.get("meta") or {},
+        "created_at": datetime.fromtimestamp(int(entry["at"]), tz=timezone.utc).isoformat(),
+    }
+    supa("POST", AUDIT_TABLE, payload=payload, prefer="return=minimal")
+
+
+def audit(uid, action, meta=None):
+    entry = {"at": int(time.time()), "uid": str(uid), "action": str(action), "meta": meta or {}}
+    try:
+        with DB_LOCK:
+            items = read_json(AUDIT_FILE, [])
+            items.insert(0, entry)
+            write_json(AUDIT_FILE, items[:1000])
+    except Exception:
+        pass
+    if supa_on():
+        threading.Thread(target=_push_audit_supabase, args=(entry,), daemon=True).start()
+
+
+def read_json(p, d):
+    try:
+        with open(p, encoding="utf-8") as f:
+            x = json.load(f)
+            return x if isinstance(x, type(d)) else d
+    except Exception:
+        return d
+
+
+def write_json(p, d):
+    tmp = f"{p}.{os.getpid()}.{threading.get_ident()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, p)
+
+
 def _load_all_users_uncached():
- local=read_json(DB_FILE,{})
- if not supa_on():return local
- ok,rows=supa("GET",USERS_TABLE,params={"select":"user_id,data","limit":"5000"})
- if not ok or not isinstance(rows,list):return local
- merged=dict(local)
- for row in rows:
-  uid=str(row.get("user_id") or "");data=row.get("data")
-  if uid and isinstance(data,dict):
-   old=dict(merged.get(uid) or {});old.update(data);old["user_id"]=uid;merged[uid]=old
- return merged
+    local = read_json(DB_FILE, {})
+    if not supa_on():
+        return local
+    ok, rows = supa("GET", USERS_TABLE, params={"select": "user_id,data", "limit": "5000"})
+    if not ok or not isinstance(rows, list):
+        return local
+    merged = dict(local)
+    for row in rows:
+        uid = str(row.get("user_id") or "")
+        data = row.get("data")
+        if uid and isinstance(data, dict):
+            old = dict(merged.get(uid) or {})
+            old.update(data)
+            old["user_id"] = uid
+            merged[uid] = old
+    return merged
+
+
 def load_all_users():
- global _USERS_CACHE
- with DB_LOCK:
-  if _USERS_CACHE is None:_USERS_CACHE=_load_all_users_uncached()
-  return _USERS_CACHE
+    global _USERS_CACHE
+    with DB_LOCK:
+        if _USERS_CACHE is None:
+            _USERS_CACHE = _load_all_users_uncached()
+        return _USERS_CACHE
+
+
 def load_cloud_user(uid):
- if not supa_on():return None
- ok,rows=supa("GET",USERS_TABLE,params={"select":"user_id,data","user_id":f"eq.{uid}","limit":"1"})
- if ok and isinstance(rows,list) and rows and isinstance(rows[0].get("data"),dict):
-  d=rows[0]["data"];d["user_id"]=str(uid);return d
- return None
-def save_user(u,users=None):
- uid=str(u.get("user_id") or "")
- if not uid:return False
- with DB_LOCK:
-  if users is None:users=load_all_users()
-  users[uid]=u;write_json(DB_FILE,users)
- if supa_on():
-  ok,_=supa("POST",USERS_TABLE,payload=[{"user_id":uid,"data":u}]);return ok
- return True
+    if not supa_on():
+        return None
+    ok, rows = supa("GET", USERS_TABLE, params={"select": "user_id,data", "user_id": f"eq.{uid}", "limit": "1"})
+    if ok and isinstance(rows, list) and rows and isinstance(rows[0].get("data"), dict):
+        d = rows[0]["data"]
+        d["user_id"] = str(uid)
+        return d
+    return None
+
+
+def save_user(u, users=None):
+    uid = str(u.get("user_id") or "")
+    if not uid:
+        return False
+    with DB_LOCK:
+        if users is None:
+            users = load_all_users()
+        users[uid] = u
+        write_json(DB_FILE, users)
+    if supa_on():
+        ok, _ = supa("POST", USERS_TABLE, payload=[{"user_id": uid, "data": u}])
+        return ok
+    return True
+
+
 def load_withdraws():
- local=read_json(WITHDRAWS_FILE,[])
- if not supa_on():return local
- ok,rows=supa("GET",WITHDRAWS_TABLE,params={"select":"id,data","order":"created_at.desc","limit":"500"})
- if not ok or not isinstance(rows,list):return local
- out=[];seen=set()
- for r in rows:
-  item=r.get("data")
-  if isinstance(item,dict) and str(item.get("id")) not in seen:seen.add(str(item.get("id")));out.append(item)
- for item in local:
-  if str(item.get("id")) not in seen:out.append(item)
- return out
-def save_withdraw(item,items=None):
- with DB_LOCK:
-  if items is None:items=load_withdraws()
-  items=[x for x in items if str(x.get("id"))!=str(item.get("id"))];items.insert(0,item);write_json(WITHDRAWS_FILE,items)
- if supa_on():
-  ok,_=supa("POST",WITHDRAWS_TABLE,payload={"id":item["id"],"user_id":str(item.get("user_id") or ""),"data":item,"created_at":datetime.now(timezone.utc).isoformat()});return ok
- return True
-def default_user(uid,name="لاعب"):
- t=today_str()
- return {"user_id":str(uid),"name":name or "لاعب","balance":0,"clicks":0,"currentStage":1,"stageClicks":0,"stageStep":500,"dailyBurstStreak":0,"lastStageBurstDate":t,"lastStageBurstReward":0,"lastStageBurstDoubled":False,"pendingStageBurst":None,"dailyTaps":0,"dailyTapDate":t,"adsToday":0,"totalAdsWatched":0,"lastAdDate":t,"freeSpinsToday":1,"adSpinsEarnedToday":0,"lastSpinDate":t,"dailySpinsCount":0,"wheelMilestoneSpins":0,"wheelMilestoneReady":False,"dailyChallengeClaimedDate":"","dailyLuckCardClaimedDate":"","boxOpenedToday":False,"boxDoubledToday":False,"lastBoxCoinsReward":0,"lastBoxDate":t,"adSpinCap":3,"refCount":0,"refEarn":0,"referredBy":"","checkinStreak":0,"lastCheckinDate":"","claimed":{},"claimedAchievements":{},"turboUntil":0,"pendingTrades":[],"tradeHistory":[],"tradesWon":0,"tradesLost":0,"weekKey":"","weekStartBalance":0,"ownedThemes":["holo"],"theme":"holo"}
-def normalize(u,name=None):
- base=default_user(u.get("user_id"),name or u.get("name") or "لاعب")
- for k,v in base.items():u.setdefault(k,v)
- if name and (not u.get("name") or u.get("name")=="لاعب"):u["name"]=name
- t=today_str()
- u["stageStep"]=max(400,min(500,int(u.get("stageStep") or 500)));u["currentStage"]=max(1,int(u.get("currentStage") or 1));u["stageClicks"]=max(0,int(u.get("stageClicks") or 0));u["adSpinCap"]=max(3,min(7,int(u.get("adSpinCap") or 3)))
- if not isinstance(u.get("claimed"),dict):u["claimed"]={}
- if not isinstance(u.get("claimedAchievements"),dict):u["claimedAchievements"]={}
- if u.get("dailyTapDate")!=t:u.update(dailyTapDate=t,dailyTaps=0)
- if u.get("lastStageBurstDate")!=t:u.update(lastStageBurstDate=t,dailyBurstStreak=0,lastStageBurstReward=0,lastStageBurstDoubled=False)
- if u.get("lastAdDate")!=t:u.update(lastAdDate=t,adsToday=0)
- if u.get("lastSpinDate")!=t:u.update(lastSpinDate=t,freeSpinsToday=1,adSpinsEarnedToday=0,dailySpinsCount=0,wheelGrantsToday=1,lastWheelGrant=int(time.time()))
- if u.get("lastBoxDate")!=t:u.update(lastBoxDate=t,boxOpenedToday=False,boxDoubledToday=False,lastBoxCoinsReward=0)
- if u.get("lastCheckinDate") and u.get("lastCheckinDate") not in (t,yesterday_str()):u["checkinStreak"]=0
- u["balance"]=max(0,int(u.get("balance") or 0))
- if not isinstance(u.get("pendingTrades"),list):u["pendingTrades"]=[]
- return touch_week(u)
-def get_user(users,uid,name="لاعب",create=True):
- uid=str(uid);cloud=None if uid in users else load_cloud_user(uid)
- if cloud:
-  old=dict(users.get(uid) or {});old.update(cloud);users[uid]=old
- if uid not in users:
-  if not create:return None
-  users[uid]=default_user(uid,name)
- return normalize(users[uid],name)
+    local = read_json(WITHDRAWS_FILE, [])
+    if not supa_on():
+        return local
+    ok, rows = supa("GET", WITHDRAWS_TABLE, params={"select": "id,data", "order": "created_at.desc", "limit": "500"})
+    if not ok or not isinstance(rows, list):
+        return local
+    out, seen = [], set()
+    for r in rows:
+        item = r.get("data")
+        if isinstance(item, dict) and str(item.get("id")) not in seen:
+            seen.add(str(item.get("id")))
+            out.append(item)
+    for item in local:
+        if str(item.get("id")) not in seen:
+            out.append(item)
+    return out
+
+
+def save_withdraw(item, items=None):
+    with DB_LOCK:
+        if items is None:
+            items = load_withdraws()
+        items = [x for x in items if str(x.get("id")) != str(item.get("id"))]
+        items.insert(0, item)
+        write_json(WITHDRAWS_FILE, items)
+    if supa_on():
+        ok, _ = supa(
+            "POST",
+            WITHDRAWS_TABLE,
+            payload={
+                "id": item["id"],
+                "user_id": str(item.get("user_id") or ""),
+                "data": item,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        return ok
+    return True
+
+
+def default_user(uid, name="لاعب"):
+    t = today_str()
+    return {
+        "user_id": str(uid), "name": name or "لاعب", "balance": 0, "clicks": 0,
+        "currentStage": 1, "stageClicks": 0, "stageStep": 500, "dailyBurstStreak": 0,
+        "lastStageBurstDate": t, "lastStageBurstReward": 0, "lastStageBurstDoubled": False,
+        "pendingStageBurst": None, "dailyTaps": 0, "dailyTapDate": t, "adsToday": 0,
+        "totalAdsWatched": 0, "lastAdDate": t, "freeSpinsToday": 1, "adSpinsEarnedToday": 0,
+        "lastSpinDate": t, "dailySpinsCount": 0, "wheelMilestoneSpins": 0,
+        "wheelMilestoneReady": False, "dailyChallengeClaimedDate": "",
+        "dailyLuckCardClaimedDate": "", "boxOpenedToday": False, "boxDoubledToday": False,
+        "lastBoxCoinsReward": 0, "lastBoxDate": t, "adSpinCap": 3, "refCount": 0,
+        "refEarn": 0, "referredBy": "", "checkinStreak": 0, "lastCheckinDate": "",
+        "claimed": {}, "claimedAchievements": {}, "turboUntil": 0, "pendingTrades": [],
+        "tradeHistory": [], "tradesWon": 0, "tradesLost": 0, "weekKey": "",
+        "weekStartBalance": 0, "ownedThemes": ["holo"], "theme": "holo",
+    }
+
+
+def normalize(u, name=None):
+    base = default_user(u.get("user_id"), name or u.get("name") or "لاعب")
+    for k, v in base.items():
+        u.setdefault(k, v)
+    if name and (not u.get("name") or u.get("name") == "لاعب"):
+        u["name"] = name
+    t = today_str()
+    u["stageStep"] = max(400, min(500, int(u.get("stageStep") or 500)))
+    u["currentStage"] = max(1, int(u.get("currentStage") or 1))
+    u["stageClicks"] = max(0, int(u.get("stageClicks") or 0))
+    u["adSpinCap"] = max(3, min(7, int(u.get("adSpinCap") or 3)))
+    if not isinstance(u.get("claimed"), dict):
+        u["claimed"] = {}
+    if not isinstance(u.get("claimedAchievements"), dict):
+        u["claimedAchievements"] = {}
+    if u.get("dailyTapDate") != t:
+        u.update(dailyTapDate=t, dailyTaps=0)
+    if u.get("lastStageBurstDate") != t:
+        u.update(lastStageBurstDate=t, dailyBurstStreak=0, lastStageBurstReward=0, lastStageBurstDoubled=False)
+    if u.get("lastAdDate") != t:
+        u.update(lastAdDate=t, adsToday=0)
+    if u.get("lastSpinDate") != t:
+        u.update(lastSpinDate=t, freeSpinsToday=1, adSpinsEarnedToday=0, dailySpinsCount=0, wheelGrantsToday=1, lastWheelGrant=int(time.time()))
+    if u.get("lastBoxDate") != t:
+        u.update(lastBoxDate=t, boxOpenedToday=False, boxDoubledToday=False, lastBoxCoinsReward=0)
+    if u.get("lastCheckinDate") and u.get("lastCheckinDate") not in (t, yesterday_str()):
+        u["checkinStreak"] = 0
+    u["balance"] = max(0, int(u.get("balance") or 0))
+    if not isinstance(u.get("pendingTrades"), list):
+        u["pendingTrades"] = []
+    return touch_week(u)
+
+
+def get_user(users, uid, name="لاعب", create=True):
+    uid = str(uid)
+    cloud = None if uid in users else load_cloud_user(uid)
+    if cloud:
+        old = dict(users.get(uid) or {})
+        old.update(cloud)
+        users[uid] = old
+    if uid not in users:
+        if not create:
+            return None
+        users[uid] = default_user(uid, name)
+    return normalize(users[uid], name)
+
+
 def rank_info(b):
- name=RANKS[0][1]
- for th,n in RANKS:
-  if b>=th:name=n
- return {"name":name}
+    name = RANKS[0][1]
+    for th, n in RANKS:
+        if b >= th:
+            name = n
+    return {"name": name}
+
+
 def next_checkin(u):
- t,y=today_str(),yesterday_str()
- streak=max(1,int(u.get("checkinStreak") or 1)) if u.get("lastCheckinDate")==t else int(u.get("checkinStreak") or 0)+1 if u.get("lastCheckinDate")==y else 1
- return min(70,25+(streak-1)*5)
-def upgrade_costs(u):return {"ad_spin_cap":500+max(0,int(u["adSpinCap"])-3)*250,"stage_step":600+max(0,(500-int(u["stageStep"]))//50)*300}
+    t, y = today_str(), yesterday_str()
+    streak = max(1, int(u.get("checkinStreak") or 1)) if u.get("lastCheckinDate") == t else int(u.get("checkinStreak") or 0) + 1 if u.get("lastCheckinDate") == y else 1
+    return min(70, 25 + (streak - 1) * 5)
+
+
+def upgrade_costs(u):
+    return {
+        "ad_spin_cap": 500 + max(0, int(u["adSpinCap"]) - 3) * 250,
+        "stage_step": 600 + max(0, (500 - int(u["stageStep"])) // 50) * 300,
+    }
+
+
 def spin_info(u):
- now=int(time.time())
- nxt=max(0,4*3600-(now-int(u.get("lastWheelGrant") or now))) if int(u.get("freeSpinsToday") or 0)<=0 else 0
- prog=max(0,min(5,int(u.get("wheelMilestoneSpins") or 0)))
- return {"totalLeft":max(0,int(u.get("freeSpinsToday") or 0)),"adSpinsEarnedToday":int(u.get("adSpinsEarnedToday") or 0),"adSpinsLimit":int(u["adSpinCap"]),"milestoneProgress":prog,"milestoneReady":bool(u.get("wheelMilestoneReady")) or prog>=5,"milestoneReward":30,"nextFreeIn":nxt}
+    now = int(time.time())
+    nxt = max(0, 4 * 3600 - (now - int(u.get("lastWheelGrant") or now))) if int(u.get("freeSpinsToday") or 0) <= 0 else 0
+    prog = max(0, min(5, int(u.get("wheelMilestoneSpins") or 0)))
+    return {
+        "totalLeft": max(0, int(u.get("freeSpinsToday") or 0)),
+        "adSpinsEarnedToday": int(u.get("adSpinsEarnedToday") or 0),
+        "adSpinsLimit": int(u["adSpinCap"]),
+        "milestoneProgress": prog,
+        "milestoneReady": bool(u.get("wheelMilestoneReady")) or prog >= 5,
+        "milestoneReward": 30,
+        "nextFreeIn": nxt,
+    }
+
+
 def box_info(u):
- opened=bool(u.get("boxOpenedToday"));last=int(u.get("lastBoxCoinsReward") or 0)
- return {"requiredTaps":100,"dailyTaps":int(u.get("dailyTaps") or 0),"ready":(not opened and int(u.get("dailyTaps") or 0)>=100),"openedToday":opened,"canDoubleWithAd":bool(opened and not u.get("boxDoubledToday") and last>0)}
+    opened = bool(u.get("boxOpenedToday"))
+    last = int(u.get("lastBoxCoinsReward") or 0)
+    return {
+        "requiredTaps": 100,
+        "dailyTaps": int(u.get("dailyTaps") or 0),
+        "ready": (not opened and int(u.get("dailyTaps") or 0) >= 100),
+        "openedToday": opened,
+        "canDoubleWithAd": bool(opened and not u.get("boxDoubledToday") and last > 0),
+    }
+
+
 def challenge_info(u):
- taps=int(u.get("dailyTaps") or 0);spins=int(u.get("dailySpinsCount") or 0)
- return {"tapsToday":taps,"spinsToday":spins,"reward":25,"completed":taps>=100 and spins>=1,"claimed":u.get("dailyChallengeClaimedDate")==today_str()}
+    taps = int(u.get("dailyTaps") or 0)
+    spins = int(u.get("dailySpinsCount") or 0)
+    return {"tapsToday": taps, "spinsToday": spins, "reward": 25, "completed": taps >= 100 and spins >= 1, "claimed": u.get("dailyChallengeClaimedDate") == today_str()}
+
+
 def achievements(u):
- out=[]
- for a in ACHIEVEMENTS_DEF:
-  claimed=bool(u["claimedAchievements"].get(a["id"]));cur=int(u.get(a["metric"]) or 0)
-  out.append({**a,"current":cur,"unlocked":claimed or cur>=a["target"],"claimed":claimed})
- return out
+    out = []
+    for a in ACHIEVEMENTS_DEF:
+        claimed = bool(u["claimedAchievements"].get(a["id"]))
+        cur = int(u.get(a["metric"]) or 0)
+        out.append({**a, "current": cur, "unlocked": claimed or cur >= a["target"], "claimed": claimed})
+    return out
+
+
 def verify(init_data):
- if not init_data or not BOT_TOKEN:return None
- parsed=dict(urllib.parse.parse_qsl(init_data,keep_blank_values=True));h=parsed.pop("hash","")
- if not h:return None
- check="\n".join(f"{k}={v}" for k,v in sorted(parsed.items()))
- secret=hmac.new(b"WebAppData",BOT_TOKEN.encode(),hashlib.sha256).digest()
- if not hmac.compare_digest(hmac.new(secret,check.encode(),hashlib.sha256).hexdigest(),h):return None
- try:
-  user=json.loads(parsed.get("user") or "{}")
-  if not user.get("id"):return None
-  name=((user.get("first_name") or "")+" "+(user.get("last_name") or "")).strip() or user.get("username") or "لاعب"
-  return {"id":str(user["id"]),"name":name}
- except Exception:return None
+    if not init_data or not BOT_TOKEN:
+        return None
+    parsed = dict(urllib.parse.parse_qsl(init_data, keep_blank_values=True))
+    h = parsed.pop("hash", "")
+    if not h:
+        return None
+    check = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
+    secret = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+    if not hmac.compare_digest(hmac.new(secret, check.encode(), hashlib.sha256).hexdigest(), h):
+        return None
+    try:
+        user = json.loads(parsed.get("user") or "{}")
+        if not user.get("id"):
+            return None
+        name = ((user.get("first_name") or "") + " " + (user.get("last_name") or "")).strip() or user.get("username") or "لاعب"
+        return {"id": str(user["id"]), "name": name}
+    except Exception:
+        return None
+
+
 def channel_member(uid):
- if not CHANNEL_USERNAME:return True
- chat=CHANNEL_USERNAME if CHANNEL_USERNAME.startswith("@") else "@"+CHANNEL_USERNAME
- url=f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id={urllib.parse.quote(chat)}&user_id={urllib.parse.quote(str(uid))}"
- try:
-  with urllib.request.urlopen(url,timeout=6) as r:p=json.loads(r.read().decode())
-  return bool(p.get("ok")) and (p.get("result") or {}).get("status") in ("creator","administrator","member")
- except Exception:return False
+    if not CHANNEL_USERNAME:
+        return True
+    chat = CHANNEL_USERNAME if CHANNEL_USERNAME.startswith("@") else "@" + CHANNEL_USERNAME
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id={urllib.parse.quote(chat)}&user_id={urllib.parse.quote(str(uid))}"
+    try:
+        with urllib.request.urlopen(url, timeout=6) as r:
+            p = json.loads(r.read().decode())
+        return bool(p.get("ok")) and (p.get("result") or {}).get("status") in ("creator", "administrator", "member")
+    except Exception:
+        return False
+
+
 def pick_wheel():
- total=sum(p["weight"] for p in WHEEL_PRIZES);r=int.from_bytes(os.urandom(4),"big")%total;acc=0
- for i,p in enumerate(WHEEL_PRIZES):
-  acc+=p["weight"]
-  if r<acc:return i,p
- return 0,WHEEL_PRIZES[0]
-def issue_ad(uid,purpose):
- now=time.time()
- for k in [k for k,v in AD_TOKENS.items() if now-v["at"]>300]:AD_TOKENS.pop(k,None)
- token="ad_"+uuid.uuid4().hex;AD_TOKENS[token]={"uid":str(uid),"purpose":str(purpose),"at":now};return token
-def consume_ad(token,uid,purpose):
- e=AD_TOKENS.pop(str(token or ""),None)
- return bool(e and e["uid"]==str(uid) and e["purpose"]==str(purpose) and AD_MIN_SECONDS<=time.time()-e["at"]<=300)
-def count_ad(u):u["weekAds"]=int(u.get("weekAds") or 0)+1;u["adsToday"]=int(u.get("adsToday") or 0)+1;u["totalAdsWatched"]=int(u.get("totalAdsWatched") or 0)+1
-def ad_ok(u,body,uid,purpose):return int(u.get("adsToday") or 0)<DAILY_AD_LIMIT and consume_ad(body.get("adToken"),uid,purpose)
-def user_withdraws(items,uid):return [w for w in items if str(w.get("user_id"))==str(uid)][:15]
+    total = sum(p["weight"] for p in WHEEL_PRIZES)
+    r = int.from_bytes(os.urandom(4), "big") % total
+    acc = 0
+    for i, p in enumerate(WHEEL_PRIZES):
+        acc += p["weight"]
+        if r < acc:
+            return i, p
+    return 0, WHEEL_PRIZES[0]
 
-import random as _random
-_rng=_random.SystemRandom()
-ASSETS={"EURUSD":{"name":"EUR/USD","price":1.0850,"vol":0.00012,"dec":5},"GBPUSD":{"name":"GBP/USD","price":1.2720,"vol":0.00015,"dec":5},"BTCUSD":{"name":"BTC/USD","price":97400.0,"vol":18.0,"dec":1},"ETHUSD":{"name":"ETH/USD","price":3420.0,"vol":1.4,"dec":2},"XAUUSD":{"name":"XAU/USD","price":2615.0,"vol":0.35,"dec":2},"GBPJPY":{"name":"GBP/JPY","price":198.40,"vol":0.02,"dec":3},"US30":{"name":"US30","price":44100.0,"vol":6.0,"dec":1}}
-PAYOUT_BY_DURATION={15:0.70,30:0.80,60:0.90};TRADE_MIN=10;TRADE_MAX=5000;MAX_OPEN_TRADES=3
-_market={k:{"price":v["price"],"hist":[],"last":0} for k,v in ASSETS.items()}
+
+def issue_ad(uid, purpose):
+    now = time.time()
+    with DB_LOCK:
+        for k in [k for k, v in AD_TOKENS.items() if now - v["at"] > 300]:
+            AD_TOKENS.pop(k, None)
+        token = "ad_" + uuid.uuid4().hex
+        AD_TOKENS[token] = {"uid": str(uid), "purpose": str(purpose), "at": now}
+        return token
+
+
+def consume_ad(token, uid, purpose):
+    with DB_LOCK:
+        e = AD_TOKENS.pop(str(token or ""), None)
+    return bool(e and e["uid"] == str(uid) and e["purpose"] == str(purpose) and AD_MIN_SECONDS <= time.time() - e["at"] <= 300)
+
+
+def count_ad(u):
+    u["weekAds"] = int(u.get("weekAds") or 0) + 1
+    u["adsToday"] = int(u.get("adsToday") or 0) + 1
+    u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
+
+
+def ad_ok(u, body, uid, purpose):
+    return int(u.get("adsToday") or 0) < DAILY_AD_LIMIT and consume_ad(body.get("adToken"), uid, purpose)
+
+
+def user_withdraws(items, uid):
+    return [w for w in items if str(w.get("user_id")) == str(uid)][:15]
+
+
+ASSETS = {
+    "EURUSD": {"name": "EUR/USD", "price": 1.0850, "vol": 0.00012, "dec": 5},
+    "GBPUSD": {"name": "GBP/USD", "price": 1.2720, "vol": 0.00015, "dec": 5},
+    "BTCUSD": {"name": "BTC/USD", "price": 97400.0, "vol": 18.0, "dec": 1},
+    "ETHUSD": {"name": "ETH/USD", "price": 3420.0, "vol": 1.4, "dec": 2},
+    "XAUUSD": {"name": "XAU/USD", "price": 2615.0, "vol": 0.35, "dec": 2},
+    "GBPJPY": {"name": "GBP/JPY", "price": 198.40, "vol": 0.02, "dec": 3},
+    "US30": {"name": "US30", "price": 44100.0, "vol": 6.0, "dec": 1},
+}
+PAYOUT_BY_DURATION = {15: 0.70, 30: 0.80, 60: 0.90}
+TRADE_MIN = 10
+TRADE_MAX = 5000
+MAX_OPEN_TRADES = 3
+_market = {k: {"price": v["price"], "hist": [], "last": 0} for k, v in ASSETS.items()}
+
+
 def market_tick(asset):
- m=_market[asset];cfg=ASSETS[asset];now=int(time.time())
- if not m["hist"]:
-  p=cfg["price"]
-  for t in range(now-9000,now+1):
-   p=max(p+_rng.gauss(0,cfg["vol"]),cfg["vol"]);m["hist"].append([t,round(p,cfg["dec"]+2)])
-  m["price"]=m["hist"][-1][1];m["last"]=now;return m
- steps=min(now-m["last"],300)
- for i in range(steps):
-  drift=_rng.gauss(0,cfg["vol"])+(cfg["price"]-m["price"])*0.002
-  m["price"]=max(m["price"]+drift,cfg["vol"]);m["hist"].append([m["last"]+i+1,round(m["price"],cfg["dec"]+2)])
- if steps:m["last"]=now;m["hist"]=m["hist"][-9000:]
- return m
-def trade_state_payload(asset=None,tf=15):
- out={}
- for k,v in ASSETS.items():
-  m=market_tick(k);hh=m["hist"][-60:];rng=(max(x[1] for x in hh)-min(x[1] for x in hh))/(m["price"] or 1) if hh else 0
-  candles=[]
-  if k==asset:
-   step=max(1,int(tf or 15));hist=m["hist"];now=int(time.time())
-   start=(now//step-27)*step;buckets={}
-   for t,val in hist:
-    b=(t//step)*step
-    if b<start:continue
-    c=buckets.get(b)
-    if c:c["c"]=val;c["h"]=max(c["h"],val);c["l"]=min(c["l"],val)
-    else:buckets[b]={"t":b,"o":val,"c":val,"h":val,"l":val}
-   candles=[buckets[b] for b in sorted(buckets)][-28:]
-  out[k]={"name":v["name"],"price":m["price"],"dec":v["dec"],"hot":rng>0.0015,"candles":candles,"hist":m["hist"][-120:] if k==asset else [],"serverTime":int(time.time())}
- return out
+    m = _market[asset]
+    cfg = ASSETS[asset]
+    now = int(time.time())
+    if not m["hist"]:
+        p = cfg["price"]
+        for t in range(now - 9000, now + 1):
+            p = max(p + _rng.gauss(0, cfg["vol"]), cfg["vol"])
+            m["hist"].append([t, round(p, cfg["dec"] + 2)])
+        m["price"] = m["hist"][-1][1]
+        m["last"] = now
+        return m
+    steps = min(now - m["last"], 300)
+    for i in range(steps):
+        drift = _rng.gauss(0, cfg["vol"]) + (cfg["price"] - m["price"]) * 0.002
+        m["price"] = max(m["price"] + drift, cfg["vol"])
+        m["hist"].append([m["last"] + i + 1, round(m["price"], cfg["dec"] + 2)])
+    if steps:
+        m["last"] = now
+        m["hist"] = m["hist"][-9000:]
+    return m
+
+
+def trade_state_payload(asset=None, tf=15):
+    out = {}
+    now = int(time.time())
+    for k, v in ASSETS.items():
+        m = market_tick(k)
+        hh = m["hist"][-60:]
+        rng = (max(x[1] for x in hh) - min(x[1] for x in hh)) / (m["price"] or 1) if hh else 0
+        candles = []
+        if k == asset:
+            step = max(1, int(tf or 15))
+            hist = m["hist"]
+            start = (now // step - 27) * step
+            buckets = {}
+            for t, val in hist:
+                b = (t // step) * step
+                if b < start:
+                    continue
+                c = buckets.get(b)
+                if c:
+                    c["c"] = val
+                    c["h"] = max(c["h"], val)
+                    c["l"] = min(c["l"], val)
+                else:
+                    buckets[b] = {"t": b, "o": val, "c": val, "h": val, "l": val}
+            candles = [buckets[b] for b in sorted(buckets)][-28:]
+        out[k] = {
+            "name": v["name"],
+            "price": m["price"],
+            "dec": v["dec"],
+            "hot": rng > 0.0015,
+            "candles": candles,
+            "hist": m["hist"][-120:] if k == asset else [],
+            "serverTime": now,
+        }
+    return out
+
+
 def level_info(u):
- xp=int(u.get("clicks") or 0)//10+int(u.get("totalAdsWatched") or 0)*20+int(u.get("refCount") or 0)*100+(int(u.get("tradesWon") or 0)+int(u.get("tradesLost") or 0))*15
- level=1;need=200
- while xp>=need and level<50:xp-=need;level+=1;need=200+(level-1)*150
- return {"level":level,"xp":xp,"xpNeed":need}
+    xp = int(u.get("clicks") or 0) // 10 + int(u.get("totalAdsWatched") or 0) * 20 + int(u.get("refCount") or 0) * 100 + (int(u.get("tradesWon") or 0) + int(u.get("tradesLost") or 0)) * 15
+    level = 1
+    need = 200
+    while xp >= need and level < 50:
+        xp -= need
+        level += 1
+        need = 200 + (level - 1) * 150
+    return {"level": level, "xp": xp, "xpNeed": need}
+
+
 def week_key():
- d=datetime.now(DZ);return f"{d.isocalendar()[0]}-W{d.isocalendar()[1]:02d}"
+    d = datetime.now(DZ)
+    return f"{d.isocalendar()[0]}-W{d.isocalendar()[1]:02d}"
+
+
 def touch_week(u):
- wk=week_key()
- if u.get("weekKey")!=wk:u["weekKey"]=wk;u["weekStartBalance"]=int(u.get("balance") or 0);u["weekAds"]=0;u["weekTradeProfit"]=0
- return u
+    wk = week_key()
+    if u.get("weekKey") != wk:
+        u["weekKey"] = wk
+        u["weekStartBalance"] = int(u.get("balance") or 0)
+        u["weekAds"] = 0
+        u["weekTradeProfit"] = 0
+    return u
 
-THEMES={"holo":{"name":"هولوغرام","price":0},"nebula":{"name":"سديم وردي","price":500},"matrix":{"name":"ماتريكس","price":800},"solar":{"name":"شمسي فاتح","price":1200},"void":{"name":"فراغ أسود","price":2000}}
-BADGE_ICONS={"clicks":"👆","ads":"📺","refs":"👥","bal":"💎","trades":"📈"}
+
+THEMES = {
+    "holo": {"name": "هولوغرام", "price": 0},
+    "nebula": {"name": "سديم وردي", "price": 500},
+    "matrix": {"name": "ماتريكس", "price": 800},
+    "solar": {"name": "شمسي فاتح", "price": 1200},
+    "void": {"name": "فراغ أسود", "price": 2000},
+}
+BADGE_ICONS = {"clicks": "👆", "ads": "📺", "refs": "👥", "bal": "💎", "trades": "📈"}
+
+
 def badges_info(u):
- out=[]
- for aid in list(u.get("claimedAchievements") or {}):
-  out.append(BADGE_ICONS.get(str(aid).split("_")[0],"🏅"))
- return out[:5]
+    out = []
+    for aid in list(u.get("claimedAchievements") or {}):
+        out.append(BADGE_ICONS.get(str(aid).split("_")[0], "🏅"))
+    return out[:5]
+
+
 def league_info(u):
- score=int(u.get("balance") or 0)-int(u.get("weekStartBalance") or 0)
- for name,icon,need in [("أسطوري","👑",3000),("ماسي","💎",1000),("بلاتيني","🔷",400),("فضي","🥈",100),("برونزي","🥉",0)]:
-  if score>=need:return {"name":name,"icon":icon,"score":score}
- return {"name":"برونزي","icon":"🥉","score":score}
+    score = int(u.get("balance") or 0) - int(u.get("weekStartBalance") or 0)
+    for name, icon, need in [("أسطوري", "👑", 3000), ("ماسي", "💎", 1000), ("بلاتيني", "🔷", 400), ("فضي", "🥈", 100), ("برونزي", "🥉", 0)]:
+        if score >= need:
+            return {"name": name, "icon": icon, "score": score}
+    return {"name": "برونزي", "icon": "🥉", "score": score}
+
+
 def themes_info(u):
- owned=u.get("ownedThemes") or ["holo"]
- return {"current":u.get("theme") or "holo","owned":owned,"catalog":[{"id":k,"name":v["name"],"price":v["price"],"owned":k in owned} for k,v in THEMES.items()]}
-_top_cache={"at":0,"data":[]}
-def top_trades(users,me):
- if time.time()-_top_cache["at"]<10 and _top_cache["data"]:return _top_cache["data"]
- out=[]
- for uid,x in users.items():
-  if str(uid)==str(me):continue
-  for t in (x.get("tradeHistory") or [])[:5]:
-   if t.get("result")=="win":out.append({"name":x.get("name") or "لاعب","asset":t["asset"],"direction":t["direction"],"amount":t["amount"],"payout":t["payout"],"closedAt":t.get("closedAt",0)})
- _top_cache["at"]=time.time();_top_cache["data"]=sorted(out,key=lambda t:-t["closedAt"])[:8];return _top_cache["data"]
+    owned = u.get("ownedThemes") or ["holo"]
+    return {"current": u.get("theme") or "holo", "owned": owned, "catalog": [{"id": k, "name": v["name"], "price": v["price"], "owned": k in owned} for k, v in THEMES.items()]}
 
-ADMIN_ID=os.getenv("ADMIN_ID","").strip()
-CHANNEL2=os.getenv("CHANNEL2_USERNAME","").strip().lstrip("@")
-DAILY_EARN_CAP=2000
-def log_move(u,amount,reason):
- if not amount:return
- u.setdefault("ledger",[]).insert(0,{"amount":int(amount),"reason":reason,"at":int(time.time())});u["ledger"]=u["ledger"][:50]
-def is_weekend():return (datetime.now(timezone.utc)+timedelta(hours=1)).weekday()>=5
-def earn(u,amount):
- t=today_str()
- if u.get("earnedDate")!=t:u["earnedDate"]=t;u["earnedToday"]=0
- if is_weekend():amount*=2
- allowed=max(0,min(amount,DAILY_EARN_CAP-int(u.get("earnedToday") or 0)))
- u["earnedToday"]=int(u.get("earnedToday") or 0)+allowed;u["balance"]=int(u.get("balance") or 0)+allowed;log_move(u,allowed,"مكافأة")
- return allowed
-def ref_level(u):
- n=int(u.get("refCount") or 0)
- for name,need in [("أسطورة الإحالة",25),("محترف",10),("نشط",5),("مبتدئ",1)]:
-  if n>=need:return {"name":name,"count":n,"next":next((x for x in [1,5,10,25] if x>n),None)}
- return {"name":"بلا مستوى","count":n,"next":1}
-def pay_referrer(u,users,amount):
- ref=u.get("referredBy")
- if not ref or amount<=0:return
- r=get_user(users,str(ref),create=False)
- if r:
-  cut=max(1,int(amount*(0.15 if int(r.get("refCount") or 0)>=10 else 0.10)));r["balance"]=int(r.get("balance") or 0)+cut;r["refEarn"]=int(r.get("refEarn") or 0)+cut;save_user(r,users)
+
+_top_cache = {"at": 0, "data": []}
+
+
+def top_trades(users, me):
+    if time.time() - _top_cache["at"] < 10 and _top_cache["data"]:
+        return _top_cache["data"]
+    out = []
+    for uid, x in users.items():
+        if str(uid) == str(me):
+            continue
+        for t in (x.get("tradeHistory") or [])[:5]:
+            if t.get("result") == "win":
+                out.append({"name": x.get("name") or "لاعب", "asset": t["asset"], "direction": t["direction"], "amount": t["amount"], "payout": t["payout"], "closedAt": t.get("closedAt", 0)})
+    _top_cache["at"] = time.time()
+    _top_cache["data"] = sorted(out, key=lambda t: -t["closedAt"])[:8]
+    return _top_cache["data"]
+
+
+def log_move(u, amount, reason):
+    if not amount:
+        return
+    u.setdefault("ledger", []).insert(0, {"amount": int(amount), "reason": reason, "at": int(time.time())})
+    u["ledger"] = u["ledger"][:50]
+
+
+def is_weekend():
+    return datetime.now(DZ).weekday() >= 5
+
+
+def earn(u, amount):
+    t = today_str()
+    if u.get("earnedDate") != t:
+        u["earnedDate"] = t
+        u["earnedToday"] = 0
+    if is_weekend():
+        amount *= 2
+    allowed = max(0, min(amount, DAILY_EARN_CAP - int(u.get("earnedToday") or 0)))
+    u["earnedToday"] = int(u.get("earnedToday") or 0) + allowed
+    u["balance"] = int(u.get("balance") or 0) + allowed
+    log_move(u, allowed, "مكافأة")
+    return allowed
+
+
+def pay_referrer(u, users, amount):
+    ref = u.get("referredBy")
+    if not ref or amount <= 0:
+        return
+    r = get_user(users, str(ref), create=False)
+    if r:
+        cut = max(1, int(amount * (0.15 if int(r.get("refCount") or 0) >= 10 else 0.10)))
+        r["balance"] = int(r.get("balance") or 0) + cut
+        r["refEarn"] = int(r.get("refEarn") or 0) + cut
+        save_user(r, users)
+
+
 def live_events(users):
- out=[]
- for x in users.values():
-  for t in (x.get("tradeHistory") or [])[:3]:
-   if t.get("result")=="win":out.append({"text":f"{x.get('name') or 'لاعب'} ربح {t['payout']-t['amount']} في {t['asset']}","at":t.get("closedAt",0)})
- return sorted(out,key=lambda e:-e["at"])[:6]
-def admin_stats(users):
- ws=load_withdraws()
- return {"users":len(users),"adsToday":sum(int(x.get("adsToday") or 0) for x in users.values()),"balances":sum(int(x.get("balance") or 0) for x in users.values()),"pendingWithdraws":len([w for w in ws if w.get("status") in (None,"pending","قيد المراجعة")]),"recentWithdraws":ws[:10]}
-def title_of(u):
- n=len(u.get("claimedAchievements") or {})
- return "👑 أسطورة" if n>=10 else "🎯 قناص" if n>=6 else "🏹 صياد" if n>=3 else "🌱 مبتدئ"
-def surprise_info(u):
- hour=8+int(hashlib.md5((str(u.get("user_id"))+today_str()).encode()).hexdigest()[:4],16)%12
- now=datetime.now(timezone.utc)+timedelta(hours=1)
- return {"available":now.hour==hour and u.get("surpriseDate")!=today_str(),"hour":hour}
-def wheel_refill(u):
- now=int(time.time())
- if int(u.get("wheelGrantsToday") or 0)<3 and now-int(u.get("lastWheelGrant") or 0)>=4*3600 and int(u.get("freeSpinsToday") or 0)<=0:
-  u["freeSpinsToday"]=1;u["wheelGrantsToday"]=int(u.get("wheelGrantsToday") or 0)+1;u["lastWheelGrant"]=now
- return max(0,4*3600-(now-int(u.get("lastWheelGrant") or now))) if int(u.get("freeSpinsToday") or 0)<=0 else 0
+    out = []
+    for x in users.values():
+        for t in (x.get("tradeHistory") or [])[:3]:
+            if t.get("result") == "win":
+                out.append({"text": f"{x.get('name') or 'لاعب'} ربح {t['payout'] - t['amount']} في {t['asset']}", "at": t.get("closedAt", 0)})
+    return sorted(out, key=lambda e: -e["at"])[:6]
 
-SETTINGS_FILE=os.path.join(os.path.dirname(os.path.abspath(__file__)),"diga_settings.json")
+
+def admin_stats(users):
+    ws = load_withdraws()
+    return {
+        "users": len(users),
+        "adsToday": sum(int(x.get("adsToday") or 0) for x in users.values()),
+        "balances": sum(int(x.get("balance") or 0) for x in users.values()),
+        "pendingWithdraws": len([w for w in ws if w.get("status") in (None, "pending", "قيد المراجعة")]),
+        "recentWithdraws": ws[:10],
+    }
+
+
+def title_of(u):
+    n = len(u.get("claimedAchievements") or {})
+    return "👑 أسطورة" if n >= 10 else "🎯 قناص" if n >= 6 else "🏹 صياد" if n >= 3 else "🌱 مبتدئ"
+
+
+def surprise_info(u):
+    hour = 8 + int(hashlib.md5((str(u.get("user_id")) + today_str()).encode()).hexdigest()[:4], 16) % 12
+    now = datetime.now(DZ)
+    return {"available": now.hour == hour and u.get("surpriseDate") != today_str(), "hour": hour}
+
+
+def wheel_refill(u):
+    now = int(time.time())
+    if int(u.get("wheelGrantsToday") or 0) < 3 and now - int(u.get("lastWheelGrant") or 0) >= 4 * 3600 and int(u.get("freeSpinsToday") or 0) <= 0:
+        u["freeSpinsToday"] = 1
+        u["wheelGrantsToday"] = int(u.get("wheelGrantsToday") or 0) + 1
+        u["lastWheelGrant"] = now
+    return max(0, 4 * 3600 - (now - int(u.get("lastWheelGrant") or now))) if int(u.get("freeSpinsToday") or 0) <= 0 else 0
+
+
+SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "diga_settings.json")
+
+
 def load_settings():
- try:return json.load(open(SETTINGS_FILE,encoding="utf-8"))
- except Exception:return {}
+    try:
+        with open(SETTINGS_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
 def save_settings(d):
- try:write_json(SETTINGS_FILE,d)
- except Exception:pass
-def tg_send(chat,text):
- if not BOT_TOKEN or not chat:return
- try:
-  data=json.dumps({"chat_id":chat,"text":text}).encode()
-  urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",data=data,headers={"Content-Type":"application/json"}),timeout=4)
- except Exception:pass
+    try:
+        write_json(SETTINGS_FILE, d)
+    except Exception:
+        pass
+
+
+def tg_send(chat, text):
+    if not BOT_TOKEN or not chat:
+        return
+    try:
+        data = json.dumps({"chat_id": chat, "text": text}).encode()
+        urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", data=data, headers={"Content-Type": "application/json"}), timeout=4)
+    except Exception:
+        pass
+
 
 class Handler(BaseHTTPRequestHandler):
- protocol_version="HTTP/1.1"
- def log_message(self,*a):pass
- def send_json(self,code,payload):
-  raw=json.dumps(payload,ensure_ascii=False,separators=(",",":")).encode()
-  self.send_response(code);self.send_header("Content-Type","application/json; charset=utf-8");self.send_header("X-Content-Type-Options","nosniff");self.send_header("Referrer-Policy","no-referrer");self.send_header("Cache-Control","no-store")
-  if len(raw)>1024 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
-   raw=gzip.compress(raw,6);self.send_header("Content-Encoding","gzip")
-  self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
- def do_GET(self):
-  path=self.path.split("?",1)[0]
-  if path=="/healthz":self.send_json(200,{"ok":True,"service":"diga"});return
-  if path=="/landing":
-   html="<!doctype html><html lang=ar dir=rtl><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>DiGa Coin</title><body style='margin:0;background:#05050c;color:#fff;font-family:system-ui;text-align:center;padding:48px 20px'><h1 style='font-size:44px'>◈ DiGa Coin</h1><p style='color:#b8b8c8;font-size:18px'>تداول بالنقاط، شاهد إعلانات، واسحب USDT من 250,000 نقطة</p><a href='https://t.me/"+(BOT_USERNAME or "")+"' style='display:inline-block;margin-top:24px;background:linear-gradient(135deg,#7c3aed,#06b6d4);color:#fff;padding:16px 34px;border-radius:18px;font-weight:900;text-decoration:none;font-size:18px'>افتح البوت في تيليغرام</a></body></html>"
-   raw=html.encode();self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
-  if path in ("/","/index.html"):
-   here=os.path.dirname(os.path.abspath(__file__))
-   cands=[os.path.join(here,n) for n in ("index.html","diga_index_2127.html")]+sorted(glob.glob(os.path.join(here,"*.html")))+sorted(glob.glob("*.html"))
-   p=next((c for c in cands if os.path.exists(c)),"")
-   if p:
-    raw=open(p,"rb").read();self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Cache-Control","no-cache");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
-   else:self.send_json(404,{"ok":False,"error":"index_not_found"})
-   return
-  if path=="/api/leaderboard":
-   weekly="type=weekly" in self.path
-   with DB_LOCK:users=load_all_users()
-   def score(x):
-    x=normalize(x);return int(x.get("balance") or 0)-int(x.get("weekStartBalance") or 0) if weekly else int(x.get("balance") or 0)
-   ranked=sorted(users.values(),key=score,reverse=True)[:25]
-   self.send_json(200,{"ok":True,"weekly":weekly,"leaderboard":[{"name":u.get("name") or "لاعب","balance":score(u),"rank":rank_info(int(u.get("balance") or 0))["name"],"league":league_info(normalize(u)),"badges":badges_info(u),"level":level_info(u)["level"]} for u in ranked]});return
-  self.send_json(404,{"ok":False,"error":"not_found"})
- def do_POST(self):
-  path=self.path.split("?",1)[0]
-  if path=="/api/telegram-webhook":
-   try:length=int(self.headers.get("Content-Length","0"))
-   except Exception:length=0
-   try:upd=json.loads(self.rfile.read(length).decode() or "{}") if length else {}
-   except Exception:upd={}
-   pc=upd.get("pre_checkout_query")
-   if pc and BOT_TOKEN:
-    try:
-     data=json.dumps({"pre_checkout_query_id":pc["id"],"ok":True}).encode()
-     urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/answerPreCheckoutQuery",data=data,headers={"Content-Type":"application/json"}),timeout=8)
-    except Exception:pass
-   pay=(upd.get("message") or {}).get("successful_payment") or {}
-   payload=str(pay.get("invoice_payload") or "")
-   if payload.startswith("points:"):
-    try:
-     _,uid2,pts=payload.split(":");pts=int(pts)
-     with user_lock(uid2),DB_LOCK:
-      users=load_all_users();buyer=get_user(users,uid2,create=False)
-      if buyer:buyer["balance"]=int(buyer.get("balance") or 0)+pts;log_move(buyer,pts,"شراء بالنجوم");save_user(buyer,users);audit(uid2,"stars_paid",{"pts":pts})
-     tg_send(uid2,f"⭐ وصلتك {pts} نقطة، شكرا!")
-    except Exception:pass
-   self.send_json(200,{"ok":True});return
-  tg=verify(self.headers.get("X-Telegram-Init-Data",""))
-  if not tg:self.send_json(401,{"ok":False,"error":"unauthorized"});return
-  if not rate_allow(tg["id"],path):self.send_json(429,{"ok":False,"error":"rate_limited","message":"⏳ تمهل قليلاً، حاول بعد ثوانٍ"});return
-  idem_key=str(self.headers.get("X-Idempotency-Key") or "").strip()
-  if idem_key:
-   cached=idem_get(f"{tg['id']}:{idem_key}")
-   if cached is not None:self.send_json(200,cached);return
-  try:length=int(self.headers.get("Content-Length","0"))
-  except Exception:length=0
-  try:body=json.loads(self.rfile.read(length).decode() or "{}") if length else {}
-  except Exception:body={}
-  if not isinstance(body,dict):body={}
-  with user_lock(tg["id"]):
-   with DB_LOCK:
-    users=load_all_users();u=get_user(users,tg["id"],tg["name"])
-    st=load_settings()
-    if u.get("banned") and str(tg["id"])!=ADMIN_ID:
-     self.send_json(200,{"ok":False,"error":"banned","message":"🚫 الحساب محظور"});return
-    if st.get("maintenance") and str(tg["id"])!=ADMIN_ID and path not in ("/api/session",):
-     self.send_json(200,{"ok":False,"error":"maintenance","message":"🛠️ صيانة قصيرة، ارجع بعد قليل"});return
-    self.handle_post(path,body,tg,users,u,idem_key)
+    protocol_version = "HTTP/1.1"
 
- def send_and_cache(self,idem_key,uid,payload):
-  if idem_key:idem_set(f"{uid}:{idem_key}",payload)
-  self.send_json(200,payload)
+    def log_message(self, *a):
+        pass
 
- def reply(self,u,users,extra=None,save=True,idem_key=""):
-  if save:save_user(u,users)
-  p={"ok":True,"user":u,"rank":rank_info(u["balance"]),"spin":spin_info(u),"mysteryBox":box_info(u),"dailyChallenge":challenge_info(u),"achievements":achievements(u),"upgradeCosts":upgrade_costs(u),"nextCheckinReward":next_checkin(u),"level":level_info(u),"league":league_info(u),"badges":badges_info(u),"themes":themes_info(u),"friends":[{"name":x.get("name") or "لاعب","balance":int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "")==str(u.get("user_id"))][:30]}
-  if extra:p.update(extra)
-  self.send_and_cache(idem_key,u.get("user_id"),p)
+    def send_json(self, code, payload):
+        raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        if len(raw) > 1024 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+            raw = gzip.compress(raw, 6)
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
 
- def fail(self,u,error,extra=None):
-  p={"ok":False,"error":error,"user":u,"spin":spin_info(u),"mysteryBox":box_info(u),"dailyChallenge":challenge_info(u),"achievements":achievements(u),"upgradeCosts":upgrade_costs(u)}
-  if extra:p.update(extra)
-  self.send_json(200,p)
+    def do_GET(self):
+        path = self.path.split("?", 1)[0]
+        if path == "/healthz":
+            self.send_json(200, {"ok": True, "service": "diga"})
+            return
+        if path == "/landing":
+            html = (
+                "<!doctype html><html lang=ar dir=rtl><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                "<title>DiGa Coin</title><body style='margin:0;background:#05050c;color:#fff;font-family:system-ui;text-align:center;padding:48px 20px'>"
+                "<h1 style='font-size:44px'>◈ DiGa Coin</h1><p style='color:#b8b8c8;font-size:18px'>تداول بالنقاط، شاهد إعلانات، واسحب USDT من 250,000 نقطة</p>"
+                f"<a href='https://t.me/{BOT_USERNAME}' style='display:inline-block;margin-top:24px;background:linear-gradient(135deg,#7c3aed,#06b6d4);color:#fff;padding:16px 34px;border-radius:18px;font-weight:900;text-decoration:none;font-size:18px'>افتح البوت في تيليغرام</a></body></html>"
+            )
+            raw = html.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+        if path in ("/", "/index.html"):
+            here = os.path.dirname(os.path.abspath(__file__))
+            cands = [os.path.join(here, n) for n in ("index.html", "diga_index_2127.html")] + sorted(glob.glob(os.path.join(here, "*.html"))) + sorted(glob.glob("*.html"))
+            p = next((c for c in cands if os.path.exists(c)), "")
+            if p:
+                with open(p, "rb") as f:
+                    raw = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+            else:
+                self.send_json(404, {"ok": False, "error": "index_not_found"})
+            return
+        if path == "/api/leaderboard":
+            weekly = "type=weekly" in self.path
+            with DB_LOCK:
+                users = load_all_users()
+            def score(x):
+                x = normalize(x)
+                return int(x.get("balance") or 0) - int(x.get("weekStartBalance") or 0) if weekly else int(x.get("balance") or 0)
+            ranked = sorted(users.values(), key=score, reverse=True)[:25]
+            self.send_json(200, {
+                "ok": True,
+                "weekly": weekly,
+                "leaderboard": [
+                    {
+                        "name": u.get("name") or "لاعب",
+                        "balance": score(u),
+                        "rank": rank_info(int(u.get("balance") or 0))["name"],
+                        "league": league_info(normalize(u)),
+                        "badges": badges_info(u),
+                        "level": level_info(u)["level"],
+                    }
+                    for u in ranked
+                ],
+            })
+            return
+        self.send_json(404, {"ok": False, "error": "not_found"})
 
- def handle_post(self,path,body,tg,users,u,idem_key=""):
-  uid=tg["id"]
-  if path=="/api/session":
-   if body.get("device"):u["device"]=str(body["device"])[:64]
-   u["lastSeen"]=int(time.time())
-   save_user(u,users)
-   self.send_json(200,{"ok":True,"friends":[{"name":x.get("name") or "لاعب","balance":int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "")==str(uid)][:30],"user":u,"botUsername":BOT_USERNAME,"channel":CHANNEL_USERNAME,"minWithdraw":MIN_WITHDRAW,"pointsPerUsdt":POINTS_PER_USDT,"nextCheckinReward":next_checkin(u),"spin":spin_info(u),"mysteryBox":box_info(u),"dailyChallenge":challenge_info(u),"rank":rank_info(u["balance"]),"achievements":achievements(u),"upgradeCosts":upgrade_costs(u),"level":level_info(u),"league":league_info(u),"badges":badges_info(u),"themes":themes_info(u),"refLevel":ref_level(u),"events":live_events(users),"online":len([x for x in users.values() if int(time.time())-int(x.get("lastSeen") or 0)<3600]),"isAdmin":bool(ADMIN_ID and str(uid)==ADMIN_ID),"admin":admin_stats(users) if ADMIN_ID and str(uid)==ADMIN_ID else None,"ledger":(u.get("ledger") or [])[:20],"tournament":sorted([{"name":x.get("name") or "لاعب","profit":int(x.get("weekTradeProfit") or 0)} for x in users.values() if int(x.get("weekTradeProfit") or 0)>0],key=lambda z:-z["profit"])[:5],"winsToday":int(u.get("winsToday") or 0) if u.get("winsDate")==today_str() else 0,"title":title_of(u),"surprise":surprise_info(u),"weekend":is_weekend(),"channel2":CHANNEL2,"announcement":load_settings().get("announcement",""),"maintenance":bool(load_settings().get("maintenance")),"publicWithdraws":[{"name":str(w.get("name") or "لاعب")[:3]+"***","amount":w.get("amount"),"status":w.get("status") or "قيد المراجعة"} for w in load_withdraws()[:5]],"withdraws":user_withdraws(load_withdraws(),uid)})
-   return
-  if path=="/api/ad/challenge":
-   if int(u.get("adsToday") or 0)>=DAILY_AD_LIMIT:self.fail(u,"ad_limit_reached");return
-   self.send_json(200,{"ok":True,"adToken":issue_ad(uid,body.get("purpose") or "general")});return
-  if path=="/api/tap":
-   clicks=max(1,min(40,int(body.get("taps") or 1)));mult=2 if time.time()<float(u.get("turboUntil") or 0) else 1;applied=clicks*mult
-   stage=int(u["currentStage"]);goal=stage*int(u["stageStep"])
-   if int(u["stageClicks"])+applied>=goal:
-    u["stageClicks"]=goal
-    if not isinstance(u.get("pendingStageBurst"),dict):u["pendingStageBurst"]={"stageNumber":stage,"stageGoal":goal}
-   else:u["stageClicks"]=int(u["stageClicks"])+applied
-   u["clicks"]=int(u.get("clicks") or 0)+applied;u["dailyTaps"]=int(u.get("dailyTaps") or 0)+applied
-   self.reply(u,users,{"appliedTaps":applied});return
-  if path=="/api/turbo/activate":
-   if not ad_ok(u,body,uid,"turbo"):self.fail(u,"ad_not_verified");return
-   count_ad(u);u["turboUntil"]=time.time()+30;self.reply(u,users,{"message":"🚀 توربو نشط 30 ثانية"});return
-  if path=="/api/stage-burst/claim":
-   pending=u.get("pendingStageBurst")
-   if not isinstance(pending,dict):self.fail(u,"no_pending_burst");return
-   if not ad_ok(u,body,uid,"stage_burst"):self.fail(u,"ad_not_verified");return
-   stage=int(pending.get("stageNumber") or 1);base=stage_reward(stage);boss=30 if stage%3==0 else 0
-   streak=int(u.get("dailyBurstStreak") or 0)+1;u["dailyBurstStreak"]=streak
-   sb=20 if streak==3 else 40 if streak==5 else 0;total=base+boss+sb
-   u.update(pendingStageBurst=None,currentStage=stage+1,stageClicks=0,lastStageBurstReward=base+boss,lastStageBurstDoubled=False)
-   count_ad(u);u["balance"]+=total;self.reply(u,users,{"reward":total,"message":f"+{total} نقطة"});return
-  if path=="/api/stage-burst/double-ad":
-   bonus=int(u.get("lastStageBurstReward") or 0)
-   if u.get("lastStageBurstDoubled") or bonus<=0:self.fail(u,"cannot_double");return
-   if not ad_ok(u,body,uid,"double_burst"):self.fail(u,"ad_not_verified");return
-   u["lastStageBurstDoubled"]=True;count_ad(u);u["balance"]+=bonus;self.reply(u,users,{"reward":bonus,"message":f"+{bonus} نقطة"});return
-  if path=="/api/spin":
-   wheel_refill(u)
-   if int(u.get("freeSpinsToday") or 0)<=0:self.fail(u,"no_spins");return
-   u["freeSpinsToday"]-=1;u["dailySpinsCount"]=int(u.get("dailySpinsCount") or 0)+1
-   if not u.get("wheelMilestoneReady"):
-    u["wheelMilestoneSpins"]=min(5,int(u.get("wheelMilestoneSpins") or 0)+1)
-    if u["wheelMilestoneSpins"]>=5:u["wheelMilestoneReady"]=True
-   idx,prize=pick_wheel();bonus,note=surprise();total=earn(u,prize["coins"]+bonus)
-   self.reply(u,users,{"prize":prize,"prizeIndex":idx,"reward":total,"message":f"+{total} نقطة"+(f" ({note})" if note else "")});return
-  if path=="/api/spin/grant-ad":
-   if int(u.get("adSpinsEarnedToday") or 0)>=int(u["adSpinCap"]):self.fail(u,"ad_spin_limit");return
-   if not ad_ok(u,body,uid,"ad_spin"):self.fail(u,"ad_not_verified");return
-   count_ad(u);u["adSpinsEarnedToday"]=int(u.get("adSpinsEarnedToday") or 0)+1;u["freeSpinsToday"]=int(u.get("freeSpinsToday") or 0)+1;self.reply(u,users,{"message":"لفة إضافية ✅"});return
-  if path=="/api/spin/claim-milestone":
-   if not spin_info(u)["milestoneReady"]:self.fail(u,"milestone_not_ready");return
-   if not ad_ok(u,body,uid,"wheel_milestone"):self.fail(u,"ad_not_verified");return
-   u.update(wheelMilestoneReady=False,wheelMilestoneSpins=0);count_ad(u);u["balance"]+=WHEEL_MILESTONE_REWARD;self.reply(u,users,{"reward":WHEEL_MILESTONE_REWARD,"message":"+30 نقطة"});return
-  if path=="/api/mystery-box/open":
-   if not box_info(u)["ready"]:self.fail(u,"box_not_ready");return
-   bonus,_=surprise(15,5,15);reward=30+bonus;u.update(boxOpenedToday=True,lastBoxCoinsReward=reward);u["balance"]+=reward;self.reply(u,users,{"reward":reward,"message":f"+{reward} نقطة"});return
-  if path=="/api/mystery-box/double-ad":
-   bonus=int(u.get("lastBoxCoinsReward") or 0)
-   if not box_info(u)["canDoubleWithAd"]:self.fail(u,"cannot_double_box");return
-   if not ad_ok(u,body,uid,"double_box"):self.fail(u,"ad_not_verified");return
-   u["boxDoubledToday"]=True;count_ad(u);u["balance"]+=bonus;self.reply(u,users,{"reward":bonus,"message":f"+{bonus} نقطة"});return
-  if path=="/api/daily-challenge/claim":
-   ch=challenge_info(u)
-   if ch["claimed"] or not ch["completed"]:self.fail(u,"challenge_not_ready");return
-   bonus,_=surprise(15,3,10);reward=DAILY_CHALLENGE_REWARD+bonus;u["dailyChallengeClaimedDate"]=today_str();u["balance"]+=reward;self.reply(u,users,{"reward":reward,"message":f"+{reward} نقطة"});return
-  if path=="/api/daily-luck-card/claim":
-   if u.get("dailyLuckCardClaimedDate")==today_str():self.fail(u,"already_claimed");return
-   bonus,_=surprise(15,3,10);reward=DAILY_LUCK_CARD_REWARD+bonus;u["dailyLuckCardClaimedDate"]=today_str();u["balance"]+=reward;log_move(u,reward,"بطاقة الحظ");self.reply(u,users,{"reward":reward,"message":f"🃏 +{reward} نقطة"});return
-  if path=="/api/trade/state":
-   lo=u.get("limitOrder")
-   if lo:
-    price=market_tick(lo["asset"])["price"]
-    hit=price>=lo["target"] if lo.get("above") else price<=lo["target"]
-    if hit and u["balance"]>=lo["amount"] and len(u.get("pendingTrades") or [])<MAX_OPEN_TRADES:
-     u["balance"]-=lo["amount"];u["limitOrder"]=None
-     u.setdefault("pendingTrades",[]).append({"id":uuid.uuid4().hex,"asset":lo["asset"],"direction":lo["direction"],"amount":lo["amount"],"entryPrice":price,"openedAt":int(time.time()),"expiresAt":int(time.time())+lo["duration"],"duration":lo["duration"],"payoutRate":PAYOUT_BY_DURATION[lo["duration"]]})
-     save_user(u,users)
-   won=int(u.get("tradesWon") or 0);lost=int(u.get("tradesLost") or 0)
-   self.send_json(200,{"ok":True,"assets":trade_state_payload(body.get("asset") or "EURUSD",body.get("tf") or 15),"payouts":PAYOUT_BY_DURATION,"maxOpen":MAX_OPEN_TRADES,"pendingTrades":u.get("pendingTrades") or [],"tradeHistory":(u.get("tradeHistory") or [])[:10],"topTrades":top_trades(users,u.get("user_id")),"stats":{"won":won,"lost":lost,"winRate":round(won*100/(won+lost)) if won+lost else 0},"user":u});return
-  if path=="/api/trade/open":
-   asset=str(body.get("asset") or "EURUSD");direction=str(body.get("direction") or "")
-   try:amount=int(body.get("amount") or 0);duration=int(body.get("duration") or 30)
-   except Exception:amount=0;duration=30
-   if len(u.get("pendingTrades") or [])>=MAX_OPEN_TRADES:self.fail(u,"max_trades_open");return
-   if asset not in ASSETS or direction not in ("up","down") or duration not in PAYOUT_BY_DURATION or amount<TRADE_MIN or amount>TRADE_MAX or u["balance"]<amount:self.fail(u,"invalid_trade");return
-   price=market_tick(asset)["price"];now_ts=int(time.time())
-   u["balance"]-=amount;log_move(u,-amount,"فتح صفقة")
-   tr={"id":uuid.uuid4().hex[:8],"asset":asset,"direction":direction,"amount":amount,"duration":duration,"payoutRate":PAYOUT_BY_DURATION[duration]+(0.05 if u.pop("tradeBoost",False) else 0)+(0.02 if int(u.get("balance") or 0)>=25000 else 0.01 if int(u.get("balance") or 0)>=10000 else 0),"entryPrice":price,"openedAt":now_ts,"expiresAt":now_ts+duration}
-   u["pendingTrades"]=(u.get("pendingTrades") or [])+[tr]
-   self.reply(u,users,{"message":"تم فتح الصفقة","pendingTrades":u["pendingTrades"],"assets":trade_state_payload(asset)},idem_key=idem_key);return
-  if path=="/api/trade/settle":
-   open_trades=u.get("pendingTrades") or [];now=time.time()
-   expired=[t for t in open_trades if now>=t["expiresAt"]];still=[t for t in open_trades if now<t["expiresAt"]]
-   if not expired:self.send_json(200,{"ok":False,"error":"not_expired","pendingTrades":still,"assets":trade_state_payload(body.get("asset") or "EURUSD",body.get("tf") or 15),"user":u});return
-   results=[]
-   for tr in expired:
-    exit_price=market_tick(tr["asset"])["price"];entry=tr["entryPrice"];rate=float(tr.get("payoutRate") or 0.8)
-    if exit_price==entry:result="draw";payout=tr["amount"]
-    elif (exit_price>entry)==(tr["direction"]=="up"):result="win";payout=int(tr["amount"]*(1+rate));u["tradesWon"]=int(u.get("tradesWon") or 0)+1
-    else:
-     result="lose";payout=0;u["tradesLost"]=int(u.get("tradesLost") or 0)+1
-     if int(u.get("tradesWon") or 0)+int(u.get("tradesLost") or 0)<=3:payout=tr["amount"];result="protected"
-    u["balance"]+=payout
-    if result=="win":pay_referrer(u,users,payout-tr["amount"]);u["lastWinProfit"]=payout-tr["amount"];u["lastWinAt"]=int(now)
-    results.append({**tr,"exitPrice":exit_price,"result":result,"payout":payout,"closedAt":int(now)})
-   u["pendingTrades"]=still;u["tradeHistory"]=(results+(u.get("tradeHistory") or []))[:20]
-   net=sum(r["payout"]-r["amount"] for r in results)
-   if u.get("winsDate")!=today_str():u["winsDate"]=today_str();u["winsToday"]=0
-   u["winsToday"]=int(u.get("winsToday") or 0)+len([r for r in results if r["result"]=="win"])
-   u["weekTradeProfit"]=int(u.get("weekTradeProfit") or 0)+net
-   self.reply(u,users,{"message":("ربحت +" if net>0 else "النتيجة ")+str(net)+" نقطة","tradeResults":results,"pendingTrades":still,"assets":trade_state_payload(body.get("asset") or "EURUSD",body.get("tf") or 15)});return
-  if path=="/api/weekly-mission/claim":
-   if int(u.get("weekAds") or 0)<30 or u.get("weeklyClaimedWeek")==week_key():self.fail(u,"not_ready");return
-   u["weeklyClaimedWeek"]=week_key();got=earn(u,300);self.reply(u,users,{"reward":got,"message":"+"+str(got)+" مهمة أسبوعية ✅"});return
-  if path=="/api/surprise/claim":
-   if not surprise_info(u)["available"]:self.fail(u,"not_available");return
-   u["surpriseDate"]=today_str();got=earn(u,40);self.reply(u,users,{"reward":got,"message":"🎁 صندوق المفاجأة +"+str(got)});return
-  if path=="/api/channel2/claim":
-   if not CHANNEL2 or u.get("channel2Claimed"):self.fail(u,"not_available");return
-   u["channel2Claimed"]=True;got=earn(u,30);self.reply(u,users,{"reward":got,"message":"+"+str(got)+" مهمة القناة الثانية"});return
-  if path=="/api/challenge/create":
-   if body.get("to") is not None:
-    amt=int(body.get("amount") or 0);target=get_user(users,str(body.get("to") or ""),create=False)
-    if not target or amt<50 or amt>1000 or u["balance"]<amt:self.fail(u,"invalid");return
-    u["balance"]-=amt;u["challenge"]={"to":str(body.get("to")),"amount":amt,"at":int(time.time()),"won0":int(u.get("tradesWon") or 0),"state":"open"}
-    log_move(u,-amt,"تحدي صديق");self.reply(u,users,{"message":"⚔️ تم إرسال التحدي"});return
-   if u.get("challenge"):self.fail(u,"challenge_exists");return
-   if u["balance"]<25:self.fail(u,"insufficient_balance");return
-   u["balance"]-=25;code=uuid.uuid4().hex[:6].upper()
-   u["challenge"]={"code":code,"bet":25,"startBalance":u["balance"],"opponent":"","endsAt":0}
-   self.reply(u,users,{"message":"كود التحدي: "+code,"challenge":u["challenge"]});return
-  if path=="/api/challenge/accept":
-   if body.get("from") is not None:
-    from_id=str(body.get("from") or "");opp=get_user(users,from_id,create=False)
-    ch=(opp or {}).get("challenge") or {}
-    if not opp or ch.get("to")!=str(uid) or ch.get("state")!="open" or u["balance"]<ch["amount"]:self.fail(u,"not_found");return
-    u["balance"]-=ch["amount"];log_move(u,-ch["amount"],"قبول تحدي")
-    ch["state"]="active";ch["endsAt"]=int(time.time())+600;ch["oppWon0"]=int(u.get("tradesWon") or 0)
-    opp["challenge"]=ch;save_user(opp,users);u["challengeWith"]=from_id
-    self.reply(u,users,{"message":"⚔️ بدأ التحدي (10 دقائق)"});return
-   code=str(body.get("code") or "").strip().upper()
-   if u.get("challenge") or u["balance"]<25:self.fail(u,"invalid_challenge");return
-   rival=next((x for x in users.values() if (x.get("challenge") or {}).get("code")==code and not x["challenge"].get("opponent") and str(x.get("user_id"))!=uid),None)
-   if not rival:self.fail(u,"challenge_not_found");return
-   u["balance"]-=25;ends=int(time.time())+86400
-   u["challenge"]={"code":code,"bet":25,"startBalance":u["balance"],"opponent":str(rival.get("user_id")),"endsAt":ends}
-   rival["challenge"]["opponent"]=uid;rival["challenge"]["endsAt"]=ends;rival["challenge"]["startBalance"]=rival["balance"]
-   save_user(rival,users);self.reply(u,users,{"message":"بدأ التحدي! 24 ساعة ⚔️","challenge":u["challenge"]});return
-  if path=="/api/challenge/settle":
-   ch=u.get("challenge") or {}
-   if ch.get("state")=="active" or u.get("challengeWith"):
-    opp_id=ch.get("to") if ch else u.get("challengeWith")
-    owner=u if ch else get_user(users,str(opp_id or ""),create=False)
-    ch=(owner or {}).get("challenge") or {}
-    if not owner or ch.get("state")!="active" or int(time.time())<ch.get("endsAt",0):self.fail(u,"not_ready");return
-    other=get_user(users,ch["to"],create=False)
-    a=int(owner.get("tradesWon") or 0)-ch.get("won0",0);b=int((other or {}).get("tradesWon") or 0)-ch.get("oppWon0",0)
-    pot=ch["amount"]*2;winner=owner if a>=b else other
-    if winner:winner["balance"]+=pot;log_move(winner,pot,"فوز تحدي");save_user(winner,users)
-    owner["challenge"]=None;save_user(owner,users)
-    self.reply(u,users,{"message":f"⚔️ انتهى التحدي {a}-{b}"});return
-   if not ch or not ch.get("opponent") or int(time.time())<int(ch.get("endsAt") or 0):self.fail(u,"not_ready");return
-   rival=get_user(users,str(ch["opponent"]),create=False)
-   my_gain=u["balance"]-int(ch.get("startBalance") or 0)
-   rival_gain=(rival["balance"]-int((rival.get("challenge") or {}).get("startBalance") or rival["balance"])) if rival else -10**9
-   if my_gain>=rival_gain:u["balance"]+=50;msg="ربحت التحدي +50 🏆"
-   else:msg="خسرت التحدي، حظ أوفر"
-   u["challenge"]=None
-   if rival:rival["challenge"]=None;save_user(rival,users)
-   self.reply(u,users,{"message":msg});return
-  if path=="/api/trade-mission/claim":
-   if u.get("winsDate")!=today_str() or int(u.get("winsToday") or 0)<3 or u.get("tradeMissionDate")==today_str():self.fail(u,"not_ready");return
-   u["tradeMissionDate"]=today_str();got=earn(u,50);self.reply(u,users,{"reward":got,"message":"+"+str(got)+" مهمة تداول ✅"});return
-  if path=="/api/price-alert":
-   asset=str(body.get("asset") or "")
-   try:target=float(body.get("target") or 0)
-   except Exception:target=0
-   if asset not in ASSETS or target<=0:self.fail(u,"invalid_alert");return
-   u["priceAlert"]={"asset":asset,"target":target,"above":target>=market_tick(asset)["price"]}
-   self.reply(u,users,{"message":"🔔 تم ضبط التنبيه لـ "+ASSETS[asset]["name"]});return
-  if path=="/api/admin/withdraw-decide":
-   if not ADMIN_ID or str(uid)!=ADMIN_ID:self.fail(u,"forbidden");return
-   wid=str(body.get("id") or "");decision=str(body.get("decision") or "")
-   items=load_withdraws();item=next((w for w in items if str(w.get("id"))==wid),None)
-   if not item or decision not in ("approved","rejected"):self.fail(u,"not_found");return
-   item["status"]=decision;save_withdraw(item,items);audit(uid,"withdraw_decide",{"id":wid,"decision":decision})
-   if decision=="rejected":
-    owner=get_user(users,str(item.get("user_id")),create=False)
-    if owner:owner["balance"]=int(owner.get("balance") or 0)+int(item.get("amount") or 0);log_move(owner,int(item.get("amount") or 0),"استرجاع سحب مرفوض");save_user(owner,users)
-   self.reply(u,users,{"message":"تم: "+decision,"admin":admin_stats(users)});return
-  if path=="/api/admin/broadcast":
-   if not ADMIN_ID or str(uid)!=ADMIN_ID:self.fail(u,"forbidden");return
-   text=str(body.get("text") or "").strip()[:500]
-   if not text or not BOT_TOKEN:self.fail(u,"empty");return
-   sent=0
-   for target in list(users.keys())[:500]:
-    try:
-     data=json.dumps({"chat_id":target,"text":text}).encode()
-     urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",data=data,headers={"Content-Type":"application/json"}),timeout=4);sent+=1
-    except Exception:pass
-   audit(uid,"broadcast",{"sent":sent})
-   self.reply(u,users,{"message":f"تم الإرسال لـ {sent} مستخدم 📣"});return
-  if path=="/api/trade/close-early":
-   pend=u.get("pendingTrades") or []
-   if not pend:self.fail(u,"no_trade");return
-   tr=pend.pop(0);price=market_tick(tr["asset"])["price"]
-   winning=(price>tr["entryPrice"])==(tr["direction"]=="up") and price!=tr["entryPrice"]
-   total=max(1,tr["expiresAt"]-tr.get("openedAt",tr["expiresAt"]-30));left=max(0,tr["expiresAt"]-time.time())
-   frac=1-left/total
-   payout=int(tr["amount"]*(1+float(tr.get("payoutRate") or .8)*frac)) if winning else int(tr["amount"]*(1-frac)*0.7)
-   u["balance"]+=payout;u["pendingTrades"]=pend
-   self.reply(u,users,{"message":f"إغلاق مبكر: +{payout}","payout":payout});return
-  if path=="/api/trade/limit":
-   asset=str(body.get("asset") or "");direction=str(body.get("direction") or "")
-   try:amount=int(body.get("amount") or 0);target=float(body.get("target") or 0);duration=int(body.get("duration") or 30)
-   except Exception:amount=0;target=0;duration=30
-   if asset not in ASSETS or direction not in ("up","down") or amount<TRADE_MIN or target<=0 or duration not in PAYOUT_BY_DURATION:self.fail(u,"invalid_limit");return
-   u["limitOrder"]={"asset":asset,"direction":direction,"amount":amount,"target":target,"duration":duration,"above":target>=market_tick(asset)["price"]}
-   self.reply(u,users,{"message":"📌 تم حفظ الأمر المعلق"});return
-  if path=="/api/streak-freeze/buy":
-   if u["balance"]<100:self.fail(u,"no_balance");return
-   u["balance"]-=100;u["streakFreeze"]=int(u.get("streakFreeze") or 0)+1
-   self.reply(u,users,{"message":"🧊 تم تفعيل تجميد السلسلة"});return
-  if path=="/api/gift":
-   to=str(body.get("to") or "").strip()
-   try:amount=int(body.get("amount") or 0)
-   except Exception:amount=0
-   target=get_user(users,to,create=False) if to else None
-   if not target or to==str(uid) or amount<10 or u["balance"]<amount:self.fail(u,"invalid_gift");return
-   u["balance"]-=amount;target["balance"]=int(target.get("balance") or 0)+amount
-   log_move(u,-amount,"هدية");log_move(target,amount,"هدية من صديق");save_user(target,users);audit(uid,"gift",{"to":to,"amount":amount})
-   tg_send(to,f"🎁 وصلتك هدية {amount} نقطة من {u.get('name')}")
-   self.reply(u,users,{"message":"🎁 تم إرسال الهدية"},idem_key=idem_key);return
-  if path=="/api/admin/settings":
-   if not ADMIN_ID or str(uid)!=ADMIN_ID:self.fail(u,"forbidden");return
-   st=load_settings()
-   if "announcement" in body:st["announcement"]=str(body.get("announcement") or "")[:200]
-   if "maintenance" in body:st["maintenance"]=bool(body.get("maintenance"))
-   save_settings(st);audit(uid,"settings",st);self.reply(u,users,{"message":"تم الحفظ ✅","announcement":st.get("announcement","")});return
-  if path=="/api/admin/backup":
-   if not ADMIN_ID or str(uid)!=ADMIN_ID:self.fail(u,"forbidden");return
-   self.send_json(200,{"ok":True,"backup":{k:{"name":v.get("name"),"balance":v.get("balance")} for k,v in users.items()}});return
-  if path=="/api/goal/claim":
-   today_earn=sum(x["amount"] for x in (u.get("ledger") or []) if x["amount"]>0 and time.strftime("%Y-%m-%d",time.localtime(x["at"]))==today_str())
-   if today_earn<500 or u.get("goalDate")==today_str():self.fail(u,"not_ready");return
-   u["goalDate"]=today_str();u["balance"]+=100;log_move(u,100,"هدف يومي")
-   self.reply(u,users,{"message":"+100 هدف اليوم 🎯"});return
-  if path=="/api/quest/claim":
-   stage=int(u.get("questStage") or 0);needs=[3,10,25,50,100]
-   if stage>=len(needs) or int(u.get("totalAdsWatched") or 0)+int(u.get("tradesWon") or 0)<needs[stage]:self.fail(u,"not_ready");return
-   prize=50*(stage+1);u["questStage"]=stage+1;u["balance"]+=prize;log_move(u,prize,"مهمة متسلسلة")
-   self.reply(u,users,{"message":f"+{prize} مرحلة {stage+1} ✅"});return
-  if path=="/api/weekly-wheel":
-   wk=time.strftime("%Y-%W")
-   if u.get("weeklyWheelWeek")==wk:self.fail(u,"already");return
-   u["weeklyWheelWeek"]=wk;prize=_random.choice([100,150,200,300,500])
-   u["balance"]+=prize;log_move(u,prize,"عجلة أسبوعية")
-   self.reply(u,users,{"message":f"🎡 +{prize} من العجلة الأسبوعية"});return
-  if path=="/api/challenge7/claim":
-   if int(u.get("checkinStreak") or 0)<7 or u.get("challenge7Date")==today_str():self.fail(u,"not_ready");return
-   u["challenge7Date"]=today_str();u["balance"]+=400;log_move(u,400,"تحدي 7 أيام")
-   self.reply(u,users,{"message":"+400 صندوق 7 أيام 📦"});return
-  if path=="/api/admin/ban":
-   if not ADMIN_ID or str(uid)!=ADMIN_ID:self.fail(u,"forbidden");return
-   target=get_user(users,str(body.get("to") or ""),create=False)
-   if not target:self.fail(u,"not_found");return
-   target["banned"]=not target.get("banned");save_user(target,users);audit(uid,"ban",{"to":body.get("to"),"banned":target["banned"]})
-   self.reply(u,users,{"message":("🚫 حظر " if target["banned"] else "✅ رفع الحظر عن ")+str(target.get("name"))});return
-  if path=="/api/copy-info":
-   ranked=sorted(users.values(),key=lambda x:int(x.get("tradesWon") or 0),reverse=True)
-   top=ranked[0] if ranked else {}
-   hist=(top.get("tradeHistory") or [])[:5]
-   self.reply(u,users,{"copyName":top.get("name") or "المتصدر","copyTrades":hist},save=False);return
-  if path=="/api/tournament/claim":
-   wk=time.strftime("%Y-%W")
-   if u.get("tournamentWeek")==wk:self.fail(u,"already");return
-   ranked=sorted(users.values(),key=lambda x:int(x.get("balance") or 0)-int(x.get("weekStartBalance") or 0),reverse=True)
-   pos=[str(x.get("user_id")) for x in ranked].index(str(uid)) if str(uid) in [str(x.get("user_id")) for x in ranked] else 99
-   prize=[500,300,150][pos] if pos<3 else 0
-   if not prize:self.fail(u,"not_ready");return
-   u["tournamentWeek"]=wk;u["balance"]+=prize;log_move(u,prize,"بطولة أسبوعية")
-   self.reply(u,users,{"message":f"🏆 مركز {pos+1} +{prize}"});return
-  if path=="/api/random-box":
-   if int(time.time())-int(u.get("randomBoxAt") or 0)<3600:self.fail(u,"already");return
-   u["randomBoxAt"]=int(time.time());prize=_random.choice([30,50,80,120])
-   u["balance"]+=prize;log_move(u,prize,"صندوق مفاجئ")
-   self.reply(u,users,{"message":f"🎁 +{prize} من الصندوق المفاجئ"});return
-  if path=="/api/stars/invoice":
-   pack=int(body.get("pack") or 0);packs={50:5000,120:15000,250:40000}
-   if pack not in packs or not BOT_TOKEN:self.fail(u,"invalid");return
-   try:
-    data=json.dumps({"title":f"{packs[pack]} نقطة DiGa","description":"نقاط داخل البوت","payload":f"points:{uid}:{packs[pack]}","currency":"XTR","prices":[{"label":"نقاط","amount":pack}]}).encode()
-    req=urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/createInvoiceLink",data=data,headers={"Content-Type":"application/json"})
-    res=json.loads(urllib.request.urlopen(req,timeout=8).read())
-    self.reply(u,users,{"invoice":res.get("result")},save=False,idem_key=idem_key)
-   except Exception:self.fail(u,"invoice_failed")
-   return
-  if path=="/api/partner/claim":
-   st=load_settings();chan=st.get("partnerChannel") or ""
-   if not chan or u.get("partnerDone")==chan:self.fail(u,"not_ready");return
-   ok=False
-   try:
-    url=f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id=@{chan}&user_id={uid}"
-    res=json.loads(urllib.request.urlopen(url,timeout=8).read())
-    ok=(res.get("result") or {}).get("status") in ("member","administrator","creator")
-   except Exception:ok=False
-   if not ok:self.fail(u,"join_first");return
-   u["partnerDone"]=chan;u["balance"]+=200;log_move(u,200,"مهمة شريك")
-   self.reply(u,users,{"message":"+200 مهمة الشريك 🤝"});return
-  if path=="/api/trade/boost":
-   if not ad_ok(u,body,uid,"trade_boost"):self.fail(u,"ad_not_verified");return
-   count_ad(u);u["tradeBoost"]=True
-   self.reply(u,users,{"message":"⚡ عائد +5% في صفقتك القادمة"});return
-  if path=="/api/trade/double-win":
-   if u.get("doubleDate")==today_str():self.fail(u,"already");return
-   profit=int(u.get("lastWinProfit") or 0)
-   if profit<=0 or int(time.time())-int(u.get("lastWinAt") or 0)>3600:self.fail(u,"not_ready");return
-   if not ad_ok(u,body,uid,"double_win"):self.fail(u,"ad_not_verified");return
-   count_ad(u);bonus=min(profit,50);u["doubleDate"]=today_str();u["lastWinProfit"]=0
-   u["balance"]+=bonus;log_move(u,bonus,"مضاعفة ربح")
-   self.reply(u,users,{"message":f"×2 +{bonus} نقطة 🎉"});return
-  if path=="/api/theme":
-   tid=str(body.get("theme") or "")
-   if tid not in THEMES:self.fail(u,"invalid_theme");return
-   owned=u.get("ownedThemes") or ["holo"]
-   if tid not in owned:
-    price=THEMES[tid]["price"]
-    if u["balance"]<price:self.fail(u,"insufficient_balance");return
-    u["balance"]-=price;owned=owned+[tid];u["ownedThemes"]=owned
-   u["theme"]=tid;self.reply(u,users,{"message":"تم تفعيل ثيم "+THEMES[tid]["name"]});return
-  if path=="/api/achievement/claim":
-   aid=str(body.get("achievementId") or "");a=next((x for x in ACHIEVEMENTS_DEF if x["id"]==aid),None)
-   if not a or u["claimedAchievements"].get(aid) or int(u.get(a["metric"]) or 0)<a["target"]:self.fail(u,"not_unlocked");return
-   u["claimedAchievements"][aid]=True;u["balance"]+=a["reward"];self.reply(u,users,{"reward":a["reward"],"message":f"+{a['reward']} نقطة"});return
-  if path=="/api/upgrade":
-   typ=str(body.get("type") or "");costs=upgrade_costs(u)
-   if typ=="ad_spin_cap" and int(u["adSpinCap"])<7 and u["balance"]>=costs[typ]:u["balance"]-=costs[typ];u["adSpinCap"]+=1;self.reply(u,users,{"message":"تمت الترقية ✅"});return
-   if typ=="stage_step" and int(u["stageStep"])>400 and u["balance"]>=costs[typ]:u["balance"]-=costs[typ];u["stageStep"]-=50;self.reply(u,users,{"message":"تمت الترقية ✅"});return
-   self.fail(u,"cannot_upgrade");return
-  if path=="/api/task":
-   task=str(body.get("taskId") or "");t=today_str()
-   if task=="daily_checkin":
-    if u.get("lastCheckinDate")==t:self.fail(u,"already_claimed");return
-    gap_ok=u.get("lastCheckinDate")==yesterday_str()
-    if not gap_ok and int(u.get("streakFreeze") or 0)>0 and u.get("lastCheckinDate"):
-     u["streakFreeze"]=int(u["streakFreeze"])-1;gap_ok=True
-    u["checkinStreak"]=int(u.get("checkinStreak") or 0)+1 if gap_ok else 1
-    reward=min(70,25+(u["checkinStreak"]-1)*5);u["lastCheckinDate"]=t;u["balance"]+=reward;log_move(u,reward,"دخول يومي");self.reply(u,users,{"reward":reward,"message":f"+{reward} نقطة"});return
-   if task=="join_channel":
-    if u["claimed"].get("join_channel"):self.fail(u,"already_claimed");return
-    if not channel_member(uid):self.fail(u,"not_channel_member",{"channel":CHANNEL_USERNAME});return
-    u["claimed"]["join_channel"]=True;u["balance"]+=50;self.reply(u,users,{"reward":50,"message":"+50 نقطة"});return
-   if task=="watch_ad":
-    if not ad_ok(u,body,uid,"task_watch_ad"):self.fail(u,"ad_not_verified");return
-    count_ad(u);got=earn(u,70 if int(u.get("checkinStreak") or 0)>=3 else 50);pay_referrer(u,users,got);self.reply(u,users,{"reward":got,"message":("+"+str(got)+" نقطة") if got else "وصلت حد الربح اليومي"});return
-   self.fail(u,"unknown_task");return
-  if path=="/api/referral":
-   ref=str(body.get("referrerId") or "").strip()
-   if not ref or ref==uid or u.get("referredBy"):self.fail(u,"invalid_referral");return
-   ref_user=get_user(users,ref,create=False)
-   if not ref_user:self.fail(u,"referrer_not_found");return
-   if u.get("device") and u.get("device")==ref_user.get("device"):self.fail(u,"same_device");return
-   u["referredBy"]=ref;ref_user["refCount"]=int(ref_user.get("refCount") or 0)+1;ref_user["refEarn"]=int(ref_user.get("refEarn") or 0)+50;ref_user["balance"]+=50
-   if ref_user["refCount"] in (5,10,25):ref_user["balance"]+=ref_user["refCount"]*20;ref_user["refEarn"]+=ref_user["refCount"]*20
-   save_user(ref_user,users);self.reply(u,users,{"message":"تم ربط الإحالة ✅"});return
-  if path=="/api/withdraw":
-   method=str(body.get("method") or "").lower();wallet=str(body.get("wallet") or "").strip()
-   try:amount=int(body.get("amount") or 0)
-   except Exception:amount=0
-   if method not in ("binance","ccp") or len(wallet)<4 or amount<MIN_WITHDRAW or u["balance"]<amount:self.fail(u,"invalid_amount_or_balance");return
-   if int(u.get("totalAdsWatched") or 0)<MIN_ADS_FOR_WITHDRAW:self.fail(u,"ads_requirement_not_met");return
-   if int(u.get("refCount") or 0)<MIN_REFS_FOR_WITHDRAW:self.fail(u,"refs_requirement_not_met");return
-   fee=int(amount*0.02) if body.get("fast") else 0
-   net_amount=max(0,amount-fee)
-   item={"id":f"wd_{uuid.uuid4().hex}","user_id":uid,"user_name":u.get("name"),"method":method,"wallet":wallet,"amount":amount,"fee":fee,"fast":bool(fee),"usdt_amount":round(net_amount/POINTS_PER_USDT,3),"dzd_amount":round(net_amount/POINTS_PER_USDT*DZD_PER_USDT) if method=="ccp" else None,"status":"pending","created_at":int(time.time())}
-   if not save_withdraw(item):self.fail(u,"withdraw_save_failed");return
-   u["balance"]-=amount;log_move(u,-amount,"سحب"+(" سريع" if fee else ""));audit(uid,"withdraw_request",{"id":item["id"],"amount":amount,"method":method})
-   if ADMIN_ID and BOT_TOKEN:
-    tg_send(ADMIN_ID,f"💸 طلب سحب جديد\n{u.get('name')} · {amount} نقطة · {method}"+(" ⚡سريع" if fee else ""))
-   self.reply(u,users,{"withdraw":item,"message":"تم إرسال السحب ✅"},idem_key=idem_key);return
-  self.send_json(404,{"ok":False,"error":"not_found"})
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        if path == "/api/telegram-webhook":
+            try:
+                length = max(0, int(self.headers.get("Content-Length", "0")))
+            except Exception:
+                length = 0
+            try:
+                upd = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+            except Exception:
+                upd = {}
+            pc = upd.get("pre_checkout_query")
+            if pc and BOT_TOKEN:
+                try:
+                    data = json.dumps({"pre_checkout_query_id": pc["id"], "ok": True}).encode()
+                    urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/answerPreCheckoutQuery", data=data, headers={"Content-Type": "application/json"}), timeout=8)
+                except Exception:
+                    pass
+            pay = (upd.get("message") or {}).get("successful_payment") or {}
+            payload = str(pay.get("invoice_payload") or "")
+            if payload.startswith("points:"):
+                try:
+                    _, uid2, pts = payload.split(":")
+                    pts = int(pts)
+                    with user_lock(uid2), DB_LOCK:
+                        users = load_all_users()
+                        buyer = get_user(users, uid2, create=False)
+                        if buyer:
+                            buyer["balance"] = int(buyer.get("balance") or 0) + pts
+                            log_move(buyer, pts, "شراء بالنجوم")
+                            save_user(buyer, users)
+                            audit(uid2, "stars_paid", {"pts": pts})
+                    tg_send(uid2, f"⭐ وصلتك {pts} نقطة، شكرا!")
+                except Exception:
+                    pass
+            self.send_json(200, {"ok": True})
+            return
+
+        tg = verify(self.headers.get("X-Telegram-Init-Data", ""))
+        if not tg:
+            self.send_json(401, {"ok": False, "error": "unauthorized"})
+            return
+        if not rate_allow(tg["id"], path):
+            self.send_json(429, {"ok": False, "error": "rate_limited", "message": "⏳ تمهل قليلاً، حاول بعد ثوانٍ"})
+            return
+        idem_key = str(self.headers.get("X-Idempotency-Key") or "").strip()
+        if idem_key:
+            cached = idem_get(f"{tg['id']}:{idem_key}")
+            if cached is not None:
+                self.send_json(200, cached)
+                return
+        try:
+            length = max(0, int(self.headers.get("Content-Length", "0")))
+        except Exception:
+            length = 0
+        try:
+            body = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        with user_lock(tg["id"]), DB_LOCK:
+            users = load_all_users()
+            u = get_user(users, tg["id"], tg["name"])
+            st = load_settings()
+            if u.get("banned") and str(tg["id"]) != ADMIN_ID:
+                self.send_json(200, {"ok": False, "error": "banned", "message": "🚫 الحساب محظور"})
+                return
+            if st.get("maintenance") and str(tg["id"]) != ADMIN_ID and path not in ("/api/session",):
+                self.send_json(200, {"ok": False, "error": "maintenance", "message": "🛠️ صيانة قصيرة، ارجع بعد قليل"})
+                return
+            self.handle_post(path, body, tg, users, u, idem_key)
+
+    def send_and_cache(self, idem_key, uid, payload):
+        if idem_key:
+            idem_set(f"{uid}:{idem_key}", payload)
+        self.send_json(200, payload)
+
+    def reply(self, u, users, extra=None, save=True, idem_key=""):
+        if save:
+            save_user(u, users)
+        p = {
+            "ok": True,
+            "user": u,
+            "rank": rank_info(u["balance"]),
+            "spin": spin_info(u),
+            "mysteryBox": box_info(u),
+            "dailyChallenge": challenge_info(u),
+            "achievements": achievements(u),
+            "upgradeCosts": upgrade_costs(u),
+            "nextCheckinReward": next_checkin(u),
+            "level": level_info(u),
+            "league": league_info(u),
+            "badges": badges_info(u),
+            "themes": themes_info(u),
+            "friends": [{"name": x.get("name") or "لاعب", "balance": int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "") == str(u.get("user_id"))][:30],
+        }
+        if extra:
+            p.update(extra)
+        self.send_and_cache(idem_key, u.get("user_id"), p)
+
+    def fail(self, u, error, extra=None):
+        p = {
+            "ok": False,
+            "error": error,
+            "user": u,
+            "spin": spin_info(u),
+            "mysteryBox": box_info(u),
+            "dailyChallenge": challenge_info(u),
+            "achievements": achievements(u),
+            "upgradeCosts": upgrade_costs(u),
+        }
+        if extra:
+            p.update(extra)
+        self.send_json(200, p)
+
+    def handle_post(self, path, body, tg, users, u, idem_key=""):
+        uid = tg["id"]
+        if path == "/api/session":
+            if body.get("device"):
+                u["device"] = str(body["device"])[:64]
+            u["lastSeen"] = int(time.time())
+            save_user(u, users)
+            ws = load_withdraws()
+            is_admin = bool(ADMIN_ID and str(uid) == ADMIN_ID)
+            self.send_json(200, {
+                "ok": True,
+                "friends": [{"name": x.get("name") or "لاعب", "balance": int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "") == str(uid)][:30],
+                "user": u,
+                "botUsername": BOT_USERNAME,
+                "channel": CHANNEL_USERNAME,
+                "minWithdraw": MIN_WITHDRAW,
+                "pointsPerUsdt": POINTS_PER_USDT,
+                "nextCheckinReward": next_checkin(u),
+                "spin": spin_info(u),
+                "mysteryBox": box_info(u),
+                "dailyChallenge": challenge_info(u),
+                "rank": rank_info(u["balance"]),
+                "achievements": achievements(u),
+                "upgradeCosts": upgrade_costs(u),
+                "level": level_info(u),
+                "league": league_info(u),
+                "badges": badges_info(u),
+                "themes": themes_info(u),
+                "events": live_events(users),
+                "online": len([x for x in users.values() if int(time.time()) - int(x.get("lastSeen") or 0) < 3600]),
+                "isAdmin": is_admin,
+                "admin": admin_stats(users) if is_admin else None,
+                "ledger": (u.get("ledger") or [])[:20],
+                "tournament": sorted([{"name": x.get("name") or "لاعب", "profit": int(x.get("weekTradeProfit") or 0)} for x in users.values() if int(x.get("weekTradeProfit") or 0) > 0], key=lambda z: -z["profit"])[:5],
+                "winsToday": int(u.get("winsToday") or 0) if u.get("winsDate") == today_str() else 0,
+                "title": title_of(u),
+                "surprise": surprise_info(u),
+                "weekend": is_weekend(),
+                "channel2": CHANNEL2,
+                "announcement": load_settings().get("announcement", ""),
+                "maintenance": bool(load_settings().get("maintenance")),
+                "publicWithdraws": [{"name": str(w.get("user_name") or w.get("name") or "لاعب")[:3] + "***", "amount": w.get("amount"), "status": w.get("status") or "قيد المراجعة"} for w in ws[:5]],
+                "withdraws": user_withdraws(ws, uid),
+            })
+            return
+        if path == "/api/ad/challenge":
+            if int(u.get("adsToday") or 0) >= DAILY_AD_LIMIT:
+                self.fail(u, "ad_limit_reached")
+                return
+            self.send_json(200, {"ok": True, "adToken": issue_ad(uid, body.get("purpose") or "general")})
+            return
+        if path == "/api/tap":
+            clicks = max(1, min(40, int(body.get("taps") or 1)))
+            mult = 2 if time.time() < float(u.get("turboUntil") or 0) else 1
+            applied = clicks * mult
+            stage = int(u["currentStage"])
+            goal = stage * int(u["stageStep"])
+            if int(u["stageClicks"]) + applied >= goal:
+                u["stageClicks"] = goal
+                if not isinstance(u.get("pendingStageBurst"), dict):
+                    u["pendingStageBurst"] = {"stageNumber": stage, "stageGoal": goal}
+            else:
+                u["stageClicks"] = int(u["stageClicks"]) + applied
+            u["clicks"] = int(u.get("clicks") or 0) + applied
+            u["dailyTaps"] = int(u.get("dailyTaps") or 0) + applied
+            self.reply(u, users, {"appliedTaps": applied})
+            return
+        if path == "/api/turbo/activate":
+            if not ad_ok(u, body, uid, "turbo"):
+                self.fail(u, "ad_not_verified")
+                return
+            count_ad(u)
+            u["turboUntil"] = time.time() + 30
+            self.reply(u, users, {"message": "🚀 توربو نشط 30 ثانية"})
+            return
+        if path == "/api/stage-burst/claim":
+            pending = u.get("pendingStageBurst")
+            if not isinstance(pending, dict):
+                self.fail(u, "no_pending_burst")
+                return
+            if not ad_ok(u, body, uid, "stage_burst"):
+                self.fail(u, "ad_not_verified")
+                return
+            stage = int(pending.get("stageNumber") or 1)
+            base = stage_reward(stage)
+            boss = 30 if stage % 3 == 0 else 0
+            streak = int(u.get("dailyBurstStreak") or 0) + 1
+            u["dailyBurstStreak"] = streak
+            sb = 20 if streak == 3 else 40 if streak == 5 else 0
+            total = base + boss + sb
+            u.update(pendingStageBurst=None, currentStage=stage + 1, stageClicks=0, lastStageBurstReward=base + boss, lastStageBurstDoubled=False)
+            count_ad(u)
+            u["balance"] += total
+            self.reply(u, users, {"reward": total, "message": f"+{total} نقطة"})
+            return
+        if path == "/api/stage-burst/double-ad":
+            bonus = int(u.get("lastStageBurstReward") or 0)
+            if u.get("lastStageBurstDoubled") or bonus <= 0:
+                self.fail(u, "cannot_double")
+                return
+            if not ad_ok(u, body, uid, "double_burst"):
+                self.fail(u, "ad_not_verified")
+                return
+            u["lastStageBurstDoubled"] = True
+            count_ad(u)
+            u["balance"] += bonus
+            self.reply(u, users, {"reward": bonus, "message": f"+{bonus} نقطة"})
+            return
+        if path == "/api/spin":
+            wheel_refill(u)
+            if int(u.get("freeSpinsToday") or 0) <= 0:
+                self.fail(u, "no_spins")
+                return
+            u["freeSpinsToday"] -= 1
+            u["dailySpinsCount"] = int(u.get("dailySpinsCount") or 0) + 1
+            if not u.get("wheelMilestoneReady"):
+                u["wheelMilestoneSpins"] = min(5, int(u.get("wheelMilestoneSpins") or 0) + 1)
+                if u["wheelMilestoneSpins"] >= 5:
+                    u["wheelMilestoneReady"] = True
+            idx, prize = pick_wheel()
+            bonus, note = surprise()
+            total = earn(u, prize["coins"] + bonus)
+            self.reply(u, users, {"prize": prize, "prizeIndex": idx, "reward": total, "message": f"+{total} نقطة" + (f" ({note})" if note else "")})
+            return
+        if path == "/api/spin/grant-ad":
+            if int(u.get("adSpinsEarnedToday") or 0) >= int(u["adSpinCap"]):
+                self.fail(u, "ad_spin_limit")
+                return
+            if not ad_ok(u, body, uid, "ad_spin"):
+                self.fail(u, "ad_not_verified")
+                return
+            count_ad(u)
+            u["adSpinsEarnedToday"] = int(u.get("adSpinsEarnedToday") or 0) + 1
+            u["freeSpinsToday"] = int(u.get("freeSpinsToday") or 0) + 1
+            self.reply(u, users, {"message": "لفة إضافية ✅"})
+            return
+        if path == "/api/spin/claim-milestone":
+            if not spin_info(u)["milestoneReady"]:
+                self.fail(u, "milestone_not_ready")
+                return
+            if not ad_ok(u, body, uid, "wheel_milestone"):
+                self.fail(u, "ad_not_verified")
+                return
+            u.update(wheelMilestoneReady=False, wheelMilestoneSpins=0)
+            count_ad(u)
+            u["balance"] += WHEEL_MILESTONE_REWARD
+            self.reply(u, users, {"reward": WHEEL_MILESTONE_REWARD, "message": "+30 نقطة"})
+            return
+        if path == "/api/mystery-box/open":
+            if not box_info(u)["ready"]:
+                self.fail(u, "box_not_ready")
+                return
+            bonus, _ = surprise(15, 5, 15)
+            reward = 30 + bonus
+            u.update(boxOpenedToday=True, lastBoxCoinsReward=reward)
+            u["balance"] += reward
+            self.reply(u, users, {"reward": reward, "message": f"+{reward} نقطة"})
+            return
+        if path == "/api/mystery-box/double-ad":
+            bonus = int(u.get("lastBoxCoinsReward") or 0)
+            if not box_info(u)["canDoubleWithAd"]:
+                self.fail(u, "cannot_double_box")
+                return
+            if not ad_ok(u, body, uid, "double_box"):
+                self.fail(u, "ad_not_verified")
+                return
+            u["boxDoubledToday"] = True
+            count_ad(u)
+            u["balance"] += bonus
+            self.reply(u, users, {"reward": bonus, "message": f"+{bonus} نقطة"})
+            return
+        if path == "/api/daily-challenge/claim":
+            ch = challenge_info(u)
+            if ch["claimed"] or not ch["completed"]:
+                self.fail(u, "challenge_not_ready")
+                return
+            bonus, _ = surprise(15, 3, 10)
+            reward = DAILY_CHALLENGE_REWARD + bonus
+            u["dailyChallengeClaimedDate"] = today_str()
+            u["balance"] += reward
+            self.reply(u, users, {"reward": reward, "message": f"+{reward} نقطة"})
+            return
+        if path == "/api/daily-luck-card/claim":
+            if u.get("dailyLuckCardClaimedDate") == today_str():
+                self.fail(u, "already_claimed")
+                return
+            bonus, _ = surprise(15, 3, 10)
+            reward = DAILY_LUCK_CARD_REWARD + bonus
+            u["dailyLuckCardClaimedDate"] = today_str()
+            u["balance"] += reward
+            log_move(u, reward, "بطاقة الحظ")
+            self.reply(u, users, {"reward": reward, "message": f"🃏 +{reward} نقطة"})
+            return
+        if path == "/api/trade/state":
+            lo = u.get("limitOrder")
+            if lo:
+                price = market_tick(lo["asset"])["price"]
+                hit = price >= lo["target"] if lo.get("above") else price <= lo["target"]
+                if hit and u["balance"] >= lo["amount"] and len(u.get("pendingTrades") or []) < MAX_OPEN_TRADES:
+                    u["balance"] -= lo["amount"]
+                    u["limitOrder"] = None
+                    u.setdefault("pendingTrades", []).append({
+                        "id": uuid.uuid4().hex, "asset": lo["asset"], "direction": lo["direction"],
+                        "amount": lo["amount"], "entryPrice": price, "openedAt": int(time.time()),
+                        "expiresAt": int(time.time()) + lo["duration"], "duration": lo["duration"],
+                        "payoutRate": PAYOUT_BY_DURATION[lo["duration"]],
+                    })
+                    save_user(u, users)
+            won = int(u.get("tradesWon") or 0)
+            lost = int(u.get("tradesLost") or 0)
+            self.send_json(200, {
+                "ok": True,
+                "assets": trade_state_payload(body.get("asset") or "EURUSD", body.get("tf") or 15),
+                "payouts": PAYOUT_BY_DURATION,
+                "maxOpen": MAX_OPEN_TRADES,
+                "pendingTrades": u.get("pendingTrades") or [],
+                "tradeHistory": (u.get("tradeHistory") or [])[:10],
+                "topTrades": top_trades(users, u.get("user_id")),
+                "stats": {"won": won, "lost": lost, "winRate": round(won * 100 / (won + lost)) if won + lost else 0},
+                "user": u,
+            })
+            return
+        if path == "/api/trade/open":
+            asset = str(body.get("asset") or "EURUSD")
+            direction = str(body.get("direction") or "")
+            try:
+                amount = int(body.get("amount") or 0)
+                duration = int(body.get("duration") or 30)
+            except Exception:
+                amount = 0
+                duration = 30
+            if len(u.get("pendingTrades") or []) >= MAX_OPEN_TRADES:
+                self.fail(u, "max_trades_open")
+                return
+            if asset not in ASSETS or direction not in ("up", "down") or duration not in PAYOUT_BY_DURATION or amount < TRADE_MIN or amount > TRADE_MAX or u["balance"] < amount:
+                self.fail(u, "invalid_trade")
+                return
+            price = market_tick(asset)["price"]
+            now_ts = int(time.time())
+            u["balance"] -= amount
+            log_move(u, -amount, "فتح صفقة")
+            tr = {
+                "id": uuid.uuid4().hex[:8], "asset": asset, "direction": direction,
+                "amount": amount, "duration": duration,
+                "payoutRate": PAYOUT_BY_DURATION[duration] + (0.05 if u.pop("tradeBoost", False) else 0) + (0.02 if int(u.get("balance") or 0) >= 25000 else 0.01 if int(u.get("balance") or 0) >= 10000 else 0),
+                "entryPrice": price, "openedAt": now_ts, "expiresAt": now_ts + duration,
+            }
+            u["pendingTrades"] = (u.get("pendingTrades") or []) + [tr]
+            self.reply(u, users, {"message": "تم فتح الصفقة", "pendingTrades": u["pendingTrades"], "assets": trade_state_payload(asset)}, idem_key=idem_key)
+            return
+        if path == "/api/trade/settle":
+            open_trades = u.get("pendingTrades") or []
+            now = time.time()
+            expired = [t for t in open_trades if now >= t["expiresAt"]]
+            still = [t for t in open_trades if now < t["expiresAt"]]
+            if not expired:
+                self.send_json(200, {"ok": False, "error": "not_expired", "pendingTrades": still, "assets": trade_state_payload(body.get("asset") or "EURUSD", body.get("tf") or 15), "user": u})
+                return
+            results = []
+            for tr in expired:
+                exit_price = market_tick(tr["asset"])["price"]
+                entry = tr["entryPrice"]
+                rate = float(tr.get("payoutRate") or 0.8)
+                if exit_price == entry:
+                    result, payout = "draw", tr["amount"]
+                elif (exit_price > entry) == (tr["direction"] == "up"):
+                    result = "win"
+                    payout = int(tr["amount"] * (1 + rate))
+                    u["tradesWon"] = int(u.get("tradesWon") or 0) + 1
+                else:
+                    result, payout = "lose", 0
+                    u["tradesLost"] = int(u.get("tradesLost") or 0) + 1
+                    if int(u.get("tradesWon") or 0) + int(u.get("tradesLost") or 0) <= 3:
+                        payout, result = tr["amount"], "protected"
+                u["balance"] += payout
+                if result == "win":
+                    pay_referrer(u, users, payout - tr["amount"])
+                    u["lastWinProfit"] = payout - tr["amount"]
+                    u["lastWinAt"] = int(now)
+                results.append({**tr, "exitPrice": exit_price, "result": result, "payout": payout, "closedAt": int(now)})
+            u["pendingTrades"] = still
+            u["tradeHistory"] = (results + (u.get("tradeHistory") or []))[:20]
+            net = sum(r["payout"] - r["amount"] for r in results)
+            if u.get("winsDate") != today_str():
+                u["winsDate"] = today_str()
+                u["winsToday"] = 0
+            u["winsToday"] = int(u.get("winsToday") or 0) + len([r for r in results if r["result"] == "win"])
+            u["weekTradeProfit"] = int(u.get("weekTradeProfit") or 0) + net
+            self.reply(u, users, {"message": ("ربحت +" if net > 0 else "النتيجة ") + str(net) + " نقطة", "tradeResults": results, "pendingTrades": still, "assets": trade_state_payload(body.get("asset") or "EURUSD", body.get("tf") or 15)})
+            return
+        if path == "/api/weekly-mission/claim":
+            if int(u.get("weekAds") or 0) < 30 or u.get("weeklyClaimedWeek") == week_key():
+                self.fail(u, "not_ready")
+                return
+            u["weeklyClaimedWeek"] = week_key()
+            got = earn(u, 300)
+            self.reply(u, users, {"reward": got, "message": "+" + str(got) + " مهمة أسبوعية ✅"})
+            return
+        if path == "/api/surprise/claim":
+            if not surprise_info(u)["available"]:
+                self.fail(u, "not_available")
+                return
+            u["surpriseDate"] = today_str()
+            got = earn(u, 40)
+            self.reply(u, users, {"reward": got, "message": "🎁 صندوق المفاجأة +" + str(got)})
+            return
+        if path == "/api/channel2/claim":
+            if not CHANNEL2 or u.get("channel2Claimed"):
+                self.fail(u, "not_available")
+                return
+            u["channel2Claimed"] = True
+            got = earn(u, 30)
+            self.reply(u, users, {"reward": got, "message": "+" + str(got) + " مهمة القناة الثانية"})
+            return
+        if path == "/api/challenge/create":
+            if body.get("to") is not None:
+                amt = int(body.get("amount") or 0)
+                target = get_user(users, str(body.get("to") or ""), create=False)
+                if not target or amt < 50 or amt > 1000 or u["balance"] < amt:
+                    self.fail(u, "invalid")
+                    return
+                u["balance"] -= amt
+                u["challenge"] = {"to": str(body.get("to")), "amount": amt, "at": int(time.time()), "won0": int(u.get("tradesWon") or 0), "state": "open"}
+                log_move(u, -amt, "تحدي صديق")
+                self.reply(u, users, {"message": "⚔️ تم إرسال التحدي"})
+                return
+            if u.get("challenge"):
+                self.fail(u, "challenge_exists")
+                return
+            if u["balance"] < 25:
+                self.fail(u, "insufficient_balance")
+                return
+            u["balance"] -= 25
+            code = uuid.uuid4().hex[:6].upper()
+            u["challenge"] = {"code": code, "bet": 25, "startBalance": u["balance"], "opponent": "", "endsAt": 0}
+            self.reply(u, users, {"message": "كود التحدي: " + code, "challenge": u["challenge"]})
+            return
+        if path == "/api/challenge/accept":
+            if body.get("from") is not None:
+                from_id = str(body.get("from") or "")
+                opp = get_user(users, from_id, create=False)
+                ch = (opp or {}).get("challenge") or {}
+                if not opp or ch.get("to") != str(uid) or ch.get("state") != "open" or u["balance"] < ch["amount"]:
+                    self.fail(u, "not_found")
+                    return
+                u["balance"] -= ch["amount"]
+                log_move(u, -ch["amount"], "قبول تحدي")
+                ch["state"] = "active"
+                ch["endsAt"] = int(time.time()) + 600
+                ch["oppWon0"] = int(u.get("tradesWon") or 0)
+                opp["challenge"] = ch
+                save_user(opp, users)
+                u["challengeWith"] = from_id
+                self.reply(u, users, {"message": "⚔️ بدأ التحدي (10 دقائق)"})
+                return
+            code = str(body.get("code") or "").strip().upper()
+            if u.get("challenge") or u["balance"] < 25:
+                self.fail(u, "invalid_challenge")
+                return
+            rival = next((x for x in users.values() if (x.get("challenge") or {}).get("code") == code and not x["challenge"].get("opponent") and str(x.get("user_id")) != uid), None)
+            if not rival:
+                self.fail(u, "challenge_not_found")
+                return
+            u["balance"] -= 25
+            ends = int(time.time()) + 86400
+            u["challenge"] = {"code": code, "bet": 25, "startBalance": u["balance"], "opponent": str(rival.get("user_id")), "endsAt": ends}
+            rival["challenge"]["opponent"] = uid
+            rival["challenge"]["endsAt"] = ends
+            rival["challenge"]["startBalance"] = rival["balance"]
+            save_user(rival, users)
+            self.reply(u, users, {"message": "بدأ التحدي! 24 ساعة ⚔️", "challenge": u["challenge"]})
+            return
+        if path == "/api/challenge/settle":
+            ch = u.get("challenge") or {}
+            if ch.get("state") == "active" or u.get("challengeWith"):
+                opp_id = ch.get("to") if ch else u.get("challengeWith")
+                owner = u if ch else get_user(users, str(opp_id or ""), create=False)
+                ch = (owner or {}).get("challenge") or {}
+                if not owner or ch.get("state") != "active" or int(time.time()) < ch.get("endsAt", 0):
+                    self.fail(u, "not_ready")
+                    return
+                other = get_user(users, ch["to"], create=False)
+                a = int(owner.get("tradesWon") or 0) - ch.get("won0", 0)
+                b = int((other or {}).get("tradesWon") or 0) - ch.get("oppWon0", 0)
+                pot = ch["amount"] * 2
+                winner = owner if a >= b else other
+                if winner:
+                    winner["balance"] += pot
+                    log_move(winner, pot, "فوز تحدي")
+                    save_user(winner, users)
+                owner["challenge"] = None
+                save_user(owner, users)
+                self.reply(u, users, {"message": f"⚔️ انتهى التحدي {a}-{b}"})
+                return
+            if not ch or not ch.get("opponent") or int(time.time()) < int(ch.get("endsAt") or 0):
+                self.fail(u, "not_ready")
+                return
+            rival = get_user(users, str(ch["opponent"]), create=False)
+            my_gain = u["balance"] - int(ch.get("startBalance") or 0)
+            rival_gain = (rival["balance"] - int((rival.get("challenge") or {}).get("startBalance") or rival["balance"])) if rival else -10**9
+            if my_gain >= rival_gain:
+                u["balance"] += 50
+                msg = "ربحت التحدي +50 🏆"
+            else:
+                msg = "خسرت التحدي، حظ أوفر"
+            u["challenge"] = None
+            if rival:
+                rival["challenge"] = None
+                save_user(rival, users)
+            self.reply(u, users, {"message": msg})
+            return
+        if path == "/api/trade-mission/claim":
+            if u.get("winsDate") != today_str() or int(u.get("winsToday") or 0) < 3 or u.get("tradeMissionDate") == today_str():
+                self.fail(u, "not_ready")
+                return
+            u["tradeMissionDate"] = today_str()
+            got = earn(u, 50)
+            self.reply(u, users, {"reward": got, "message": "+" + str(got) + " مهمة تداول ✅"})
+            return
+        if path == "/api/price-alert":
+            asset = str(body.get("asset") or "")
+            try:
+                target = float(body.get("target") or 0)
+            except Exception:
+                target = 0
+            if asset not in ASSETS or target <= 0:
+                self.fail(u, "invalid_alert")
+                return
+            u["priceAlert"] = {"asset": asset, "target": target, "above": target >= market_tick(asset)["price"]}
+            self.reply(u, users, {"message": "🔔 تم ضبط التنبيه لـ " + ASSETS[asset]["name"]})
+            return
+        if path == "/api/admin/withdraw-decide":
+            if not ADMIN_ID or str(uid) != ADMIN_ID:
+                self.fail(u, "forbidden")
+                return
+            wid = str(body.get("id") or "")
+            decision = str(body.get("decision") or "")
+            items = load_withdraws()
+            item = next((w for w in items if str(w.get("id")) == wid), None)
+            if not item or decision not in ("approved", "rejected"):
+                self.fail(u, "not_found")
+                return
+            item["status"] = decision
+            save_withdraw(item, items)
+            audit(uid, "withdraw_decide", {"id": wid, "decision": decision})
+            if decision == "rejected":
+                owner = get_user(users, str(item.get("user_id")), create=False)
+                if owner:
+                    owner["balance"] = int(owner.get("balance") or 0) + int(item.get("amount") or 0)
+                    log_move(owner, int(item.get("amount") or 0), "استرجاع سحب مرفوض")
+                    save_user(owner, users)
+            self.reply(u, users, {"message": "تم: " + decision, "admin": admin_stats(users)})
+            return
+        if path == "/api/admin/broadcast":
+            if not ADMIN_ID or str(uid) != ADMIN_ID:
+                self.fail(u, "forbidden")
+                return
+            text = str(body.get("text") or "").strip()[:500]
+            if not text or not BOT_TOKEN:
+                self.fail(u, "empty")
+                return
+            sent = 0
+            for target in list(users.keys())[:500]:
+                try:
+                    data = json.dumps({"chat_id": target, "text": text}).encode()
+                    urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", data=data, headers={"Content-Type": "application/json"}), timeout=4)
+                    sent += 1
+                except Exception:
+                    pass
+            audit(uid, "broadcast", {"sent": sent})
+            self.reply(u, users, {"message": f"تم الإرسال لـ {sent} مستخدم 📣"})
+            return
+        if path == "/api/trade/close-early":
+            pend = u.get("pendingTrades") or []
+            if not pend:
+                self.fail(u, "no_trade")
+                return
+            tr = pend.pop(0)
+            price = market_tick(tr["asset"])["price"]
+            winning = (price > tr["entryPrice"]) == (tr["direction"] == "up") and price != tr["entryPrice"]
+            total = max(1, tr["expiresAt"] - tr.get("openedAt", tr["expiresAt"] - 30))
+            left = max(0, tr["expiresAt"] - time.time())
+            frac = 1 - left / total
+            payout = int(tr["amount"] * (1 + float(tr.get("payoutRate") or 0.8) * frac)) if winning else int(tr["amount"] * (1 - frac) * 0.7)
+            u["balance"] += payout
+            u["pendingTrades"] = pend
+            self.reply(u, users, {"message": f"إغلاق مبكر: +{payout}", "payout": payout})
+            return
+        if path == "/api/trade/limit":
+            asset = str(body.get("asset") or "")
+            direction = str(body.get("direction") or "")
+            try:
+                amount = int(body.get("amount") or 0)
+                target = float(body.get("target") or 0)
+                duration = int(body.get("duration") or 30)
+            except Exception:
+                amount, target, duration = 0, 0, 30
+            if asset not in ASSETS or direction not in ("up", "down") or amount < TRADE_MIN or target <= 0 or duration not in PAYOUT_BY_DURATION:
+                self.fail(u, "invalid_limit")
+                return
+            u["limitOrder"] = {"asset": asset, "direction": direction, "amount": amount, "target": target, "duration": duration, "above": target >= market_tick(asset)["price"]}
+            self.reply(u, users, {"message": "📌 تم حفظ الأمر المعلق"})
+            return
+        if path == "/api/streak-freeze/buy":
+            if u["balance"] < 100:
+                self.fail(u, "no_balance")
+                return
+            u["balance"] -= 100
+            u["streakFreeze"] = int(u.get("streakFreeze") or 0) + 1
+            self.reply(u, users, {"message": "🧊 تم تفعيل تجميد السلسلة"})
+            return
+        if path == "/api/gift":
+            to = str(body.get("to") or "").strip()
+            try:
+                amount = int(body.get("amount") or 0)
+            except Exception:
+                amount = 0
+            target = get_user(users, to, create=False) if to else None
+            if not target or to == str(uid) or amount < 10 or u["balance"] < amount:
+                self.fail(u, "invalid_gift")
+                return
+            u["balance"] -= amount
+            target["balance"] = int(target.get("balance") or 0) + amount
+            log_move(u, -amount, "هدية")
+            log_move(target, amount, "هدية من صديق")
+            save_user(target, users)
+            audit(uid, "gift", {"to": to, "amount": amount})
+            tg_send(to, f"🎁 وصلتك هدية {amount} نقطة من {u.get('name')}")
+            self.reply(u, users, {"message": "🎁 تم إرسال الهدية"}, idem_key=idem_key)
+            return
+        if path == "/api/admin/settings":
+            if not ADMIN_ID or str(uid) != ADMIN_ID:
+                self.fail(u, "forbidden")
+                return
+            st = load_settings()
+            if "announcement" in body:
+                st["announcement"] = str(body.get("announcement") or "")[:200]
+            if "maintenance" in body:
+                st["maintenance"] = bool(body.get("maintenance"))
+            save_settings(st)
+            audit(uid, "settings", st)
+            self.reply(u, users, {"message": "تم الحفظ ✅", "announcement": st.get("announcement", "")})
+            return
+        if path == "/api/admin/backup":
+            if not ADMIN_ID or str(uid) != ADMIN_ID:
+                self.fail(u, "forbidden")
+                return
+            self.send_json(200, {"ok": True, "backup": {k: {"name": v.get("name"), "balance": v.get("balance")} for k, v in users.items()}})
+            return
+        if path == "/api/goal/claim":
+            today_earn = sum(x["amount"] for x in (u.get("ledger") or []) if x["amount"] > 0 and datetime.fromtimestamp(x["at"], tz=DZ).strftime("%Y-%m-%d") == today_str())
+            if today_earn < 500 or u.get("goalDate") == today_str():
+                self.fail(u, "not_ready")
+                return
+            u["goalDate"] = today_str()
+            u["balance"] += 100
+            log_move(u, 100, "هدف يومي")
+            self.reply(u, users, {"message": "+100 هدف اليوم 🎯"})
+            return
+        if path == "/api/quest/claim":
+            stage = int(u.get("questStage") or 0)
+            needs = [3, 10, 25, 50, 100]
+            if stage >= len(needs) or int(u.get("totalAdsWatched") or 0) + int(u.get("tradesWon") or 0) < needs[stage]:
+                self.fail(u, "not_ready")
+                return
+            prize = 50 * (stage + 1)
+            u["questStage"] = stage + 1
+            u["balance"] += prize
+            log_move(u, prize, "مهمة متسلسلة")
+            self.reply(u, users, {"message": f"+{prize} مرحلة {stage + 1} ✅"})
+            return
+        if path == "/api/weekly-wheel":
+            wk = week_key()
+            if u.get("weeklyWheelWeek") == wk:
+                self.fail(u, "already")
+                return
+            u["weeklyWheelWeek"] = wk
+            prize = _random.choice([100, 150, 200, 300, 500])
+            u["balance"] += prize
+            log_move(u, prize, "عجلة أسبوعية")
+            self.reply(u, users, {"message": f"🎡 +{prize} من العجلة الأسبوعية"})
+            return
+        if path == "/api/challenge7/claim":
+            if int(u.get("checkinStreak") or 0) < 7 or u.get("challenge7Date") == today_str():
+                self.fail(u, "not_ready")
+                return
+            u["challenge7Date"] = today_str()
+            u["balance"] += 400
+            log_move(u, 400, "تحدي 7 أيام")
+            self.reply(u, users, {"message": "+400 صندوق 7 أيام 📦"})
+            return
+        if path == "/api/admin/ban":
+            if not ADMIN_ID or str(uid) != ADMIN_ID:
+                self.fail(u, "forbidden")
+                return
+            target = get_user(users, str(body.get("to") or ""), create=False)
+            if not target:
+                self.fail(u, "not_found")
+                return
+            target["banned"] = not target.get("banned")
+            save_user(target, users)
+            audit(uid, "ban", {"to": body.get("to"), "banned": target["banned"]})
+            self.reply(u, users, {"message": ("🚫 حظر " if target["banned"] else "✅ رفع الحظر عن ") + str(target.get("name"))})
+            return
+        if path == "/api/copy-info":
+            ranked = sorted(users.values(), key=lambda x: int(x.get("tradesWon") or 0), reverse=True)
+            top = ranked[0] if ranked else {}
+            hist = (top.get("tradeHistory") or [])[:5]
+            self.reply(u, users, {"copyName": top.get("name") or "المتصدر", "copyTrades": hist}, save=False)
+            return
+        if path == "/api/tournament/claim":
+            wk = week_key()
+            if u.get("tournamentWeek") == wk:
+                self.fail(u, "already")
+                return
+            ranked = sorted(users.values(), key=lambda x: int(x.get("balance") or 0) - int(x.get("weekStartBalance") or 0), reverse=True)
+            ids = [str(x.get("user_id")) for x in ranked]
+            pos = ids.index(str(uid)) if str(uid) in ids else 99
+            prize = [500, 300, 150][pos] if pos < 3 else 0
+            if not prize:
+                self.fail(u, "not_ready")
+                return
+            u["tournamentWeek"] = wk
+            u["balance"] += prize
+            log_move(u, prize, "بطولة أسبوعية")
+            self.reply(u, users, {"message": f"🏆 مركز {pos + 1} +{prize}"})
+            return
+        if path == "/api/random-box":
+            if int(time.time()) - int(u.get("randomBoxAt") or 0) < 3600:
+                self.fail(u, "already")
+                return
+            u["randomBoxAt"] = int(time.time())
+            prize = _random.choice([30, 50, 80, 120])
+            u["balance"] += prize
+            log_move(u, prize, "صندوق مفاجئ")
+            self.reply(u, users, {"message": f"🎁 +{prize} من الصندوق المفاجئ"})
+            return
+        if path == "/api/stars/invoice":
+            pack = int(body.get("pack") or 0)
+            packs = {50: 5000, 120: 15000, 250: 40000}
+            if pack not in packs or not BOT_TOKEN:
+                self.fail(u, "invalid")
+                return
+            try:
+                data = json.dumps({"title": f"{packs[pack]} نقطة DiGa", "description": "نقاط داخل البوت", "payload": f"points:{uid}:{packs[pack]}", "currency": "XTR", "prices": [{"label": "نقاط", "amount": pack}]}).encode()
+                req = urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/createInvoiceLink", data=data, headers={"Content-Type": "application/json"})
+                res = json.loads(urllib.request.urlopen(req, timeout=8).read())
+                self.reply(u, users, {"invoice": res.get("result")}, save=False, idem_key=idem_key)
+            except Exception:
+                self.fail(u, "invoice_failed")
+            return
+        if path == "/api/partner/claim":
+            st = load_settings()
+            chan = st.get("partnerChannel") or ""
+            if not chan or u.get("partnerDone") == chan:
+                self.fail(u, "not_ready")
+                return
+            ok = False
+            try:
+                url = f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id=@{chan}&user_id={uid}"
+                res = json.loads(urllib.request.urlopen(url, timeout=8).read())
+                ok = (res.get("result") or {}).get("status") in ("member", "administrator", "creator")
+            except Exception:
+                ok = False
+            if not ok:
+                self.fail(u, "join_first")
+                return
+            u["partnerDone"] = chan
+            u["balance"] += 200
+            log_move(u, 200, "مهمة شريك")
+            self.reply(u, users, {"message": "+200 مهمة الشريك 🤝"})
+            return
+        if path == "/api/trade/boost":
+            if not ad_ok(u, body, uid, "trade_boost"):
+                self.fail(u, "ad_not_verified")
+                return
+            count_ad(u)
+            u["tradeBoost"] = True
+            self.reply(u, users, {"message": "⚡ عائد +5% في صفقتك القادمة"})
+            return
+        if path == "/api/trade/double-win":
+            if u.get("doubleDate") == today_str():
+                self.fail(u, "already")
+                return
+            profit = int(u.get("lastWinProfit") or 0)
+            if profit <= 0 or int(time.time()) - int(u.get("lastWinAt") or 0) > 3600:
+                self.fail(u, "not_ready")
+                return
+            if not ad_ok(u, body, uid, "double_win"):
+                self.fail(u, "ad_not_verified")
+                return
+            count_ad(u)
+            bonus = min(profit, 50)
+            u["doubleDate"] = today_str()
+            u["lastWinProfit"] = 0
+            u["balance"] += bonus
+            log_move(u, bonus, "مضاعفة ربح")
+            self.reply(u, users, {"message": f"×2 +{bonus} نقطة 🎉"})
+            return
+        if path == "/api/theme":
+            tid = str(body.get("theme") or "")
+            if tid not in THEMES:
+                self.fail(u, "invalid_theme")
+                return
+            owned = u.get("ownedThemes") or ["holo"]
+            if tid not in owned:
+                price = THEMES[tid]["price"]
+                if u["balance"] < price:
+                    self.fail(u, "insufficient_balance")
+                    return
+                u["balance"] -= price
+                owned = owned + [tid]
+                u["ownedThemes"] = owned
+            u["theme"] = tid
+            self.reply(u, users, {"message": "تم تفعيل ثيم " + THEMES[tid]["name"]})
+            return
+        if path == "/api/achievement/claim":
+            aid = str(body.get("achievementId") or "")
+            a = next((x for x in ACHIEVEMENTS_DEF if x["id"] == aid), None)
+            if not a or u["claimedAchievements"].get(aid) or int(u.get(a["metric"]) or 0) < a["target"]:
+                self.fail(u, "not_unlocked")
+                return
+            u["claimedAchievements"][aid] = True
+            u["balance"] += a["reward"]
+            self.reply(u, users, {"reward": a["reward"], "message": f"+{a['reward']} نقطة"})
+            return
+        if path == "/api/upgrade":
+            typ = str(body.get("type") or "")
+            costs = upgrade_costs(u)
+            if typ == "ad_spin_cap" and int(u["adSpinCap"]) < 7 and u["balance"] >= costs[typ]:
+                u["balance"] -= costs[typ]
+                u["adSpinCap"] += 1
+                self.reply(u, users, {"message": "تمت الترقية ✅"})
+                return
+            if typ == "stage_step" and int(u["stageStep"]) > 400 and u["balance"] >= costs[typ]:
+                u["balance"] -= costs[typ]
+                u["stageStep"] -= 50
+                self.reply(u, users, {"message": "تمت الترقية ✅"})
+                return
+            self.fail(u, "cannot_upgrade")
+            return
+        if path == "/api/task":
+            task = str(body.get("taskId") or "")
+            t = today_str()
+            if task == "daily_checkin":
+                if u.get("lastCheckinDate") == t:
+                    self.fail(u, "already_claimed")
+                    return
+                gap_ok = u.get("lastCheckinDate") == yesterday_str()
+                if not gap_ok and int(u.get("streakFreeze") or 0) > 0 and u.get("lastCheckinDate"):
+                    u["streakFreeze"] = int(u["streakFreeze"]) - 1
+                    gap_ok = True
+                u["checkinStreak"] = int(u.get("checkinStreak") or 0) + 1 if gap_ok else 1
+                reward = min(70, 25 + (u["checkinStreak"] - 1) * 5)
+                u["lastCheckinDate"] = t
+                u["balance"] += reward
+                log_move(u, reward, "دخول يومي")
+                self.reply(u, users, {"reward": reward, "message": f"+{reward} نقطة"})
+                return
+            if task == "join_channel":
+                if u["claimed"].get("join_channel"):
+                    self.fail(u, "already_claimed")
+                    return
+                if not channel_member(uid):
+                    self.fail(u, "not_channel_member", {"channel": CHANNEL_USERNAME})
+                    return
+                u["claimed"]["join_channel"] = True
+                u["balance"] += 50
+                self.reply(u, users, {"reward": 50, "message": "+50 نقطة"})
+                return
+            if task == "watch_ad":
+                if not ad_ok(u, body, uid, "task_watch_ad"):
+                    self.fail(u, "ad_not_verified")
+                    return
+                count_ad(u)
+                got = earn(u, 70 if int(u.get("checkinStreak") or 0) >= 3 else 50)
+                pay_referrer(u, users, got)
+                self.reply(u, users, {"reward": got, "message": ("+" + str(got) + " نقطة") if got else "وصلت حد الربح اليومي"})
+                return
+            self.fail(u, "unknown_task")
+            return
+        if path == "/api/referral":
+            ref = str(body.get("referrerId") or "").strip()
+            if not ref or ref == uid or u.get("referredBy"):
+                self.fail(u, "invalid_referral")
+                return
+            ref_user = get_user(users, ref, create=False)
+            if not ref_user:
+                self.fail(u, "referrer_not_found")
+                return
+            if u.get("device") and u.get("device") == ref_user.get("device"):
+                self.fail(u, "same_device")
+                return
+            u["referredBy"] = ref
+            ref_user["refCount"] = int(ref_user.get("refCount") or 0) + 1
+            ref_user["refEarn"] = int(ref_user.get("refEarn") or 0) + 50
+            ref_user["balance"] += 50
+            if ref_user["refCount"] in (5, 10, 25):
+                ref_user["balance"] += ref_user["refCount"] * 20
+                ref_user["refEarn"] += ref_user["refCount"] * 20
+            save_user(ref_user, users)
+            self.reply(u, users, {"message": "تم ربط الإحالة ✅"})
+            return
+        if path == "/api/withdraw":
+            method = str(body.get("method") or "").lower()
+            wallet = str(body.get("wallet") or "").strip()
+            try:
+                amount = int(body.get("amount") or 0)
+            except Exception:
+                amount = 0
+            if method not in ("binance", "ccp") or len(wallet) < 4 or amount < MIN_WITHDRAW or u["balance"] < amount:
+                self.fail(u, "invalid_amount_or_balance")
+                return
+            if int(u.get("totalAdsWatched") or 0) < MIN_ADS_FOR_WITHDRAW:
+                self.fail(u, "ads_requirement_not_met")
+                return
+            if int(u.get("refCount") or 0) < MIN_REFS_FOR_WITHDRAW:
+                self.fail(u, "refs_requirement_not_met")
+                return
+            fee = int(amount * 0.02) if body.get("fast") else 0
+            net_amount = max(0, amount - fee)
+            item = {
+                "id": f"wd_{uuid.uuid4().hex}",
+                "user_id": uid,
+                "user_name": u.get("name"),
+                "method": method,
+                "wallet": wallet,
+                "amount": amount,
+                "fee": fee,
+                "fast": bool(fee),
+                "usdt_amount": round(net_amount / POINTS_PER_USDT, 3),
+                "dzd_amount": round(net_amount / POINTS_PER_USDT * DZD_PER_USDT) if method == "ccp" else None,
+                "status": "pending",
+                "created_at": int(time.time()),
+            }
+            if not save_withdraw(item):
+                self.fail(u, "withdraw_save_failed")
+                return
+            u["balance"] -= amount
+            log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+            audit(uid, "withdraw_request", {"id": item["id"], "amount": amount, "method": method})
+            if ADMIN_ID and BOT_TOKEN:
+                tg_send(ADMIN_ID, f"💸 طلب سحب جديد\n{u.get('name')} · {amount} نقطة · {method}" + (" ⚡سريع" if fee else ""))
+            self.reply(u, users, {"withdraw": item, "message": "تم إرسال السحب ✅"}, idem_key=idem_key)
+            return
+        self.send_json(404, {"ok": False, "error": "not_found"})
+
 
 def setup_webhook():
- base=(os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
- if not BOT_TOKEN or not base:return
- try:
-  data=json.dumps({"url":base+"/api/telegram-webhook","allowed_updates":["message","pre_checkout_query"]}).encode()
-  urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/setWebhook",data=data,headers={"Content-Type":"application/json"}),timeout=10)
- except Exception:pass
+    base = (os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
+    if not BOT_TOKEN or not base:
+        return
+    try:
+        data = json.dumps({"url": base + "/api/telegram-webhook", "allowed_updates": ["message", "pre_checkout_query"]}).encode()
+        urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/setWebhook", data=data, headers={"Content-Type": "application/json"}), timeout=10)
+    except Exception:
+        pass
 
-if __name__=="__main__":
- print(f"[DiGa] port={PORT} supabase={'ON' if supa_on() else 'OFF'}")
- threading.Thread(target=setup_webhook,daemon=True).start()
- ThreadingHTTPServer(("0.0.0.0",PORT),Handler).serve_forever()
+
+if __name__ == "__main__":
+    print(f"[DiGa] port={PORT} supabase={'ON' if supa_on() else 'OFF'}")
+    threading.Thread(target=setup_webhook, daemon=True).start()
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
