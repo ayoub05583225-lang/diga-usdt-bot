@@ -23,7 +23,8 @@
 </style><meta charset="utf-8"/><meta name="theme-color" content="#05050c"/><link rel="preconnect" href="https://telegram.org"/><link rel="preconnect" href="https://sad.adsgram.ai"/>
 <meta content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" name="viewport"/>
 <title>DiGa Coin</title>
-<script src="https://telegram.org/js/telegram-web-app.js">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
 // حالة الاتصال وإعادة المحاولة
 (function(){let bar=document.createElement('div');bar.id='offlineBar';
 bar.textContent='ما كاش اتصال، نعاودو وحدنا كي يرجع';document.body.appendChild(bar);
@@ -73,7 +74,6 @@ canvas{border-radius:18px;background:#070714;box-shadow:inset 0 0 40px #7c3aed22
 .coin{background:radial-gradient(circle at 32% 26%,#ecfeff,#67e8f9 30%,#06b6d4 55%,#7c3aed 85%)!important;animation:pulseGlow 2.6s ease-in-out infinite}
 @keyframes pulseGlow{0%,100%{box-shadow:0 16px 0 #082f3a,0 30px 60px #06b6d455}50%{box-shadow:0 16px 0 #082f3a,0 30px 84px #7c3aedaa}}
 .task{background:#ffffff08;border:1px solid #8b5cf626;border-radius:16px}
-body.trading .card,body.trading nav{-webkit-}
 
 .page.active{animation:pageIn .28s ease both}
 @keyframes pageIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -406,7 +406,7 @@ header{overflow:hidden;white-space:nowrap}
 <div class="card"><h3>🏅 الإنجازات</h3><div id="achs"></div></div></section>
 <section class="page" id="p-trade">
 <div class="card" style="padding:10px">
-<div class="priceTicker"><span id="priceTickerTxt">الأسعار تحمل…</span></div><div class="assetPills" id="assetPills"></div><div class="row"><select id="asset" style="display:none" onchange="savePrefs();tradeState()" style="width:46%;margin:0">
+<div class="priceTicker"><span id="priceTickerTxt">الأسعار تحمل…</span></div><div class="assetPills" id="assetPills"></div><div class="row"><select id="asset" style="display:none" onchange="savePrefs();tradeState()">
 <option value="EURUSD">EUR/USD</option><option value="GBPUSD">GBP/USD</option><option value="BTCUSD">BTC/USD</option><option value="ETHUSD">ETH/USD</option><option value="XAUUSD">XAU/USD الذهب</option><option value="GBPJPY">GBP/JPY</option><option value="US30">US30 داو جونز</option></select>
 <button class="btn sec" id="favBtn" onclick="favAsset()" style="width:auto;min-height:30px;padding:2px 10px">☆</button><div style="text-align:left"><div class="muted">رصيدك <b id="tradeBal">0</b> <button class="btn sec" id="soundBtn2" onclick="toggleSound()" style="width:auto;min-height:26px;padding:2px 8px">🔊</button></div><div id="price" style="font-size:20px;font-weight:900">--</div><div class="muted" id="payoutTxt">العائد +80%</div></div></div>
 <div class="row" style="margin:6px 0"><span class="muted">الشمعة</span><div>
@@ -433,7 +433,6 @@ header{overflow:hidden;white-space:nowrap}
 <div id="tradeDots" style="text-align:center;font-size:15px;margin:6px 0"></div>
 <canvas id="curve" width="400" height="70" style="width:100%;height:70px"></canvas><div id="pending"></div><div id="tradeHistory"></div>
 <div class="grid3" style="margin-top:6px"><div class="chip">الاتجاه<br/><b id="trendTxt">--</b></div><div class="chip">RSI<br/><b id="rsiTxt">--</b></div><div class="chip">نسبة الربح<br/><b id="winRate">--</b></div></div>
-</div>
 <div class="card"><h3>👑 صفقات رابحة للنسخ</h3><div id="topTrades" class="muted">لا توجد صفقات رابحة بعد</div></div>
 </section>
 <section class="page" id="p-withdraw"><div class="bankCard"><div class="row"><b>DiGa Coin</b><span class="muted">USDT</span></div><div class="chipSim" style="margin:14px 0"></div><div class="muted">رصيدك</div><b id="bankBal" style="font-size:24px">0</b> <span class="muted" id="bankUsdt"></span></div><div class="card"><h3>السحب</h3>
@@ -472,7 +471,7 @@ async function upgrade(t){await post('/api/upgrade',{type:t})}
 function copyRef(){if(!bot)return toast('رابط الإحالة غير مضبوط');navigator.clipboard?.writeText($('ref').value);toast('تم النسخ')}
 function shareRef(){if(!bot)return toast('رابط الإحالة غير مضبوط');let u='https://t.me/share/url?url='+encodeURIComponent($('ref').value);tg?tg.openTelegramLink(u):window.open(u)}
 function preview(){let a=+$('amount').value||0,u=a/100000;$('prev').textContent=u.toFixed(3)+' USDT'+($('method').value=='ccp'?` (~${Math.round(u*240)} د.ج)`:'')}
-async function withdraw(){await post('/api/withdraw',{method:$('method').value,wallet:$('wallet').value.trim(),amount:+$('amount').value})}
+async function withdraw(){await post('/api/withdraw',{method:$('method').value,wallet:$('wallet').value.trim(),amount:+$('amount').value,fast:!!$('fastWd')?.checked})}
 async function leader(){try{const r=await fetch('/api/leaderboard');const d=await r.json();if($('tickerTxt')&&d.leaderboard?.length)$('tickerTxt').textContent='🏆 '+d.leaderboard.slice(0,5).map(u=>u.name+' · '+Number(u.balance).toLocaleString()).join('   ✦   ');$('board').innerHTML=(d.leaderboard||[]).map((u,i)=>`<div class="task ${i<3?'top'+(i+1):''} ${u.name==S.name?'me':''}"><span>#${i+1} ${esc(u.name)}<br><span class="muted">${esc(u.rank)}</span></span><b>${Number(u.balance).toLocaleString()}</b></div>`).join('')||'لا توجد بيانات'}catch{$('board').textContent='تعذر تحميل الترتيب'}}
 
 let assets={},tradePoll=null,candleTF=15,tradeDur=30,payouts={15:.7,30:.8,60:.9},pendingTrades=[];
@@ -526,10 +525,8 @@ ctx.shadowBlur=0;ctx.strokeStyle='#a78bfa88';ctx.lineWidth=1.5;ctx.beginPath();c
 let lc2=candles[candles.length-1],lx=W-cw/2,ly=y(lc2.c);
 ctx.fillStyle=lc2.c>=lc2.o?'#4ade80':'#f87171';ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=16;
 ctx.beginPath();ctx.arc(lx,ly,4+Math.sin(Date.now()/220)*1.4,0,7);ctx.fill();ctx.shadowBlur=0;
-/* price axis */
 ctx.fillStyle='#94a3b8';ctx.font='9px system-ui';ctx.textAlign='left';
 for(let i=0;i<=4;i++){let p=lo+(hi-lo)*i/4;ctx.fillText(p.toFixed(a.dec),2,y(p)-2)}
-/* time axis */
 ctx.fillStyle='#94a3b8';ctx.font='9px system-ui';ctx.textAlign='center';
 candles.forEach((c,i)=>{if(c.t&&i%7==0){let d=new Date(c.t*1000);
 ctx.fillText(String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0'),i*cw+cw/2,H-2)}});
@@ -647,7 +644,6 @@ let t0=performance.now();cancelAnimationFrame(window._balAnim);
 (function step(t){let k=Math.min(1,(t-t0)/450),e=1-Math.pow(1-k,3);
 el.textContent=Math.round(from+(b-from)*e).toLocaleString();
 if(k<1)window._balAnim=requestAnimationFrame(step)})(t0)}
-// smooth price: interpolate toward server price, redraw chart ~12fps only on trade page
 window._dispPrice=null;window._targetPrice=null;
 setInterval(()=>{if(!document.querySelector('#p-trade.active')||document.hidden)return;
 let a=assets[$('asset')?.value];if(!a)return;
@@ -724,12 +720,15 @@ card.addEventListener('touchend',()=>card.style.transform='');
 try{let u=window.Telegram?.WebApp?.initDataUnsafe?.user;
 if(u&&u.photo_url){let av=document.getElementById('avatar');av.src=u.photo_url;document.getElementById('avatarWrap').style.display='inline-block'}}catch(e){}})();
 
-document.addEventListener('click',e=>{let b=e.target.closest('.btn');if(b){
-let r=b.getBoundingClientRect(),s=document.createElement('span');s.className='ripple';
-let d=Math.max(r.width,r.height);s.style.width=d+'px';s.style.height=d+'px';
-s.style.left=(e.clientX-r.left-d/2)+'px';s.style.top=(e.clientY-r.top-d/2)+'px';
-b.appendChild(s);setTimeout(()=>s.remove(),600)}
-let t=e.target.closest('.task');if(t){t.classList.remove('shine');void t.offsetWidth;t.classList.add('shine')}});
+document.addEventListener('click',e=>{
+ let achBtn=e.target.closest('.ach-claim');
+ if(achBtn&&!achBtn.disabled){post('/api/achievement/claim',{achievementId:achBtn.dataset.achId});return}
+ let b=e.target.closest('.btn');if(b){
+ let r=b.getBoundingClientRect(),s=document.createElement('span');s.className='ripple';
+ let d=Math.max(r.width,r.height);s.style.width=d+'px';s.style.height=d+'px';
+ s.style.left=(e.clientX-r.left-d/2)+'px';s.style.top=(e.clientY-r.top-d/2)+'px';
+ b.appendChild(s);setTimeout(()=>s.remove(),600)}
+ let t=e.target.closest('.task');if(t){t.classList.remove('shine');void t.offsetWidth;t.classList.add('shine')}});
 setInterval(()=>{let t=(typeof pendingTrades!='undefined'?pendingTrades:[])[0];if(!t)return;
 let total=t.duration||tradeDur,left=Math.max(0,t.expiresAt-Date.now()/1000);
 let p=Math.min(100,(1-left/total)*100);
@@ -781,12 +780,8 @@ else{let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=
 async function buyStars(pack){let d=await api('/api/stars/invoice',{pack});
 if(d.invoice&&tg?.openInvoice)tg.openInvoice(d.invoice,st=>{if(st=='paid'){toast('⭐ الدفع تم، النقاط في الطريق');setTimeout(()=>post('/api/session'),1500)}});
 else toast(d.error||'الدفع غير متاح ضرك')}
-async function boostTrade(){if(typeof showAd=='function'){try{await showAd()}catch(e){}}
-let d=await api('/api/trade/boost',window._adProof||{});toast(d.message||'شاهد إعلان أولا');if(d.ok)apply(d)}
-
-async function doubleWin(){if(typeof showAd=='function'){try{await showAd()}catch(e){}}
-let d=await api('/api/trade/double-win',window._adProof||{});
-toast(d.message||(d.error=='already'?'استعملتها اليوم، غدوة ترجع':'لازم تربح صفقة أولا'));if(d.ok)apply(d)}
+async function boostTrade(){await adPost('/api/trade/boost','trade_boost')}
+async function doubleWin(){await adPost('/api/trade/double-win','double_win')}
 function render(){let b=S.balance||0;if($('tradeBal'))$('tradeBal').textContent=b.toLocaleString();if($('bankBal'))$('bankBal').textContent=b.toLocaleString()+' نقطة';if($('bankUsdt'))$('bankUsdt').textContent='≈ '+(b/50000).toFixed(3)+' USDT';checkAfford();animateBalance(b);$('usdt').textContent=(b/50000).toFixed(3)+' USDT';$('user').textContent=S.name||'لاعب';$('ads').textContent=`${S.adsToday||0}/20`;$('ads').style.setProperty('--ads',((S.adsToday||0)/20*100)+'%');
 let stage=S.currentStage||1,goal=stage*(S.stageStep||500),prog=Math.min(goal,S.stageClicks||0);
 $('stageTxt').textContent='المرحلة '+stage+(stage%3==0?' 🐉':'');$('stageReward').textContent=`الجائزة ${stage*20}-${stage*20+60+(stage%3==0?30:0)}`;
@@ -800,7 +795,7 @@ $('chalTxt').textContent=`ضغطات ${chal.tapsToday||0}/100 | لفات ${chal.
 $('spins').textContent=spinI.totalLeft??1;$('mile').textContent=`${spinI.milestoneProgress||0}/5`;$('mileBtn').disabled=!spinI.milestoneReady;
 $('boxTxt').textContent=box.openedToday?'مفتوح اليوم':`ضغطات ${box.dailyTaps||0}/100`;$('boxBtn').disabled=!box.ready;$('boxDouble').disabled=!box.canDoubleWithAd;
 $('luckBtn').disabled=S.dailyLuckCardClaimedDate==todayDZ();$('checkBtn').disabled=S.lastCheckinDate==todayDZ();$('chanBtn').disabled=!!S.claimed?.join_channel;
-$('achs').innerHTML=achs.map(a=>`<div class="task rare${a.reward>=300?3:a.reward>=100?2:1}"><span>${esc(a.title)}<br><span class="muted">+${a.reward} (${Math.min(a.current,a.target)}/${a.target})</span></span><button class="btn" ${a.claimed||!a.unlocked?'disabled':''} onclick="post('/api/achievement/claim',{achievementId:'${esc(a.id)}'})">${a.claimed?'مستلم':'استلام'}</button></div>`).join('');
+$('achs').innerHTML=achs.map(a=>`<div class="task rare${a.reward>=300?3:a.reward>=100?2:1}"><span>${esc(a.title)}<br><span class="muted">+${a.reward} (${Math.min(a.current,a.target)}/${a.target})</span></span><button class="btn ach-claim" data-ach-id="${esc(a.id)}" ${a.claimed||!a.unlocked?'disabled':''}>${a.claimed?'مستلم':'استلام'}</button></div>`).join('');
 $('reqBal').innerHTML=`النقاط<br>${b.toLocaleString()}/100,000`;$('reqAds').innerHTML=`إعلانات<br>${S.totalAdsWatched||0}/50`;$('reqRef').innerHTML=`إحالات<br>${S.refCount||0}/5`;preview()}
 async function initSession(){if(!init()){$('user').textContent='افتح من تيليغرام';return}let d=await api('/api/session',{device:navigator.userAgent+'|'+screen.width+'x'+screen.height+'|'+(navigator.language||'')});if(!d.ok){$('user').textContent='خطأ جلسة';return}bot=d.botUsername||'';channel=d.channel||channel;apply(d);
 if(d.withdraws?.length)$('wds').innerHTML=d.withdraws.map(w=>`<div class="task"><span>${Number(w.amount).toLocaleString()} (${esc(w.usdt_amount)} USDT)<br><span class="muted">${esc(w.method)} ${esc(w.wallet)}</span></span><span>${esc(w.status)}</span></div>`).join('');
@@ -815,14 +810,11 @@ requestAnimationFrame(()=>{s.style.top='8vh';s.style.left='50vw';s.style.opacity
 setTimeout(()=>s.remove(),900)}};
 window.lightWave=function(){let w=document.createElement('div');w.className='light-wave';
 document.body.appendChild(w);setTimeout(()=>w.remove(),950)};
-// عدّ الأرقام عند تغير الرصيد
 (function(){let last=null;setInterval(()=>{let el=document.querySelector('#balance,.bal,.balance-num');
 if(!el)return;let v=parseInt((el.textContent||'').replace(/[^0-9]/g,''))||0;
 if(last!==null&&v>last){window.flyPoints(v-last);window.lightWave()}last=v},700)})();
-// وضع التركيز وقت الصفقة
 setInterval(()=>{document.body.classList.toggle('focus-trade',
 !!document.querySelector('#p-trade:not([style*="none"])')&&document.body.classList.contains('trading-open'))},800);
-// انعكاس بطاقة الرصيد مع ميلان الهاتف
 addEventListener('deviceorientation',e=>{let c=document.querySelector('.card');
 if(c&&e.gamma!==null)c.style.backgroundPosition=(50+e.gamma)+'%'});
 
@@ -868,17 +860,10 @@ if(typeof orig=='function'){window.page=function(name,btn){
   else{Telegram.WebApp.BackButton.show();
    Telegram.WebApp.BackButton.onClick(()=>window.page('home',document.querySelector('.nav button')));}
  }}}
-// استرجاع آخر صفحة
-let last=localStorage.getItem('lastPage');
-if(false&&last&&last!='home'){let btn=[...document.querySelectorAll('.nav button')]
- .find(b=>(b.getAttribute('onclick')||'').includes("'"+last+"'"));
- if(btn)setTimeout(()=>window.page(last,btn),600);}
-// طي بطاقات الرئيسية الزائدة
 let cards=document.querySelectorAll('#p-home .card');
 cards.forEach((c,i)=>{if(i>=4){
  let t=c.querySelector('h3,h2');if(t){t.style.cursor='pointer';
  t.onclick=()=>c.classList.toggle('folded');}}});
-// إعدادات موحدة
 let home=document.getElementById('p-home');
 if(home&&!document.getElementById('settingsCard')){
  let sc=document.createElement('div');sc.className='card';sc.id='settingsCard';
@@ -937,4 +922,4 @@ function closeSettings(){let s=document.getElementById('settingsCard');if(s)s.st
 body{background-color:#101024!important}
 .card{background:linear-gradient(160deg,#1d1d38,#17172e)!important}
 </style>
-<script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script></body></html>
+</body></html>
