@@ -21,6 +21,7 @@
   --accent-2:#7c3aed;
   --ok:#4ade80;
   --err:#f87171;
+  --warn:#f59e0b;
   --radius:22px;
 }
 *{box-sizing:border-box}
@@ -40,11 +41,13 @@ button,input,select{font-family:inherit}
 button{touch-action:manipulation;cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
-#offlineBar{
+#offlineBar,#latencyBar{
   position:fixed;top:0;left:0;right:0;z-index:1200;
-  background:#dc2626;color:#fff;text-align:center;
-  padding:8px 12px;font-weight:800;font-size:13px;display:none;
+  text-align:center;padding:7px 12px;font-weight:800;font-size:12px;display:none;
 }
+#offlineBar{background:#dc2626;color:#fff}
+#latencyBar{background:rgba(245,158,11,.92);color:#090b16;z-index:1190}
+
 .top{
   position:sticky;top:0;z-index:30;
   display:flex;align-items:center;justify-content:space-between;gap:8px;
@@ -103,6 +106,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 }
 .btn:active{transform:scale(.97)}
 .btn:disabled{opacity:.42;cursor:not-allowed}
+.btn.busy{opacity:.65;pointer-events:none}
 .btn.sec{
   background:var(--surface-2);color:var(--text);
   border:1px solid var(--border);
@@ -111,6 +115,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   background:rgba(255,255,255,.04);border:1px solid var(--border);
   border-radius:14px;padding:9px 8px;text-align:center;font-size:11px;
 }
+.chip.ok-chip{border-color:rgba(74,222,128,.45);background:rgba(74,222,128,.1);color:#bbf7d0}
+.chip.warn-chip{border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.1);color:#fde68a}
 input,select{
   width:100%;padding:12px 13px;border-radius:14px;
   border:1px solid var(--border);background:#0b0d1d;color:var(--text);
@@ -119,14 +125,63 @@ input,select{
 .bar{height:10px;background:rgba(255,255,255,.09);border-radius:99px;overflow:hidden}
 .fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .4s ease}
 
+.coin-stage{position:relative;display:flex;justify-content:center;align-items:center}
 .coin{
   display:block;margin:16px auto;width:164px;height:164px;border-radius:50%;
   border:3px solid rgba(255,255,255,.28);font-size:70px;
   background:radial-gradient(circle at 32% 26%,#ecfeff,var(--accent) 36%,#3b82f6 70%,var(--accent-2));
   box-shadow:0 12px 0 #1e1b4b,0 24px 44px rgba(34,211,238,.25);
-  transition:transform .1s;
+  transition:transform .1s,box-shadow .25s;
+}
+.coin.turbo-active{
+  box-shadow:0 0 0 4px rgba(34,211,238,.65),0 0 36px rgba(124,58,237,.65),0 12px 0 #1e1b4b;
 }
 .coin:active{transform:translateY(6px) scale(.96);box-shadow:0 5px 0 #1e1b4b}
+.tap-float{
+  position:absolute;pointer-events:none;font-weight:900;font-size:18px;
+  color:#fef08a;text-shadow:0 2px 10px rgba(0,0,0,.8);
+  animation:floatUp .75s ease-out forwards;z-index:5;
+}
+@keyframes floatUp{
+  0%{opacity:1;transform:translateY(0) scale(.9)}
+  100%{opacity:0;transform:translateY(-54px) scale(1.15)}
+}
+
+.badge-hot{
+  display:inline-block;padding:2px 7px;border-radius:99px;font-size:10px;font-weight:900;
+  background:rgba(34,211,238,.16);color:var(--accent);border:1px solid rgba(34,211,238,.35);
+  margin-inline-start:6px;
+}
+.badge-boss{
+  display:inline-block;padding:2px 8px;border-radius:99px;font-size:10px;font-weight:900;
+  background:rgba(245,158,11,.18);color:#fde68a;border:1px solid rgba(245,158,11,.45);
+}
+
+.sticky-trade{
+  position:sticky;top:62px;z-index:22;display:none;
+  align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 12px;margin-bottom:8px;border-radius:16px;
+  background:rgba(12,16,34,.92);backdrop-filter:blur(12px);
+  border:1px solid rgba(34,211,238,.45);box-shadow:0 10px 24px rgba(0,0,0,.45);
+  font-size:12px;
+}
+.sticky-trade.active{display:flex}
+.sticky-trade .mini-close{
+  background:rgba(255,255,255,.08);border:1px solid var(--border);
+  color:var(--text);border-radius:10px;padding:5px 9px;font-size:11px;font-weight:800;
+}
+
+.duo-meter{display:grid;gap:6px;margin-top:8px}
+.duo-label{display:flex;justify-content:space-between;font-size:12px}
+.duo-status-pill{
+  padding:3px 9px;border-radius:99px;font-size:11px;font-weight:800;
+  background:rgba(255,255,255,.08);border:1px solid var(--border);
+}
+
+.wd-preview-box{
+  margin:8px 0;padding:10px 12px;border-radius:14px;
+  background:rgba(255,255,255,.04);border:1px solid var(--border);font-size:12px;
+}
 
 .task{
   display:flex;align-items:center;justify-content:space-between;gap:10px;
@@ -231,8 +286,10 @@ input,select{
   border-radius:22px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.65);
 }
 .setRow{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.theme-swatches{display:flex;gap:6px;margin-top:8px}
+.swatch{flex:1;height:24px;border-radius:9px;border:1px solid rgba(255,255,255,.22)}
 .signature{text-align:center;color:var(--muted);font-size:11px;padding:10px 0}
-body.focus[data-page=trade] .top,body.focus[data-page=trade] .nav{display:none}
+body.focus[data-page=trade] .top,body.focus[data-page=trade] .nav,body.focus[data-page=trade] .sticky-trade{display:none}
 body.focus[data-page=trade] #p-trade .card:not(:first-child){display:none}
 body.lite *{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
@@ -240,6 +297,7 @@ body.lite *{animation:none!important;transition:none!important}
 </head>
 <body data-page="home">
 <div id="offlineBar">لا يوجد اتصال بالإنترنت، سنعيد المحاولة تلقائياً</div>
+<div id="latencyBar">بطء في الشبكة — جاري مزامنة الطلبات…</div>
 <div id="splash" style="position:fixed;inset:0;background:#070812;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1400;transition:opacity .4s">
   <div style="font-size:42px;font-weight:900;background:linear-gradient(90deg,var(--accent),#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent">DiGa</div>
   <div class="muted">2127</div>
@@ -294,6 +352,12 @@ body.lite *{animation:none!important;transition:none!important}
         <option value="3">أخضر زمردي</option>
       </select>
     </div>
+    <div class="theme-swatches" aria-hidden="true">
+      <span class="swatch" style="background:linear-gradient(135deg,#22d3ee,#7c3aed)"></span>
+      <span class="swatch" style="background:linear-gradient(135deg,#38bdf8,#2563eb)"></span>
+      <span class="swatch" style="background:linear-gradient(135deg,#f472b6,#9333ea)"></span>
+      <span class="swatch" style="background:linear-gradient(135deg,#34d399,#0d9488)"></span>
+    </div>
     <button class="btn sec" style="margin-top:12px" onclick="liteMode()">🪶 تبديل الوضع الخفيف</button>
   </div>
 </div>
@@ -310,7 +374,7 @@ body.lite *{animation:none!important;transition:none!important}
         <span>إعلانات اليوم <b id="ads">0/20</b></span>
         <span>الحد الأدنى للسحب: <b>250,000</b></span>
       </div>
-      <button class="btn" onclick="task('watch_ad')" style="min-height:52px;font-size:15px">📺 مشاهدة إعلان (+50)</button>
+      <button class="btn" id="watchAdBtn" onclick="task('watch_ad')" style="min-height:52px;font-size:15px">📺 مشاهدة إعلان (+50)</button>
 
       <div class="stats3">
         <div><b id="todayEarn">0</b><span class="muted">ربح اليوم</span></div>
@@ -327,11 +391,16 @@ body.lite *{animation:none!important;transition:none!important}
       <div class="bar" style="margin-top:5px"><div class="fill" id="wdProgFill"></div></div>
     </div>
 
-    <div class="card">
-      <div class="row"><b id="stageTxt">المرحلة 1</b><span class="muted" id="stageReward"></span></div>
+    <div class="card" id="stageCard">
+      <div class="row">
+        <b id="stageTxt">المرحلة 1</b>
+        <span class="muted" id="stageReward"></span>
+      </div>
       <div class="bar" style="margin:8px 0"><div class="fill" id="stageFill"></div></div>
       <div class="row muted"><span id="stageProg">0/500</span><span id="streak">انفجارات اليوم 0🔥</span></div>
-      <button class="coin" id="coin">🎁</button>
+      <div class="coin-stage">
+        <button class="coin" id="coin">🎁</button>
+      </div>
       <div class="grid2">
         <button class="btn" id="burstBtn" onclick="adPost('/api/stage-burst/claim','stage_burst')" style="display:none">📺 استلام الجائزة</button>
         <button class="btn sec" id="doubleBtn" onclick="adPost('/api/stage-burst/double-ad','double_burst')" style="display:none">⚡ ×2 بإعلان</button>
@@ -424,7 +493,7 @@ body.lite *{animation:none!important;transition:none!important}
     <div class="card" id="duoCard">
       <div class="row">
         <h3>🎁 صندوق الثنائي (Duo Chest)</h3>
-        <span class="muted" id="duoStatusBadge">غير مفعل</span>
+        <span class="duo-status-pill" id="duoStatusBadge">غير مفعل</span>
       </div>
       <p class="muted" style="margin:0 0 10px">
         أكمل أنت وصديقك 100 ضغطة + صفقة واحدة خلال 24 ساعة لربح 150 نقطة لكل منكما.
@@ -434,13 +503,17 @@ body.lite *{animation:none!important;transition:none!important}
         <button class="btn" id="duoCreateBtn" onclick="duoCreate()" style="width:auto;min-height:42px;padding:0 16px">دعوة</button>
       </div>
       <div id="duoProgressBox" style="display:none;margin-top:10px;font-size:13px">
-        <div id="duoMeLine">أنت: 0/100 ضغطة · 0/1 صفقة</div>
-        <div id="duoPartnerLine" class="muted" style="margin-top:4px">الصديق: 0/100 ضغطة · 0/1 صفقة</div>
-        <div id="duoTimerLine" class="muted" style="margin-top:4px"></div>
+        <div class="duo-meter">
+          <div class="duo-label"><span id="duoMeLine">أنت: 0/100 ضغطة · 0/1 صفقة</span><b id="duoMePct">0%</b></div>
+          <div class="bar"><div class="fill" id="duoMeFill"></div></div>
+          <div class="duo-label muted"><span id="duoPartnerLine">الصديق: 0/100 ضغطة · 0/1 صفقة</span><b id="duoPartnerPct">0%</b></div>
+          <div class="bar"><div class="fill" id="duoPartnerFill"></div></div>
+        </div>
+        <div id="duoTimerLine" class="muted" style="margin-top:6px"></div>
         <div class="grid2" style="margin-top:10px">
           <button class="btn" id="duoAcceptBtn" onclick="duoAccept()" style="display:none">قبول الصندوق</button>
           <button class="btn" id="duoClaimBtn" onclick="duoClaim()" style="display:none">فتح الصندوق (+150)</button>
-          <button class="btn sec" style="grid-column:1/-1" onclick="duoLoad()">تحديث</button>
+          <button class="btn sec" style="grid-column:1/-1" onclick="duoLoad(true)">تحديث</button>
         </div>
       </div>
     </div>
@@ -512,6 +585,17 @@ body.lite *{animation:none!important;transition:none!important}
 
   <!-- التداول -->
   <section class="page" id="p-trade">
+    <div class="sticky-trade" id="stickyTradeStrip">
+      <div>
+        <b id="stickyTradeMeta">صفقة نشطة</b>
+        <div class="muted" id="stickyTradePrice">--</div>
+      </div>
+      <div class="row" style="gap:6px">
+        <b id="stickyTradeTimer" style="color:var(--accent)">0ث</b>
+        <button class="mini-close" onclick="tradeState()">تحديث</button>
+      </div>
+    </div>
+
     <div class="card" style="padding:12px">
       <div class="ticker" style="margin-bottom:8px"><span id="priceTickerTxt">جاري تحميل الأسعار…</span></div>
       <div class="assetPills" id="assetPills"></div>
@@ -640,16 +724,20 @@ body.lite *{animation:none!important;transition:none!important}
         <div class="chip" id="reqAds"></div>
         <div class="chip" id="reqRef"></div>
       </div>
-      <select id="method">
+      <select id="method" onchange="preview()">
         <option value="binance">Binance USDT</option>
         <option value="ccp">CCP</option>
       </select>
       <input id="wallet" placeholder="Binance ID / محفظة / CCP + المفتاح"/>
       <input id="amount" oninput="preview()" placeholder="المبلغ بالنقاط (مثال 250000)" type="number"/>
       <label class="muted" style="display:flex;align-items:center;gap:6px;margin:4px 0 8px">
-        <input type="checkbox" id="fastWd" style="width:auto;margin:0"/> ⚡ سحب سريع (رسوم 2%)
+        <input type="checkbox" id="fastWd" onchange="preview()" style="width:auto;margin:0"/> ⚡ سحب سريع (رسوم 2%)
       </label>
-      <p class="muted" id="prev">0.000 USDT</p>
+      <div class="wd-preview-box" id="wdDetailBox">
+        <div class="row"><span class="muted">المستحق التقديري</span><b id="prev">0.000 USDT</b></div>
+        <div class="row muted" style="margin-top:4px"><span>رسوم السريع</span><b id="wdFeeTxt">0</b></div>
+        <div class="row muted" style="margin-top:4px"><span>الصافي بالنقاط</span><b id="wdNetTxt">0</b></div>
+      </div>
       <button class="btn" id="wdBtn" onclick="withdraw()">إرسال طلب السحب</button>
     </div>
     <div class="card">
@@ -815,6 +903,8 @@ async function api(path, body={}, method='POST'){
   const needsIdem = ['/api/withdraw','/api/trade/open','/api/gift','/api/stars/invoice','/api/duo/claim'].includes(path);
   const idemKey = needsIdem ? (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random()) : '';
   const ctrl = new AbortController();
+  const started = Date.now();
+  const latTimer = setTimeout(() => { if ($('latencyBar')) $('latencyBar').style.display = 'block'; }, 1800);
   const to = setTimeout(() => ctrl.abort(), 9000);
   try{
     const headers = {'Content-Type':'application/json','X-Telegram-Init-Data':init()};
@@ -826,7 +916,12 @@ async function api(path, body={}, method='POST'){
     if (!r.ok) return {ok:false, error:d.error||`http_${r.status}`, ...d};
     return d;
   }catch{ return {ok:false, error:'network_error'}; }
-  finally{ clearTimeout(to); }
+  finally{
+    clearTimeout(to);
+    clearTimeout(latTimer);
+    if ($('latencyBar') && Date.now() - started >= 1800) $('latencyBar').style.display = 'none';
+    else if ($('latencyBar')) $('latencyBar').style.display = 'none';
+  }
 }
 
 function renderDuo(chest){
@@ -848,6 +943,8 @@ function renderDuo(chest){
       $('duoMeLine').textContent = `آخر صندوق: ${chest.status}`;
       $('duoPartnerLine').textContent = '';
       $('duoTimerLine').textContent = '';
+      $('duoMePct').textContent = '';
+      $('duoPartnerPct').textContent = '';
     }
     return;
   }
@@ -863,8 +960,17 @@ function renderDuo(chest){
   const opTaps = isA ? chest.b_taps : chest.a_taps;
   const opTrades = isA ? chest.b_trades : chest.a_trades;
 
+  const tTaps = Math.max(1, chest.target_taps || 100);
+  const tTrades = Math.max(1, chest.target_trades || 1);
+  const myPct = Math.min(100, Math.round(((Math.min(myTaps,tTaps)/tTaps + Math.min(myTrades,tTrades)/tTrades)/2)*100));
+  const opPct = Math.min(100, Math.round(((Math.min(opTaps,tTaps)/tTaps + Math.min(opTrades,tTrades)/tTrades)/2)*100));
+
   $('duoMeLine').textContent = `أنت: ${myTaps}/${chest.target_taps} ضغطة · ${myTrades}/${chest.target_trades} صفقة`;
   $('duoPartnerLine').textContent = `الصديق (${isA ? chest.b_id : chest.a_id}): ${opTaps}/${chest.target_taps} ضغطة · ${opTrades}/${chest.target_trades} صفقة`;
+  $('duoMePct').textContent = myPct + '%';
+  $('duoPartnerPct').textContent = opPct + '%';
+  $('duoMeFill').style.width = myPct + '%';
+  $('duoPartnerFill').style.width = opPct + '%';
 
   const hrs = Math.floor((chest.remaining_sec||0)/3600);
   const mins = Math.floor(((chest.remaining_sec||0)%3600)/60);
@@ -936,12 +1042,26 @@ async function awaitTaps(){
   while (pending && g++ < 20){ await flush(); if (pending) await new Promise(r=>setTimeout(r,250)); }
 }
 
+function spawnTapFloat(gain){
+  if (document.body.classList.contains('lite')) return;
+  const stage = document.querySelector('.coin-stage');
+  if (!stage) return;
+  const el = document.createElement('span');
+  el.className = 'tap-float';
+  el.textContent = `+${gain}`;
+  el.style.left = (38 + Math.random()*24) + '%';
+  el.style.top = (28 + Math.random()*18) + '%';
+  stage.appendChild(el);
+  setTimeout(() => el.remove(), 760);
+}
+
 $('coin').onclick = () => {
   vibe('impact');
   pending += 1;
   const gain = Date.now() < (S.turboUntil||0)*1000 ? 2 : 1;
   S.stageClicks = (S.stageClicks||0) + gain;
   S.dailyTaps = (S.dailyTaps||0) + gain;
+  spawnTapFloat(gain);
   render();
   clearTimeout(timer);
   timer = setTimeout(flush, 450);
@@ -987,7 +1107,7 @@ async function boostTrade(){ await adPost('/api/trade/boost', 'trade_boost'); }
 async function doubleWin(){ await adPost('/api/trade/double-win', 'double_win'); }
 
 async function spin(){
-  if (busy) return; busy = true; $('spinBtn').disabled = true;
+  if (busy) return; busy = true; $('spinBtn').disabled = true; $('spinBtn').classList.add('busy');
   try{
     await awaitTaps();
     const d = await api('/api/spin');
@@ -997,15 +1117,20 @@ async function spin(){
     angle += 1800 + ((target - (angle%360) + 360)%360);
     $('wheel').style.transform = `rotate(${angle}deg)`;
     setTimeout(() => { apply(d); vibe('ok'); toast(d.message || 'تم','ok'); }, 3850);
-  }finally{ setTimeout(() => { busy=false; $('spinBtn').disabled=false; }, 3900); }
+  }finally{ setTimeout(() => { busy=false; $('spinBtn').disabled=false; $('spinBtn').classList.remove('busy'); }, 3900); }
 }
 
 function copyRef(){ if(!bot) return toast('رابط الإحالة غير مضبوط','err'); navigator.clipboard?.writeText($('ref').value); toast('تم النسخ','ok'); }
 function shareRef(){ if(!bot) return toast('رابط الإحالة غير مضبوط','err'); const u='https://t.me/share/url?url='+encodeURIComponent($('ref').value); tg?tg.openTelegramLink(u):window.open(u); }
 function preview(){
-  const a = +$('amount').value || 0;
-  const u = a / 50000;
+  const a = Math.max(0, +$('amount').value || 0);
+  const fast = !!$('fastWd')?.checked;
+  const fee = fast ? Math.round(a * 0.02) : 0;
+  const net = Math.max(0, a - fee);
+  const u = net / 50000;
   $('prev').textContent = u.toFixed(3)+' USDT' + ($('method').value==='ccp' ? ` (~${Math.round(u*240)} د.ج)` : '');
+  if ($('wdFeeTxt')) $('wdFeeTxt').textContent = fee.toLocaleString();
+  if ($('wdNetTxt')) $('wdNetTxt').textContent = net.toLocaleString();
 }
 function withdraw(){
   const method=$('method').value, wallet=$('wallet').value.trim(), amount=+$('amount').value||0, fast=!!$('fastWd')?.checked;
@@ -1054,10 +1179,10 @@ function previewProfit(){
   checkAfford(); savePrefs();
 }
 function checkAfford(){
-  if (tradeOpening){ ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b) b.disabled = true; }); return; }
+  if (tradeOpening){ ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b){ b.disabled = true; b.classList.add('busy'); } }); return; }
   const amt = +$('tradeAmount')?.value || 0;
   const ok = amt > 0 && amt <= (S.balance||0);
-  ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b) b.disabled = !ok; });
+  ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b){ b.disabled = !ok; b.classList.remove('busy'); } });
 }
 
 function serverNowSec(){ return Math.floor(Date.now()/1000) + clockOffsetSec; }
@@ -1099,14 +1224,24 @@ function tickTradeUi(){
   const rem = candleTF - (now % candleTF);
   if ($('candleCd')) $('candleCd').textContent = `الشمعة التالية: ${rem}ث`;
   renderPending();
+  const strip = $('stickyTradeStrip');
   if (pendingTrades.length){
     const next = pendingTrades[0];
     const total = Math.max(1, (next.expiresAt||0) - (next.openedAt || (next.expiresAt-30)));
     const left = Math.max(0, (next.expiresAt||0) - now);
     if ($('tradeCountdown')) $('tradeCountdown').style.width = Math.min(100, (left/total)*100) + '%';
+    if (strip){
+      strip.classList.add('active');
+      const curA = assets[next.asset];
+      const dec = curA?.dec || 2;
+      $('stickyTradeMeta').textContent = `${next.asset} ${next.direction==='up'?'⬆':'⬇'} · ${next.amount}`;
+      $('stickyTradePrice').textContent = `دخول ${Number(next.entryPrice||0).toFixed(dec)} → الآن ${Number(curA?.price||0).toFixed(dec)}`;
+      $('stickyTradeTimer').textContent = `${left}ث`;
+    }
     if (left <= 0) settleTrade();
-  } else if ($('tradeCountdown')) {
-    $('tradeCountdown').style.width = '0%';
+  } else {
+    if ($('tradeCountdown')) $('tradeCountdown').style.width = '0%';
+    if (strip) strip.classList.remove('active');
   }
 }
 
@@ -1125,7 +1260,7 @@ async function tradeState(){
     if (d.stats) $('winRate').textContent = `${d.stats.winRate}% (${d.stats.won}/${d.stats.won+d.stats.lost})`;
     const tickerParts = Object.entries(assets).map(([k,v]) => `${esc(v.name)} ${Number(v.price).toFixed(v.dec||2)}`);
     if ($('priceTickerTxt') && tickerParts.length) $('priceTickerTxt').textContent = tickerParts.join('  •  ');
-    buildPills(); drawChart(); aiAnalyze(); renderTop(d.topTrades); renderPending(); renderHistory(d.tradeHistory); drawCurve(d.tradeHistory||[]);
+    buildPills(); drawChart(); aiAnalyze(); renderTop(d.topTrades); renderPending(); renderHistory(d.tradeHistory); drawCurve(d.tradeHistory||[]); tickTradeUi();
     if (pendingTrades.some(t => serverNowSec() >= t.expiresAt)) settleTrade();
   }finally{ tradeSyncing = false; }
 }
@@ -1503,14 +1638,17 @@ function render(){
   $('wdProgFill').style.width = Math.min(100, b/2500)+'%';
 
   const stage=S.currentStage||1, goal=stage*(S.stageStep||500), prog=Math.min(goal,S.stageClicks||0);
-  $('stageTxt').textContent = 'المرحلة '+stage+(stage%3===0?' 🐉':'');
-  $('stageReward').textContent = `الجائزة ${stage*20}-${stage*20+60+(stage%3===0?30:0)}`;
-  $('stageFill').style.width = (prog/goal*100)+'%';
+  const pctStage = Math.min(100, Math.round(prog/goal*100));
+  $('stageTxt').innerHTML = 'المرحلة '+stage+(stage%3===0?' <span class="badge-boss">🐉 BOSS</span>':'');
+  $('stageReward').textContent = `الجائزة ${stage*20}-${stage*20+60+(stage%3===0?30:0)} · ${pctStage}%`;
+  $('stageFill').style.width = pctStage+'%';
   $('stageProg').textContent = `${prog}/${goal}`;
   $('streak').textContent = `انفجارات اليوم ${S.dailyBurstStreak||0}🔥`;
   $('burstBtn').style.display = S.pendingStageBurst?'block':'none';
   $('doubleBtn').style.display = (!S.pendingStageBurst && !S.lastStageBurstDoubled && S.lastStageBurstReward>0)?'block':'none';
-  $('turboBtn').textContent = Date.now()<(S.turboUntil||0)*1000?'🚀 توربو نشط ×2':'🚀 توربو 30ث ×2 بإعلان';
+  const turboLeft = Math.max(0, Math.round((S.turboUntil||0) - Date.now()/1000));
+  $('coin').classList.toggle('turbo-active', turboLeft > 0);
+  $('turboBtn').textContent = turboLeft > 0 ? `🚀 توربو نشط ×2 (${turboLeft}ث)` : '🚀 توربو 30ث ×2 بإعلان';
 
   $('ref').value = bot ? `https://t.me/${bot}?startapp=ref_${S.user_id}` : 'رابط الإحالة غير مضبوط';
   $('refTxt').textContent = `إحالات ${S.refCount||0} | أرباح ${S.refEarn||0}`;
@@ -1530,10 +1668,21 @@ function render(){
   const canClaimAny = (!box.openedToday && box.ready) || (chal.completed && !chal.claimed) || (S.lastCheckinDate !== todayDZ()) || (S.dailyLuckCardClaimedDate !== todayDZ());
   if ($('notifDot')) $('notifDot').style.display = canClaimAny ? 'block' : 'none';
 
-  $('achs').innerHTML = achs.map(a=>`<div class="task"><span>${esc(a.title)}<br/><span class="muted">+${a.reward} (${Math.min(a.current,a.target)}/${a.target})</span></span><button class="btn ach-claim" data-ach-id="${esc(a.id)}" ${a.claimed||!a.unlocked?'disabled':''}>${a.claimed?'مستلم':'استلام'}</button></div>`).join('');
-  $('reqBal').innerHTML = `الرصيد<br/>${b.toLocaleString()}/250,000`;
-  $('reqAds').innerHTML = `إعلانات<br/>${S.totalAdsWatched||0}/50`;
-  $('reqRef').innerHTML = `إحالات<br/>${S.refCount||0}/5`;
+  $('achs').innerHTML = achs.map(a=>{
+    const pct = Math.min(100, Math.round((Number(a.current||0)/Math.max(1,Number(a.target||1)))*100));
+    const nearTag = (!a.claimed && pct >= 80) ? `<span class="badge-hot">${pct}%</span>` : '';
+    return `<div class="task"><span>${esc(a.title)}${nearTag}<br/><span class="muted">+${a.reward} (${Math.min(a.current,a.target)}/${a.target})</span></span><button class="btn ach-claim" data-ach-id="${esc(a.id)}" ${a.claimed||!a.unlocked?'disabled':''}>${a.claimed?'مستلم':'استلام'}</button></div>`;
+  }).join('');
+
+  const reqBalOk = b >= 250000;
+  const reqAdsOk = (S.totalAdsWatched||0) >= 50;
+  const reqRefOk = (S.refCount||0) >= 5;
+  $('reqBal').className = 'chip ' + (reqBalOk ? 'ok-chip' : 'warn-chip');
+  $('reqAds').className = 'chip ' + (reqAdsOk ? 'ok-chip' : 'warn-chip');
+  $('reqRef').className = 'chip ' + (reqRefOk ? 'ok-chip' : 'warn-chip');
+  $('reqBal').innerHTML = `${reqBalOk?'✅':'⏳'} الرصيد<br/>${b.toLocaleString()}/250,000`;
+  $('reqAds').innerHTML = `${reqAdsOk?'✅':'⏳'} إعلانات<br/>${S.totalAdsWatched||0}/50`;
+  $('reqRef').innerHTML = `${reqRefOk?'✅':'⏳'} إحالات<br/>${S.refCount||0}/5`;
   checkAfford(); preview();
 }
 
