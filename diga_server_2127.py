@@ -10,11 +10,13 @@ PORT = int(os.environ.get("PORT", "8080"))
 DB_FILE = os.environ.get("DB_FILE", "diga_db.json")
 WITHDRAWS_FILE = os.environ.get("WITHDRAWS_FILE", "withdraws.json")
 AUDIT_FILE = os.environ.get("AUDIT_FILE", "diga_audit.json")
+DUO_FILE = os.environ.get("DUO_FILE", "diga_duo.json")
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 USERS_TABLE = os.environ.get("SUPABASE_USERS_TABLE", "users").strip() or "users"
 WITHDRAWS_TABLE = os.environ.get("SUPABASE_WITHDRAWS_TABLE", "diga_withdraws").strip() or "diga_withdraws"
 AUDIT_TABLE = os.environ.get("SUPABASE_AUDIT_TABLE", "diga_audit").strip() or "diga_audit"
+DUO_TABLE = os.environ.get("SUPABASE_DUO_TABLE", "diga_duo").strip() or "diga_duo"
 CHANNEL_USERNAME = os.environ.get("CHANNEL_USERNAME", "@ayoubhub").strip()
 ADMIN_ID = os.getenv("ADMIN_ID", "").strip()
 CHANNEL2 = os.getenv("CHANNEL2_USERNAME", "").strip().lstrip("@")
@@ -64,7 +66,7 @@ RANKS = [(0, "🥉 برونزي"), (2500, "🥈 فضي"), (5000, "🥇 ذهبي"
 DB_LOCK = threading.RLock()
 MARKET_LOCK = threading.RLock()
 DUO_LOCK = threading.RLock()
-DUO_CHESTS = {}
+DUO_CHESTS = None
 _USERS_CACHE = None
 _USER_LOCKS = {}
 _RATE_BUCKETS = {}
@@ -307,20 +309,56 @@ def _duo_key(a, b):
     return f"{x}:{y}"
 
 
+def _load_duo_chests():
+    global DUO_CHESTS
+    if DUO_CHESTS is not None:
+        return DUO_CHESTS
+    local = read_json(DUO_FILE, {})
+    merged = dict(local) if isinstance(local, dict) else {}
+    if supa_on():
+        ok, rows = supa("GET", DUO_TABLE, params={"select": "duo_key,data", "limit": "2000"})
+        if ok and isinstance(rows, list):
+            for r in rows:
+                k = str(r.get("duo_key") or "")
+                d = r.get("data")
+                if k and isinstance(d, dict):
+                    merged[k] = d
+    DUO_CHESTS = merged
+    return DUO_CHESTS
+
+
+def _save_duo_chest(key, ch):
+    with DUO_LOCK:
+        chests = _load_duo_chests()
+        chests[key] = ch
+        try:
+            write_json(DUO_FILE, chests)
+        except Exception:
+            pass
+    if supa_on():
+        threading.Thread(
+            target=supa,
+            args=("POST", DUO_TABLE, [{"duo_key": key, "data": ch}]),
+            daemon=True,
+        ).start()
+
+
 def _get_or_clean_duo(uid):
     uid = str(uid)
     now = int(time.time())
     with DUO_LOCK:
-        for _, ch in DUO_CHESTS.items():
-            if uid in (ch["a_id"], ch["b_id"]):
-                if ch["status"] == "active" and now > ch["expires_at"]:
+        chests = _load_duo_chests()
+        for key, ch in chests.items():
+            if uid in (ch.get("a_id"), ch.get("b_id")):
+                if ch.get("status") == "active" and now > int(ch.get("expires_at") or 0):
                     ch["status"] = "expired"
-                if ch["status"] in ("pending", "active", "ready"):
+                    _save_duo_chest(key, ch)
+                if ch.get("status") in ("pending", "active", "ready"):
                     return dict(ch)
         latest = None
-        for ch in DUO_CHESTS.values():
-            if uid in (ch["a_id"], ch["b_id"]):
-                if not latest or ch["created_at"] > latest["created_at"]:
+        for ch in chests.values():
+            if uid in (ch.get("a_id"), ch.get("b_id")):
+                if not latest or int(ch.get("created_at") or 0) > int(latest.get("created_at") or 0):
                     latest = ch
         return dict(latest) if latest else None
 
@@ -329,21 +367,24 @@ def duo_track_progress(uid, taps_inc=0, trades_inc=0):
     uid = str(uid)
     now = int(time.time())
     with DUO_LOCK:
-        for ch in DUO_CHESTS.values():
-            if ch["status"] != "active":
+        chests = _load_duo_chests()
+        for key, ch in chests.items():
+            if ch.get("status") != "active":
                 continue
-            if now > ch["expires_at"]:
+            if now > int(ch.get("expires_at") or 0):
                 ch["status"] = "expired"
+                _save_duo_chest(key, ch)
                 continue
-            side = "a" if uid == ch["a_id"] else ("b" if uid == ch["b_id"] else None)
+            side = "a" if uid == ch.get("a_id") else ("b" if uid == ch.get("b_id") else None)
             if not side:
                 continue
             ch[f"{side}_taps"] = int(ch.get(f"{side}_taps") or 0) + max(0, int(taps_inc))
             ch[f"{side}_trades"] = int(ch.get(f"{side}_trades") or 0) + max(0, int(trades_inc))
-            a_done = ch["a_taps"] >= ch["target_taps"] and ch["a_trades"] >= ch["target_trades"]
-            b_done = ch["b_taps"] >= ch["target_taps"] and ch["b_trades"] >= ch["target_trades"]
+            a_done = int(ch.get("a_taps") or 0) >= int(ch.get("target_taps") or DUO_CHEST_TARGET_TAPS) and int(ch.get("a_trades") or 0) >= int(ch.get("target_trades") or DUO_CHEST_TARGET_TRADES)
+            b_done = int(ch.get("b_taps") or 0) >= int(ch.get("target_taps") or DUO_CHEST_TARGET_TAPS) and int(ch.get("b_trades") or 0) >= int(ch.get("target_trades") or DUO_CHEST_TARGET_TRADES)
             if a_done and b_done:
                 ch["status"] = "ready"
+            _save_duo_chest(key, ch)
 
 
 def duo_serialize(uid, ch):
@@ -1049,8 +1090,9 @@ class Handler(BaseHTTPRequestHandler):
             now = int(time.time())
             key = _duo_key(uid, partner_id)
             with DUO_LOCK:
-                existing = DUO_CHESTS.get(key)
-                if existing and existing["status"] in ("pending", "active", "ready") and now <= existing["expires_at"]:
+                chests = _load_duo_chests()
+                existing = chests.get(key)
+                if existing and existing.get("status") in ("pending", "active", "ready") and now <= int(existing.get("expires_at") or 0):
                     self.reply(u, users, duo_serialize(uid, existing), save=False)
                     return
                 ch = {
@@ -1069,7 +1111,7 @@ class Handler(BaseHTTPRequestHandler):
                     "b_trades": 0,
                     "claimed_by": [],
                 }
-                DUO_CHESTS[key] = ch
+                _save_duo_chest(key, ch)
             audit(uid, "duo_create", {"partner_id": partner_id, "chest_id": ch["id"]})
             self.reply(u, users, duo_serialize(uid, ch), save=False)
             return
@@ -1077,22 +1119,25 @@ class Handler(BaseHTTPRequestHandler):
             chest_id = str(body.get("chest_id") or "").strip()
             now = int(time.time())
             with DUO_LOCK:
-                target = None
-                for ch in DUO_CHESTS.values():
-                    if ch["id"] == chest_id or (uid in (ch["a_id"], ch["b_id"]) and ch["status"] == "pending"):
-                        target = ch
+                chests = _load_duo_chests()
+                target_key, target = None, None
+                for k, ch in chests.items():
+                    if ch.get("id") == chest_id or (uid in (ch.get("a_id"), ch.get("b_id")) and ch.get("status") == "pending"):
+                        target_key, target = k, ch
                         break
                 if not target:
                     self.fail(u, "duo_not_found")
                     return
-                if uid != target["b_id"]:
+                if uid != target.get("b_id"):
                     self.fail(u, "only_partner_can_accept")
                     return
-                if now > target["expires_at"]:
+                if now > int(target.get("expires_at") or 0):
                     target["status"] = "expired"
+                    _save_duo_chest(target_key, target)
                     self.fail(u, "duo_expired")
                     return
                 target["status"] = "active"
+                _save_duo_chest(target_key, target)
                 snap = dict(target)
             audit(uid, "duo_accept", {"chest_id": snap["id"]})
             self.reply(u, users, duo_serialize(uid, snap), save=False)
@@ -1101,22 +1146,24 @@ class Handler(BaseHTTPRequestHandler):
             chest_id = str(body.get("chest_id") or "").strip()
             now = int(time.time())
             with DUO_LOCK:
-                target = None
-                for ch in DUO_CHESTS.values():
-                    if ch["id"] == chest_id or (uid in (ch["a_id"], ch["b_id"]) and ch["status"] == "ready"):
-                        target = ch
+                chests = _load_duo_chests()
+                target_key, target = None, None
+                for k, ch in chests.items():
+                    if ch.get("id") == chest_id or (uid in (ch.get("a_id"), ch.get("b_id")) and ch.get("status") == "ready"):
+                        target_key, target = k, ch
                         break
                 if not target:
                     self.fail(u, "duo_not_found")
                     return
-                if uid not in (target["a_id"], target["b_id"]):
+                if uid not in (target.get("a_id"), target.get("b_id")):
                     self.fail(u, "not_member")
                     return
-                if now > target["expires_at"]:
+                if now > int(target.get("expires_at") or 0):
                     target["status"] = "expired"
+                    _save_duo_chest(target_key, target)
                     self.fail(u, "duo_expired")
                     return
-                if target["status"] != "ready":
+                if target.get("status") != "ready":
                     self.fail(u, "duo_not_ready")
                     return
                 claimed = target.setdefault("claimed_by", [])
@@ -1124,9 +1171,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(u, users, {"already_claimed": True, **duo_serialize(uid, target)}, save=False, idem_key=idem_key)
                     return
                 claimed.append(uid)
-                reward = int(target["reward_pts"])
+                reward = int(target.get("reward_pts") or DUO_CHEST_REWARD_PTS)
                 if len(claimed) >= 2:
                     target["status"] = "claimed"
+                _save_duo_chest(target_key, target)
                 snap = dict(target)
             got = earn(u, reward, f"صندوق الثنائي ({snap['id']})")
             audit(uid, "duo_claim", {"chest_id": snap["id"], "reward": got})
