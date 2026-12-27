@@ -144,8 +144,8 @@ input,select{
   border:1px solid var(--border);background:rgba(255,255,255,.04);
   padding:7px 12px;margin-bottom:12px;font-size:12px;color:var(--muted);
 }
-.ticker span{display:inline-block;padding-left:100%;animation:tick 22s linear infinite}
-@keyframes tick{to{transform:translateX(100%)}}
+.ticker span{display:inline-block;padding-inline-start:100%;animation:tick 22s linear infinite}
+@keyframes tick{to{transform:translateX(-100%)}}
 
 .stats3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
 .stats3 div{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:14px;padding:9px 6px;text-align:center}
@@ -566,7 +566,7 @@ body.lite *{animation:none!important;transition:none!important}
       </div>
 
       <div class="row" style="margin-top:8px">
-        <input id="tradeAmount" type="number" value="50" style="width:36%;margin:0" oninput="previewProfit()"/>
+        <input id="tradeAmount" type="number" value="50" min="1" style="width:36%;margin:0" oninput="previewProfit()"/>
         <input id="amtSlider" type="range" min="10" max="500" step="10" value="50" style="flex:1;margin:0" oninput="setAmt(+this.value)"/>
       </div>
       <div class="grid3" style="grid-template-columns:repeat(5,1fr);gap:5px;margin-top:6px">
@@ -686,7 +686,7 @@ tg?.ready(); tg?.expand();
 let S={}, spinI={}, box={}, chal={}, achs=[], costs={}, bot='', channel='@ayoubhub';
 let homeMeta = {}, currentDuoChest = null;
 let pending=0, timer=null, angle=0, busy=false, flushing=false, tradeOpening=false;
-let tradeSyncing=false, settling=false, clockOffsetSec=0;
+let tradeSyncing=false, settling=false, clockOffsetSec=0, lastDuoSync=0;
 let assets={}, tradePoll=null, tickUiPoll=null, candleTF=15, tradeDur=30, payouts={15:.7,30:.8,60:.9}, pendingTrades=[];
 let chartHover=null;
 let soundOn = localStorage.getItem('digaSound') !== '0';
@@ -700,7 +700,27 @@ const myTgId = () => String(tg?.initDataUnsafe?.user?.id || S.user_id || '');
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const todayDZ = () => new Date(Date.now()+3600000).toISOString().slice(0,10);
 
+function playTone(kind='ok'){
+  if (!soundOn || document.body.classList.contains('lite')) return;
+  try{
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!window._actx) window._actx = new AudioCtx();
+    const ctx = window._actx;
+    if (ctx.state === 'suspended') ctx.resume().catch(()=>{});
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = kind === 'err' ? 'sawtooth' : 'triangle';
+    osc.frequency.value = kind === 'ok' ? 660 : kind === 'err' ? 220 : 480;
+    gain.gain.setValueAtTime(0.04, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + 0.14);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.15);
+  }catch{}
+}
+
 function vibe(type='impact'){
+  if (type === 'ok' || type === 'err') playTone(type);
   if (!hapticOn) return;
   try{
     if (type==='ok') tg?.HapticFeedback?.notificationOccurred?.('success');
@@ -728,9 +748,11 @@ function closeModal(){
   _modalCallback = null;
 }
 $('modalOk').onclick = () => { if (_modalCallback) _modalCallback(); };
+$('modalBackdrop').addEventListener('click', e => { if (e.target === $('modalBackdrop')) closeModal(); });
 
 function openSettings(){ $('settingsModal').classList.add('open'); }
 function closeSettings(){ $('settingsModal').classList.remove('open'); }
+$('settingsModal').addEventListener('click', e => { if (e.target === $('settingsModal')) closeSettings(); });
 
 function errMsg(d){
   const m = {
@@ -779,7 +801,7 @@ function page(p, btn, save=true){
   document.querySelectorAll('.nav button').forEach(x => x.classList.toggle('active', x.dataset.p===p));
   clearInterval(tradePoll);
   clearInterval(tickUiPoll);
-  if (p === 'tasks') duoLoad();
+  if (p === 'tasks') duoLoad(true);
   if (p === 'leader') leader();
   if (p === 'trade'){
     drawChart();
@@ -792,16 +814,19 @@ function page(p, btn, save=true){
 async function api(path, body={}, method='POST'){
   const needsIdem = ['/api/withdraw','/api/trade/open','/api/gift','/api/stars/invoice','/api/duo/claim'].includes(path);
   const idemKey = needsIdem ? (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random()) : '';
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), 9000);
   try{
     const headers = {'Content-Type':'application/json','X-Telegram-Init-Data':init()};
     if (idemKey) headers['X-Idempotency-Key'] = idemKey;
-    const opts = {method, headers};
+    const opts = {method, headers, signal:ctrl.signal};
     if (method !== 'GET') opts.body = JSON.stringify(body);
     const r = await fetch(path, opts);
     const d = await r.json().catch(()=>({}));
     if (!r.ok) return {ok:false, error:d.error||`http_${r.status}`, ...d};
     return d;
   }catch{ return {ok:false, error:'network_error'}; }
+  finally{ clearTimeout(to); }
 }
 
 function renderDuo(chest){
@@ -849,8 +874,11 @@ function renderDuo(chest){
   claimBtn.style.display = chest.can_claim ? 'inline-block' : 'none';
 }
 
-async function duoLoad(){
+async function duoLoad(force=false){
   if (!init()) return;
+  const now = Date.now();
+  if (!force && now - lastDuoSync < 8000) return;
+  lastDuoSync = now;
   const d = await api('/api/duo/status', {}, 'GET');
   if (d && d.ok) renderDuo(d.chest);
 }
@@ -880,6 +908,7 @@ async function duoClaim(){
 function apply(d){
   if (!d || typeof d !== 'object') return;
   if (d.user) S = {...S, ...d.user};
+  if (typeof d.balance === 'number') S.balance = d.balance;
   if (d.spin) spinI = d.spin;
   if (d.mysteryBox) box = d.mysteryBox;
   if (d.dailyChallenge) chal = d.dailyChallenge;
@@ -897,9 +926,9 @@ async function flush(){
   flushing = true;
   const n = Math.min(40, pending);
   const d = await api('/api/tap', {taps:n});
-  if (d.ok){ pending -= n; apply(d); duoLoad(); }
+  if (d.ok){ pending = Math.max(0, pending - n); apply(d); duoLoad(false); }
   flushing = false;
-  if (pending) timer = setTimeout(flush, d.ok ? 200 : 1400);
+  if (pending) timer = setTimeout(flush, d.ok ? 220 : 1400);
 }
 async function awaitTaps(){
   clearTimeout(timer);
@@ -980,6 +1009,7 @@ function preview(){
 }
 function withdraw(){
   const method=$('method').value, wallet=$('wallet').value.trim(), amount=+$('amount').value||0, fast=!!$('fastWd')?.checked;
+  if (!wallet) return toast('أدخل بيانات المحفظة أو CCP','err');
   if (amount < 250000) return toast('الحد الأدنى للسحب 250,000 نقطة','err');
   const fee=fast?Math.round(amount*.02):0, net=Math.max(0,amount-fee);
   openModal('تأكيد طلب السحب',`<p class="muted">الطريقة: <b>${esc(method.toUpperCase())}</b><br/>الرسوم: <b>${fee.toLocaleString()}</b><br/>الصافي: <b>${(net/50000).toFixed(3)} USDT</b></p>`,async()=>{
@@ -1091,6 +1121,7 @@ async function tradeState(){
     if (sample?.serverTime) clockOffsetSec = sample.serverTime - Math.floor(Date.now()/1000);
     if (d.payouts) payouts = d.payouts;
     pendingTrades = d.pendingTrades || [];
+    if (typeof d.balance === 'number'){ S.balance = d.balance; render(); }
     if (d.stats) $('winRate').textContent = `${d.stats.winRate}% (${d.stats.won}/${d.stats.won+d.stats.lost})`;
     const tickerParts = Object.entries(assets).map(([k,v]) => `${esc(v.name)} ${Number(v.price).toFixed(v.dec||2)}`);
     if ($('priceTickerTxt') && tickerParts.length) $('priceTickerTxt').textContent = tickerParts.join('  •  ');
@@ -1290,7 +1321,7 @@ async function openTrade(dir){
   try{
     const d=await api('/api/trade/open',{asset:$('asset').value,direction:dir,amount,duration:tradeDur});
     if(!d.ok){ vibe('err'); toast(errMsg(d),'err'); return; }
-    apply(d); pendingTrades=d.pendingTrades||[]; $('tradeStatus').textContent=d.message; vibe('ok'); renderPending(); tradeState(); duoLoad();
+    apply(d); pendingTrades=d.pendingTrades||[]; $('tradeStatus').textContent=d.message; vibe('ok'); renderPending(); tradeState(); duoLoad(false);
   } finally {
     tradeOpening = false;
     checkAfford();
@@ -1310,6 +1341,7 @@ async function settleTrade(){
       pop.style.color = net>0?'var(--ok)':net===0?'#e2e8f0':'var(--err)';
       pop.style.display='flex';
       setTimeout(()=>{ pop.style.display='none'; },1400);
+      vibe(net>0?'ok':net<0?'err':'impact');
     }
     toast(d.message, d.message?.includes('ربحت')?'ok':'info');
     renderPending(); tradeState();
@@ -1575,7 +1607,7 @@ async function initSession(){
   homeMeta = d;
   apply(d);
   renderHome(d);
-  duoLoad();
+  duoLoad(true);
   const sp = tg?.initDataUnsafe?.start_param || '';
   if (sp.startsWith('ref_') && !S.referredBy){
     const r = await api('/api/referral',{referrerId:sp.slice(4)});
@@ -1615,6 +1647,12 @@ async function initSession(){
   const u = tg?.initDataUnsafe?.user;
   if (u?.photo_url){ $('avatar').src = u.photo_url; $('avatarWrap').style.display = 'inline-block'; }
 })();
+
+addEventListener('beforeunload', () => {
+  if (pending) flush();
+  clearInterval(tradePoll);
+  clearInterval(tickUiPoll);
+});
 
 setTimeout(() => {
   const sp = $('splash');
