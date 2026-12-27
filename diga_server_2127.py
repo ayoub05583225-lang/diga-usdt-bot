@@ -32,6 +32,11 @@ WHEEL_MILESTONE_REWARD = 30
 AD_MIN_SECONDS = 3
 DAILY_EARN_CAP = 2000
 
+DUO_CHEST_TARGET_TAPS = 100
+DUO_CHEST_TARGET_TRADES = 1
+DUO_CHEST_REWARD_PTS = 150
+DUO_CHEST_TTL_SEC = 24 * 3600
+
 WHEEL_PRIZES = [
     {"label": "+10", "coins": 10, "weight": 24},
     {"label": "+15", "coins": 15, "weight": 20},
@@ -58,6 +63,8 @@ RANKS = [(0, "🥉 برونزي"), (2500, "🥈 فضي"), (5000, "🥇 ذهبي"
 
 DB_LOCK = threading.RLock()
 MARKET_LOCK = threading.RLock()
+DUO_LOCK = threading.RLock()
+DUO_CHESTS = {}
 _USERS_CACHE = None
 _USER_LOCKS = {}
 _RATE_BUCKETS = {}
@@ -293,6 +300,75 @@ def save_withdraw(item, items=None):
         )
         return ok
     return True
+
+
+def _duo_key(a, b):
+    x, y = sorted([str(a).strip(), str(b).strip()])
+    return f"{x}:{y}"
+
+
+def _get_or_clean_duo(uid):
+    uid = str(uid)
+    now = int(time.time())
+    with DUO_LOCK:
+        for _, ch in DUO_CHESTS.items():
+            if uid in (ch["a_id"], ch["b_id"]):
+                if ch["status"] == "active" and now > ch["expires_at"]:
+                    ch["status"] = "expired"
+                if ch["status"] in ("pending", "active", "ready"):
+                    return dict(ch)
+        latest = None
+        for ch in DUO_CHESTS.values():
+            if uid in (ch["a_id"], ch["b_id"]):
+                if not latest or ch["created_at"] > latest["created_at"]:
+                    latest = ch
+        return dict(latest) if latest else None
+
+
+def duo_track_progress(uid, taps_inc=0, trades_inc=0):
+    uid = str(uid)
+    now = int(time.time())
+    with DUO_LOCK:
+        for ch in DUO_CHESTS.values():
+            if ch["status"] != "active":
+                continue
+            if now > ch["expires_at"]:
+                ch["status"] = "expired"
+                continue
+            side = "a" if uid == ch["a_id"] else ("b" if uid == ch["b_id"] else None)
+            if not side:
+                continue
+            ch[f"{side}_taps"] = int(ch.get(f"{side}_taps") or 0) + max(0, int(taps_inc))
+            ch[f"{side}_trades"] = int(ch.get(f"{side}_trades") or 0) + max(0, int(trades_inc))
+            a_done = ch["a_taps"] >= ch["target_taps"] and ch["a_trades"] >= ch["target_trades"]
+            b_done = ch["b_taps"] >= ch["target_taps"] and ch["b_trades"] >= ch["target_trades"]
+            if a_done and b_done:
+                ch["status"] = "ready"
+
+
+def duo_serialize(uid, ch):
+    if not ch:
+        return {"chest": None}
+    uid = str(uid)
+    now = int(time.time())
+    return {
+        "chest": {
+            "id": ch["id"],
+            "a_id": ch["a_id"],
+            "b_id": ch["b_id"],
+            "status": ch["status"],
+            "target_taps": ch["target_taps"],
+            "target_trades": ch["target_trades"],
+            "reward_pts": ch["reward_pts"],
+            "a_taps": ch["a_taps"],
+            "a_trades": ch["a_trades"],
+            "b_taps": ch["b_taps"],
+            "b_trades": ch["b_trades"],
+            "remaining_sec": max(0, int(ch["expires_at"]) - now),
+            "claimed_by": list(ch.get("claimed_by") or []),
+            "can_claim": ch["status"] == "ready" and uid not in (ch.get("claimed_by") or []),
+        }
+    }
 
 
 def default_user(uid, name="لاعب"):
@@ -783,6 +859,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/healthz":
             self.send_json(200, {"ok": True, "service": "diga"})
             return
+        if path == "/api/duo/status":
+            tg = verify(self.headers.get("X-Telegram-Init-Data", ""))
+            if not tg:
+                self.send_json(401, {"ok": False, "error": "unauthorized"})
+                return
+            ch = _get_or_clean_duo(tg["id"])
+            self.send_json(200, {"ok": True, **duo_serialize(tg["id"], ch)})
+            return
         if path == "/landing":
             html = (
                 "<!doctype html><html lang=ar dir=rtl><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -957,6 +1041,98 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_post(self, path, body, tg, users, u, idem_key=""):
         uid = tg["id"]
+        if path == "/api/duo/create":
+            partner_id = str(body.get("partner_id") or "").strip()
+            if not partner_id or partner_id == uid:
+                self.fail(u, "invalid_partner_id")
+                return
+            now = int(time.time())
+            key = _duo_key(uid, partner_id)
+            with DUO_LOCK:
+                existing = DUO_CHESTS.get(key)
+                if existing and existing["status"] in ("pending", "active", "ready") and now <= existing["expires_at"]:
+                    self.reply(u, users, duo_serialize(uid, existing), save=False)
+                    return
+                ch = {
+                    "id": f"duo_{key}_{now}",
+                    "a_id": uid,
+                    "b_id": partner_id,
+                    "status": "pending",
+                    "created_at": now,
+                    "expires_at": now + DUO_CHEST_TTL_SEC,
+                    "target_taps": DUO_CHEST_TARGET_TAPS,
+                    "target_trades": DUO_CHEST_TARGET_TRADES,
+                    "reward_pts": DUO_CHEST_REWARD_PTS,
+                    "a_taps": 0,
+                    "a_trades": 0,
+                    "b_taps": 0,
+                    "b_trades": 0,
+                    "claimed_by": [],
+                }
+                DUO_CHESTS[key] = ch
+            audit(uid, "duo_create", {"partner_id": partner_id, "chest_id": ch["id"]})
+            self.reply(u, users, duo_serialize(uid, ch), save=False)
+            return
+        if path == "/api/duo/accept":
+            chest_id = str(body.get("chest_id") or "").strip()
+            now = int(time.time())
+            with DUO_LOCK:
+                target = None
+                for ch in DUO_CHESTS.values():
+                    if ch["id"] == chest_id or (uid in (ch["a_id"], ch["b_id"]) and ch["status"] == "pending"):
+                        target = ch
+                        break
+                if not target:
+                    self.fail(u, "duo_not_found")
+                    return
+                if uid != target["b_id"]:
+                    self.fail(u, "only_partner_can_accept")
+                    return
+                if now > target["expires_at"]:
+                    target["status"] = "expired"
+                    self.fail(u, "duo_expired")
+                    return
+                target["status"] = "active"
+                snap = dict(target)
+            audit(uid, "duo_accept", {"chest_id": snap["id"]})
+            self.reply(u, users, duo_serialize(uid, snap), save=False)
+            return
+        if path == "/api/duo/claim":
+            chest_id = str(body.get("chest_id") or "").strip()
+            now = int(time.time())
+            with DUO_LOCK:
+                target = None
+                for ch in DUO_CHESTS.values():
+                    if ch["id"] == chest_id or (uid in (ch["a_id"], ch["b_id"]) and ch["status"] == "ready"):
+                        target = ch
+                        break
+                if not target:
+                    self.fail(u, "duo_not_found")
+                    return
+                if uid not in (target["a_id"], target["b_id"]):
+                    self.fail(u, "not_member")
+                    return
+                if now > target["expires_at"]:
+                    target["status"] = "expired"
+                    self.fail(u, "duo_expired")
+                    return
+                if target["status"] != "ready":
+                    self.fail(u, "duo_not_ready")
+                    return
+                claimed = target.setdefault("claimed_by", [])
+                if uid in claimed:
+                    self.reply(u, users, {"already_claimed": True, **duo_serialize(uid, target)}, save=False, idem_key=idem_key)
+                    return
+                claimed.append(uid)
+                reward = int(target["reward_pts"])
+                if len(claimed) >= 2:
+                    target["status"] = "claimed"
+                snap = dict(target)
+            got = earn(u, reward, f"صندوق الثنائي ({snap['id']})")
+            audit(uid, "duo_claim", {"chest_id": snap["id"], "reward": got})
+            self.reply(u, users, {"reward": got, "message": f"+{got} صندوق الثنائي 🎉", **duo_serialize(uid, snap)}, save=True, idem_key=idem_key)
+            return
+
         if path == "/api/session":
             if body.get("device"):
                 u["device"] = str(body["device"])[:64]
@@ -1020,6 +1196,7 @@ class Handler(BaseHTTPRequestHandler):
                 u["stageClicks"] = int(u["stageClicks"]) + applied
             u["clicks"] = int(u.get("clicks") or 0) + applied
             u["dailyTaps"] = int(u.get("dailyTaps") or 0) + applied
+            duo_track_progress(uid, taps_inc=applied)
             self.reply(u, users, {"appliedTaps": applied})
             return
         if path == "/api/turbo/activate":
@@ -1210,6 +1387,7 @@ class Handler(BaseHTTPRequestHandler):
                 "entryPrice": price, "openedAt": now_ts, "expiresAt": now_ts + duration,
             }
             u["pendingTrades"] = (u.get("pendingTrades") or []) + [tr]
+            duo_track_progress(uid, trades_inc=1)
             self.reply(u, users, {"message": "تم فتح الصفقة", "pendingTrades": u["pendingTrades"], "assets": trade_state_payload(asset)}, idem_key=idem_key)
             return
         if path == "/api/trade/settle":
