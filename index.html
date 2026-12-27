@@ -421,6 +421,30 @@ body.lite *{animation:none!important;transition:none!important}
 
   <!-- المهام -->
   <section class="page" id="p-tasks">
+    <div class="card" id="duoCard">
+      <div class="row">
+        <h3>🎁 صندوق الثنائي (Duo Chest)</h3>
+        <span class="muted" id="duoStatusBadge">غير مفعل</span>
+      </div>
+      <p class="muted" style="margin:0 0 10px">
+        أكمل أنت وصديقك 100 ضغطة + صفقة واحدة خلال 24 ساعة لربح 150 نقطة لكل منكما.
+      </p>
+      <div id="duoCreateRow" class="row">
+        <input id="duoPartnerInput" type="text" placeholder="أدخل ID الصديق" style="flex:1;margin:0"/>
+        <button class="btn" id="duoCreateBtn" onclick="duoCreate()" style="width:auto;min-height:42px;padding:0 16px">دعوة</button>
+      </div>
+      <div id="duoProgressBox" style="display:none;margin-top:10px;font-size:13px">
+        <div id="duoMeLine">أنت: 0/100 ضغطة · 0/1 صفقة</div>
+        <div id="duoPartnerLine" class="muted" style="margin-top:4px">الصديق: 0/100 ضغطة · 0/1 صفقة</div>
+        <div id="duoTimerLine" class="muted" style="margin-top:4px"></div>
+        <div class="grid2" style="margin-top:10px">
+          <button class="btn" id="duoAcceptBtn" onclick="duoAccept()" style="display:none">قبول الصندوق</button>
+          <button class="btn" id="duoClaimBtn" onclick="duoClaim()" style="display:none">فتح الصندوق (+150)</button>
+          <button class="btn sec" onclick="duoLoad()">تحديث</button>
+        </div>
+      </div>
+    </div>
+
     <div class="card">
       <h3>المهام اليومية</h3>
       <div class="task"><span>🃏 بطاقة حظ اليوم<br/><span class="muted">مكافأة يومية</span></span><button class="btn" id="luckBtn" onclick="post('/api/daily-luck-card/claim')">كشف</button></div>
@@ -660,7 +684,7 @@ const tg = window.Telegram?.WebApp;
 tg?.ready(); tg?.expand();
 
 let S={}, spinI={}, box={}, chal={}, achs=[], costs={}, bot='', channel='@ayoubhub';
-let homeMeta = {};
+let homeMeta = {}, currentDuoChest = null;
 let pending=0, timer=null, angle=0, busy=false, flushing=false;
 let tradeSyncing=false, settling=false, clockOffsetSec=0;
 let assets={}, tradePoll=null, tickUiPoll=null, candleTF=15, tradeDur=30, payouts={15:.7,30:.8,60:.9}, pendingTrades=[];
@@ -671,6 +695,7 @@ let _modalCallback = null;
 
 const $ = id => document.getElementById(id);
 const init = () => tg?.initData || '';
+const myTgId = () => String(tg?.initDataUnsafe?.user?.id || S.user_id || '');
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const todayDZ = () => new Date(Date.now()+3600000).toISOString().slice(0,10);
 
@@ -724,6 +749,11 @@ function errMsg(d){
     join_first:'اشترك في القناة أولاً',
     max_trades_open:'وصلت للحد الأقصى من الصفقات المفتوحة',
     invalid_amount_or_balance:'المبلغ أو الرصيد غير صالح',
+    invalid_partner_id:'ID الصديق غير صالح',
+    duo_not_found:'الصندوق غير موجود',
+    only_partner_can_accept:'القبول متاح للطرف الثاني فقط',
+    duo_expired:'انتهت صلاحية الصندوق',
+    duo_not_ready:'لم يكتمل شرط الثنائي بعد',
   };
   return (d && d.message) || m[d && d.error] || 'تعذرت العملية';
 }
@@ -748,6 +778,7 @@ function page(p, btn, save=true){
   document.querySelectorAll('.nav button').forEach(x => x.classList.toggle('active', x.dataset.p===p));
   clearInterval(tradePoll);
   clearInterval(tickUiPoll);
+  if (p === 'tasks') duoLoad();
   if (p === 'leader') leader();
   if (p === 'trade'){
     drawChart();
@@ -757,17 +788,92 @@ function page(p, btn, save=true){
   }
 }
 
-async function api(path, body={}){
-  const needsIdem = ['/api/withdraw','/api/trade/open','/api/gift','/api/stars/invoice'].includes(path);
+async function api(path, body={}, method='POST'){
+  const needsIdem = ['/api/withdraw','/api/trade/open','/api/gift','/api/stars/invoice','/api/duo/claim'].includes(path);
   const idemKey = needsIdem ? (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random()) : '';
   try{
     const headers = {'Content-Type':'application/json','X-Telegram-Init-Data':init()};
     if (idemKey) headers['X-Idempotency-Key'] = idemKey;
-    const r = await fetch(path, {method:'POST', headers, body:JSON.stringify(body)});
+    const opts = {method, headers};
+    if (method !== 'GET') opts.body = JSON.stringify(body);
+    const r = await fetch(path, opts);
     const d = await r.json().catch(()=>({}));
     if (!r.ok) return {ok:false, error:d.error||`http_${r.status}`, ...d};
     return d;
   }catch{ return {ok:false, error:'network_error'}; }
+}
+
+function renderDuo(chest){
+  currentDuoChest = chest || null;
+  const badge = $('duoStatusBadge');
+  const createRow = $('duoCreateRow');
+  const boxEl = $('duoProgressBox');
+  const acceptBtn = $('duoAcceptBtn');
+  const claimBtn = $('duoClaimBtn');
+  if (!badge || !createRow || !boxEl) return;
+
+  if (!chest || chest.status === 'expired' || chest.status === 'claimed'){
+    badge.textContent = chest?.status === 'claimed' ? 'تم الفتح' : 'جاهز لدعوة';
+    createRow.style.display = 'flex';
+    boxEl.style.display = chest ? 'block' : 'none';
+    acceptBtn.style.display = 'none';
+    claimBtn.style.display = 'none';
+    if (chest){
+      $('duoMeLine').textContent = `آخر صندوق: ${chest.status}`;
+      $('duoPartnerLine').textContent = '';
+      $('duoTimerLine').textContent = '';
+    }
+    return;
+  }
+
+  createRow.style.display = 'none';
+  boxEl.style.display = 'block';
+  badge.textContent = chest.status === 'pending' ? 'بانتظار القبول' : (chest.status === 'ready' ? 'جاهز للفتح!' : 'قيد التنفيذ');
+
+  const uid = myTgId();
+  const isA = uid && uid === String(chest.a_id);
+  const myTaps = isA ? chest.a_taps : chest.b_taps;
+  const myTrades = isA ? chest.a_trades : chest.b_trades;
+  const opTaps = isA ? chest.b_taps : chest.a_taps;
+  const opTrades = isA ? chest.b_trades : chest.a_trades;
+
+  $('duoMeLine').textContent = `أنت: ${myTaps}/${chest.target_taps} ضغطة · ${myTrades}/${chest.target_trades} صفقة`;
+  $('duoPartnerLine').textContent = `الصديق (${isA ? chest.b_id : chest.a_id}): ${opTaps}/${chest.target_taps} ضغطة · ${opTrades}/${chest.target_trades} صفقة`;
+
+  const hrs = Math.floor((chest.remaining_sec||0)/3600);
+  const mins = Math.floor(((chest.remaining_sec||0)%3600)/60);
+  $('duoTimerLine').textContent = `الوقت المتبقي: ${hrs}س ${mins}د`;
+
+  acceptBtn.style.display = (chest.status === 'pending' && String(chest.b_id) === uid) ? 'inline-block' : 'none';
+  claimBtn.style.display = chest.can_claim ? 'inline-block' : 'none';
+}
+
+async function duoLoad(){
+  if (!init()) return;
+  const d = await api('/api/duo/status', {}, 'GET');
+  if (d && d.ok) renderDuo(d.chest);
+}
+async function duoCreate(){
+  const partner_id = $('duoPartnerInput').value.trim();
+  if (!partner_id) return toast('أدخل ID الصديق','err');
+  const d = await api('/api/duo/create', {partner_id});
+  if (d && d.ok){ renderDuo(d.chest); toast('تم إرسال الدعوة ✅','ok'); }
+  else toast(errMsg(d),'err');
+}
+async function duoAccept(){
+  if (!currentDuoChest) return;
+  const d = await api('/api/duo/accept', {chest_id:currentDuoChest.id});
+  if (d && d.ok){ renderDuo(d.chest); toast('تم تفعيل الصندوق ✅','ok'); }
+  else toast(errMsg(d),'err');
+}
+async function duoClaim(){
+  if (!currentDuoChest) return;
+  const d = await api('/api/duo/claim', {chest_id:currentDuoChest.id});
+  if (d && d.ok){
+    if (typeof d.balance === 'number'){ S.balance = d.balance; render(); }
+    renderDuo(d.chest);
+    toast(`+${d.chest?.reward_pts||150} نقطة 🎉`,'ok');
+  } else toast(errMsg(d),'err');
 }
 
 function apply(d){
@@ -1067,7 +1173,7 @@ async function openTrade(dir){
   const amount=+$('tradeAmount').value||0;
   const d=await api('/api/trade/open',{asset:$('asset').value,direction:dir,amount,duration:tradeDur});
   if(!d.ok){ vibe('err'); toast(errMsg(d),'err'); return; }
-  apply(d); pendingTrades=d.pendingTrades||[]; $('tradeStatus').textContent=d.message; vibe('ok'); renderPending(); tradeState();
+  apply(d); pendingTrades=d.pendingTrades||[]; $('tradeStatus').textContent=d.message; vibe('ok'); renderPending(); tradeState(); duoLoad();
 }
 async function settleTrade(){
   if (settling) return;
@@ -1348,6 +1454,7 @@ async function initSession(){
   homeMeta = d;
   apply(d);
   renderHome(d);
+  duoLoad();
   const sp = tg?.initDataUnsafe?.start_param || '';
   if (sp.startsWith('ref_') && !S.referredBy){
     const r = await api('/api/referral',{referrerId:sp.slice(4)});
