@@ -4,3 +4,31 @@ services:
     runtime: python
     buildCommand: pip install -r requirements.txt
     startCommand: python diga_server_2127.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: BOT_USERNAME
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: ADMIN_ID
+        sync: false
+      - key: CHANNEL_USERNAME
+        value: "@ayoubhub"
+      - key: CHANNEL2_USERNAME
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: SUPABASE_USERS_TABLE
+        value: users
+      - key: SUPABASE_WITHDRAWS_TABLE
+        value: diga_withdraws
+      - key: SUPABASE_AUDIT_TABLE
+        value: diga_audit
+      - key: SUPABASE_DUO_TABLE
+        value: diga_duo
+      - key: WEBHOOK_URL
+        sync: false
