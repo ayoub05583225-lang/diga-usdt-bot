@@ -90,10 +90,13 @@ _rng = _random.SystemRandom()
 
 
 def user_lock(uid):
+    uid_s = str(uid)
     with DB_LOCK:
-        lk = _USER_LOCKS.get(str(uid))
+        if len(_USER_LOCKS) > 10000:
+            _USER_LOCKS.clear()
+        lk = _USER_LOCKS.get(uid_s)
         if lk is None:
-            lk = _USER_LOCKS[str(uid)] = threading.RLock()
+            lk = _USER_LOCKS[uid_s] = threading.RLock()
         return lk
 
 
@@ -104,7 +107,7 @@ def rate_allow(uid, path):
     key = f"{uid}:{path}"
     with DB_LOCK:
         b = [t for t in _RATE_BUCKETS.get(key, []) if now - t < 60]
-        if len(b) >= 35:
+        if len(b) >= 45:
             _RATE_BUCKETS[key] = b
             return False
         b.append(now)
@@ -885,11 +888,14 @@ def save_settings(d):
         pass
 
 
-def tg_send(chat, text):
+def tg_send(chat, text, reply_markup=None):
     if not BOT_TOKEN or not chat:
         return
     try:
-        data = json.dumps({"chat_id": chat, "text": text}).encode()
+        payload = {"chat_id": chat, "text": text}
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        data = json.dumps(payload).encode()
         urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", data=data, headers={"Content-Type": "application/json"}), timeout=4)
     except Exception:
         pass
@@ -1000,6 +1006,13 @@ class Handler(BaseHTTPRequestHandler):
                 upd = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
             except Exception:
                 upd = {}
+            msg = upd.get("message") or {}
+            txt = str(msg.get("text") or "").strip()
+            chat_id = (msg.get("chat") or {}).get("id")
+            if chat_id and txt.startswith("/start"):
+                base = (os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
+                kb = {"inline_keyboard": [[{"text": "🚀 فتح DiGa Coin", "web_app": {"url": base + "/"}}]]} if base else None
+                tg_send(chat_id, "مرحباً بك في DiGa Coin 👋\nبوت مهام ونقاط وتجربة تداول مصغّرة على تيليغرام.", kb)
             pc = upd.get("pre_checkout_query")
             if pc and BOT_TOKEN:
                 try:
@@ -1007,7 +1020,7 @@ class Handler(BaseHTTPRequestHandler):
                     urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/answerPreCheckoutQuery", data=data, headers={"Content-Type": "application/json"}), timeout=8)
                 except Exception:
                     pass
-            pay = (upd.get("message") or {}).get("successful_payment") or {}
+            pay = msg.get("successful_payment") or {}
             payload = str(pay.get("invoice_payload") or "")
             if payload.startswith("points:"):
                 try:
@@ -1074,6 +1087,7 @@ class Handler(BaseHTTPRequestHandler):
         p = {
             "ok": True,
             "user": u,
+            "balance": int(u.get("balance") or 0),
             "rank": rank_info(u["balance"]),
             "spin": spin_info(u),
             "mysteryBox": box_info(u),
@@ -1096,6 +1110,7 @@ class Handler(BaseHTTPRequestHandler):
             "ok": False,
             "error": error,
             "user": u,
+            "balance": int(u.get("balance") or 0),
             "spin": spin_info(u),
             "mysteryBox": box_info(u),
             "dailyChallenge": challenge_info(u),
@@ -1218,6 +1233,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": True,
                 "friends": [{"name": x.get("name") or "لاعب", "balance": int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "") == str(uid)][:30],
                 "user": u,
+                "balance": int(u.get("balance") or 0),
                 "botUsername": BOT_USERNAME,
                 "channel": CHANNEL_USERNAME,
                 "minWithdraw": MIN_WITHDRAW,
@@ -1426,6 +1442,7 @@ class Handler(BaseHTTPRequestHandler):
                 "topTrades": top_trades(users, u.get("user_id")),
                 "stats": {"won": won, "lost": lost, "winRate": round(won * 100 / (won + lost)) if won + lost else 0},
                 "user": u,
+                "balance": int(u.get("balance") or 0),
             })
             return
         if path == "/api/trade/open":
@@ -1463,7 +1480,7 @@ class Handler(BaseHTTPRequestHandler):
             expired = [t for t in open_trades if now >= t["expiresAt"]]
             still = [t for t in open_trades if now < t["expiresAt"]]
             if not expired:
-                self.send_json(200, {"ok": False, "error": "not_expired", "pendingTrades": still, "assets": trade_state_payload(body.get("asset") or "EURUSD", body.get("tf") or 15), "user": u})
+                self.send_json(200, {"ok": False, "error": "not_expired", "pendingTrades": still, "assets": trade_state_payload(body.get("asset") or "EURUSD", body.get("tf") or 15), "user": u, "balance": int(u.get("balance") or 0)})
                 return
             results = []
             for tr in expired:
