@@ -1,1 +1,1 @@
-# DiGa server uses only Python standard library - nothing to install
+# Standard library only (no external pip dependencies required)
