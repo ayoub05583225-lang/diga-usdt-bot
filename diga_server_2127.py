@@ -29,8 +29,8 @@ WITHDRAWS_TABLE = os.environ.get("SUPABASE_WITHDRAWS_TABLE", "diga_withdraws").s
 AUDIT_TABLE = os.environ.get("SUPABASE_AUDIT_TABLE", "diga_audit").strip() or "diga_audit"
 DUO_TABLE = os.environ.get("SUPABASE_DUO_TABLE", "diga_duo").strip() or "diga_duo"
 CHANNEL_USERNAME = os.environ.get("CHANNEL_USERNAME", "@ayoubhub").strip()
-ADMIN_ID = os.getenv("ADMIN_ID", "").strip()
-CHANNEL2 = os.getenv("CHANNEL2_USERNAME", "").strip().lstrip("@")
+ADMIN_ID = os.environ.get("ADMIN_ID", "").strip()
+CHANNEL2 = os.environ.get("CHANNEL2_USERNAME", "").strip().lstrip("@")
 
 MIN_WITHDRAW = 250000
 MIN_ADS_FOR_WITHDRAW = 50
@@ -81,9 +81,11 @@ MARKET_LOCK = threading.RLock()
 DUO_LOCK = threading.RLock()
 DUO_CHESTS = None
 _USERS_CACHE = None
+_USERS_CACHE_AT = 0.0
 _USER_LOCKS = {}
 _RATE_BUCKETS = {}
 _IDEMPOTENCY = {}
+_SEEN_UPDATES = {}
 AD_TOKENS = {}
 DZ = timezone(timedelta(hours=1))
 _rng = _random.SystemRandom()
@@ -113,6 +115,20 @@ def rate_allow(uid, path):
         b.append(now)
         _RATE_BUCKETS[key] = b
         return True
+
+
+def seen_update(update_id):
+    if update_id is None:
+        return False
+    uid_s = str(update_id)
+    now = time.time()
+    with DB_LOCK:
+        for k in [k for k, v in _SEEN_UPDATES.items() if now - v > 600]:
+            _SEEN_UPDATES.pop(k, None)
+        if uid_s in _SEEN_UPDATES:
+            return True
+        _SEEN_UPDATES[uid_s] = now
+        return False
 
 
 def idem_get(key):
@@ -182,8 +198,11 @@ def supa(method, path, payload=None, params=None, prefer="resolution=merge-dupli
         with urllib.request.urlopen(req, timeout=8) as r:
             raw = r.read().decode()
             return True, json.loads(raw) if raw else None
+    except urllib.error.HTTPError as e:
+        print(f"[Supabase] HTTP {e.code} on {method} {path}")
+        return False, None
     except Exception as e:
-        print("[Supabase]", e)
+        print(f"[Supabase] {type(e).__name__}: {e}")
         return False, None
 
 
@@ -226,6 +245,18 @@ def write_json(p, d):
     os.replace(tmp, p)
 
 
+def _merge_user_dict(old, new):
+    old_ts = float(old.get("_updated_at") or old.get("lastSeen") or 0)
+    new_ts = float(new.get("_updated_at") or new.get("lastSeen") or 0)
+    if old_ts > new_ts:
+        merged = dict(new)
+        merged.update(old)
+        return merged
+    merged = dict(old)
+    merged.update(new)
+    return merged
+
+
 def _load_all_users_uncached():
     local = read_json(DB_FILE, {})
     if not supa_on():
@@ -239,17 +270,19 @@ def _load_all_users_uncached():
         data = row.get("data")
         if uid and isinstance(data, dict):
             old = dict(merged.get(uid) or {})
-            old.update(data)
-            old["user_id"] = uid
-            merged[uid] = old
+            comb = _merge_user_dict(old, data)
+            comb["user_id"] = uid
+            merged[uid] = comb
     return merged
 
 
-def load_all_users():
-    global _USERS_CACHE
+def load_all_users(force=False):
+    global _USERS_CACHE, _USERS_CACHE_AT
     with DB_LOCK:
-        if _USERS_CACHE is None:
+        now = time.time()
+        if force or _USERS_CACHE is None or (supa_on() and now - _USERS_CACHE_AT > 15):
             _USERS_CACHE = _load_all_users_uncached()
+            _USERS_CACHE_AT = now
         return _USERS_CACHE
 
 
@@ -268,6 +301,7 @@ def save_user(u, users=None):
     uid = str(u.get("user_id") or "")
     if not uid:
         return False
+    u["_updated_at"] = round(time.time(), 3)
     with DB_LOCK:
         if users is None:
             users = load_all_users()
@@ -486,8 +520,7 @@ def get_user(users, uid, name="لاعب", create=True):
     cloud = None if uid in users else load_cloud_user(uid)
     if cloud:
         old = dict(users.get(uid) or {})
-        old.update(cloud)
-        users[uid] = old
+        users[uid] = _merge_user_dict(old, cloud)
     if uid not in users:
         if not create:
             return None
@@ -778,7 +811,7 @@ _top_cache = {"at": 0, "data": []}
 
 
 def top_trades(users, me):
-    if time.time() - _top_cache["at"] < 10 and _top_cache["data"]:
+    if time.time() - _top_cache["at"] < 15 and _top_cache["data"]:
         return _top_cache["data"]
     out = []
     for uid, x in users.items():
@@ -830,13 +863,21 @@ def pay_referrer(u, users, amount):
         save_user(r, users)
 
 
+_events_cache = {"at": 0, "data": []}
+
+
 def live_events(users):
+    if time.time() - _events_cache["at"] < 15 and _events_cache["data"]:
+        return _events_cache["data"]
     out = []
     for x in users.values():
         for t in (x.get("tradeHistory") or [])[:3]:
             if t.get("result") == "win":
                 out.append({"text": f"{x.get('name') or 'لاعب'} ربح {t['payout'] - t['amount']} في {t['asset']}", "at": t.get("closedAt", 0)})
-    return sorted(out, key=lambda e: -e["at"])[:6]
+    res = sorted(out, key=lambda e: -e["at"])[:6]
+    _events_cache["at"] = time.time()
+    _events_cache["data"] = res
+    return res
 
 
 def admin_stats(users):
@@ -1006,6 +1047,9 @@ class Handler(BaseHTTPRequestHandler):
                 upd = json.loads(self.rfile.read(length).decode() or "{}") if length else {}
             except Exception:
                 upd = {}
+            if seen_update(upd.get("update_id")):
+                self.send_json(200, {"ok": True, "dedup": True})
+                return
             msg = upd.get("message") or {}
             txt = str(msg.get("text") or "").strip()
             chat_id = (msg.get("chat") or {}).get("id")
@@ -1683,12 +1727,16 @@ class Handler(BaseHTTPRequestHandler):
                 item["status"] = decision
                 save_withdraw(item, items)
             audit(uid, "withdraw_decide", {"id": wid, "decision": decision})
-            if decision == "rejected":
-                owner = get_user(users, str(item.get("user_id")), create=False)
+            owner_id = str(item.get("user_id") or "")
+            if decision == "rejected" and owner_id:
+                owner = get_user(users, owner_id, create=False)
                 if owner:
                     owner["balance"] = int(owner.get("balance") or 0) + int(item.get("amount") or 0)
                     log_move(owner, int(item.get("amount") or 0), "استرجاع سحب مرفوض")
                     save_user(owner, users)
+                tg_send(owner_id, f"❌ تم رفض طلب السحب ({item.get('amount')} نقطة) وإرجاع الرصيد إلى حسابك.")
+            elif decision == "approved" and owner_id:
+                tg_send(owner_id, f"✅ تمت الموافقة على طلب السحب ({item.get('amount')} نقطة).")
             self.reply(u, users, {"message": "تم: " + decision, "admin": admin_stats(users)})
             return
         if path == "/api/admin/broadcast":
@@ -2065,12 +2113,16 @@ class Handler(BaseHTTPRequestHandler):
                 "status": "pending",
                 "created_at": int(time.time()),
             }
-            u["balance"] -= amount
-            log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
-            if not save_withdraw(item):
-                u["balance"] += amount
-                self.fail(u, "withdraw_save_failed")
-                return
+            with WITHDRAW_LOCK:
+                if u["balance"] < amount:
+                    self.fail(u, "invalid_amount_or_balance")
+                    return
+                u["balance"] -= amount
+                log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+                if not save_withdraw(item):
+                    u["balance"] += amount
+                    self.fail(u, "withdraw_save_failed")
+                    return
             audit(uid, "withdraw_request", {"id": item["id"], "amount": amount, "method": method})
             if ADMIN_ID and BOT_TOKEN:
                 threading.Thread(target=tg_send, args=(ADMIN_ID, f"💸 طلب سحب جديد\n{u.get('name')} · {amount} نقطة · {method}" + (" ⚡سريع" if fee else "")), daemon=True).start()
