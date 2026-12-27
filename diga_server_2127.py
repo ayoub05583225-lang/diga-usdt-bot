@@ -1,11 +1,22 @@
 import glob
-import gzip, hashlib, hmac, json, os, threading, time, urllib.error, urllib.parse, urllib.request, uuid
-from datetime import datetime, timezone, timedelta
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import gzip
+import hashlib
+import hmac
+import json
+import os
 import random as _random
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 BOT_USERNAME = os.environ.get("BOT_USERNAME", "").strip().lstrip("@")
+WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
 PORT = int(os.environ.get("PORT", "8080"))
 DB_FILE = os.environ.get("DB_FILE", "diga_db.json")
 WITHDRAWS_FILE = os.environ.get("WITHDRAWS_FILE", "withdraws.json")
@@ -33,6 +44,7 @@ DAILY_LUCK_CARD_REWARD = 20
 WHEEL_MILESTONE_REWARD = 30
 AD_MIN_SECONDS = 3
 DAILY_EARN_CAP = 2000
+INIT_DATA_MAX_AGE_SEC = 24 * 3600
 
 DUO_CHEST_TARGET_TAPS = 100
 DUO_CHEST_TARGET_TRADES = 1
@@ -64,6 +76,7 @@ ACHIEVEMENTS_DEF = [
 RANKS = [(0, "🥉 برونزي"), (2500, "🥈 فضي"), (5000, "🥇 ذهبي"), (10000, "💠 بلاتيني"), (25000, "💎 ماسي")]
 
 DB_LOCK = threading.RLock()
+WITHDRAW_LOCK = threading.RLock()
 MARKET_LOCK = threading.RLock()
 DUO_LOCK = threading.RLock()
 DUO_CHESTS = None
@@ -131,14 +144,14 @@ def yesterday_str():
 
 
 def surprise(chance=10, lo=3, hi=10):
-    if int.from_bytes(os.urandom(2), "big") % 100 >= chance:
+    if _rng.randrange(100) >= chance:
         return 0, ""
-    b = lo + int.from_bytes(os.urandom(2), "big") % (hi - lo + 1)
+    b = _rng.randint(lo, hi)
     return b, f"مفاجأة: +{b}"
 
 
 def stage_reward(n):
-    return n * 20 + int.from_bytes(os.urandom(4), "big") % 61
+    return n * 20 + _rng.randint(0, 60)
 
 
 def supa_on():
@@ -264,28 +277,29 @@ def save_user(u, users=None):
 
 
 def load_withdraws():
-    local = read_json(WITHDRAWS_FILE, [])
-    if not supa_on():
-        return local
-    ok, rows = supa("GET", WITHDRAWS_TABLE, params={"select": "id,data", "order": "created_at.desc", "limit": "500"})
-    if not ok or not isinstance(rows, list):
-        return local
-    out, seen = [], set()
-    for r in rows:
-        item = r.get("data")
-        if isinstance(item, dict) and str(item.get("id")) not in seen:
-            seen.add(str(item.get("id")))
-            out.append(item)
-    for item in local:
-        if str(item.get("id")) not in seen:
-            out.append(item)
-    return out
+    with WITHDRAW_LOCK:
+        local = read_json(WITHDRAWS_FILE, [])
+        if not supa_on():
+            return local
+        ok, rows = supa("GET", WITHDRAWS_TABLE, params={"select": "id,data", "order": "created_at.desc", "limit": "500"})
+        if not ok or not isinstance(rows, list):
+            return local
+        out, seen = [], set()
+        for r in rows:
+            item = r.get("data")
+            if isinstance(item, dict) and str(item.get("id")) not in seen:
+                seen.add(str(item.get("id")))
+                out.append(item)
+        for item in local:
+            if str(item.get("id")) not in seen:
+                out.append(item)
+        return out
 
 
 def save_withdraw(item, items=None):
-    with DB_LOCK:
+    with WITHDRAW_LOCK:
         if items is None:
-            items = load_withdraws()
+            items = read_json(WITHDRAWS_FILE, [])
         items = [x for x in items if str(x.get("id")) != str(item.get("id"))]
         items.insert(0, item)
         write_json(WITHDRAWS_FILE, items)
@@ -548,6 +562,12 @@ def verify(init_data):
     h = parsed.pop("hash", "")
     if not h:
         return None
+    try:
+        auth_date = int(parsed.get("auth_date") or "0")
+        if auth_date <= 0 or (time.time() - auth_date) > INIT_DATA_MAX_AGE_SEC:
+            return None
+    except Exception:
+        return None
     check = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
     secret = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
     if not hmac.compare_digest(hmac.new(secret, check.encode(), hashlib.sha256).hexdigest(), h):
@@ -577,7 +597,7 @@ def channel_member(uid):
 
 def pick_wheel():
     total = sum(p["weight"] for p in WHEEL_PRIZES)
-    r = int.from_bytes(os.urandom(4), "big") % total
+    r = _rng.randrange(total)
     acc = 0
     for i, p in enumerate(WHEEL_PRIZES):
         acc += p["weight"]
@@ -780,14 +800,14 @@ def is_weekend():
     return datetime.now(DZ).weekday() >= 5
 
 
-def earn(u, amount, reason="مكافأة"):
+def earn(u, amount, reason="مكافأة", apply_weekend=True):
     t = today_str()
     if u.get("earnedDate") != t:
         u["earnedDate"] = t
         u["earnedToday"] = 0
-    if is_weekend():
+    if apply_weekend and is_weekend():
         amount *= 2
-    allowed = max(0, min(amount, DAILY_EARN_CAP - int(u.get("earnedToday") or 0)))
+    allowed = max(0, min(int(amount), DAILY_EARN_CAP - int(u.get("earnedToday") or 0)))
     u["earnedToday"] = int(u.get("earnedToday") or 0) + allowed
     u["balance"] = int(u.get("balance") or 0) + allowed
     log_move(u, allowed, reason)
@@ -924,7 +944,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path in ("/", "/index.html"):
             here = os.path.dirname(os.path.abspath(__file__))
-            cands = [os.path.join(here, n) for n in ("index.html", "diga_index_2127.html")] + sorted(glob.glob(os.path.join(here, "*.html"))) + sorted(glob.glob("*.html"))
+            cands = [os.path.join(here, n) for n in ("index.html", "diga_index_2127.html")] + sorted(glob.glob(os.path.join(here, "*.html")))
             p = next((c for c in cands if os.path.exists(c)), "")
             if p:
                 with open(p, "rb") as f:
@@ -943,7 +963,7 @@ class Handler(BaseHTTPRequestHandler):
             with DB_LOCK:
                 users = load_all_users()
             def score(x):
-                x = normalize(x)
+                x = normalize(dict(x))
                 return int(x.get("balance") or 0) - int(x.get("weekStartBalance") or 0) if weekly else int(x.get("balance") or 0)
             ranked = sorted(users.values(), key=score, reverse=True)[:25]
             self.send_json(200, {
@@ -954,7 +974,7 @@ class Handler(BaseHTTPRequestHandler):
                         "name": u.get("name") or "لاعب",
                         "balance": score(u),
                         "rank": rank_info(int(u.get("balance") or 0))["name"],
-                        "league": league_info(normalize(u)),
+                        "league": league_info(normalize(dict(u))),
                         "badges": badges_info(u),
                         "level": level_info(u)["level"],
                     }
@@ -967,8 +987,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = self.path.split("?", 1)[0]
         if path == "/api/telegram-webhook":
+            if WEBHOOK_SECRET:
+                hdr = self.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+                if not hmac.compare_digest(hdr, WEBHOOK_SECRET):
+                    self.send_json(403, {"ok": False, "error": "forbidden"})
+                    return
             try:
-                length = max(0, int(self.headers.get("Content-Length", "0")))
+                length = max(0, min(2 * 1024 * 1024, int(self.headers.get("Content-Length", "0"))))
             except Exception:
                 length = 0
             try:
@@ -988,15 +1013,16 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     _, uid2, pts = payload.split(":")
                     pts = int(pts)
-                    with user_lock(uid2), DB_LOCK:
-                        users = load_all_users()
-                        buyer = get_user(users, uid2, create=False)
-                        if buyer:
-                            buyer["balance"] = int(buyer.get("balance") or 0) + pts
-                            log_move(buyer, pts, "شراء بالنجوم")
-                            save_user(buyer, users)
-                            audit(uid2, "stars_paid", {"pts": pts})
-                    tg_send(uid2, f"⭐ وصلتك {pts} نقطة، شكرا!")
+                    if 0 < pts <= 1000000:
+                        with DB_LOCK, user_lock(uid2):
+                            users = load_all_users()
+                            buyer = get_user(users, uid2, create=False)
+                            if buyer:
+                                buyer["balance"] = int(buyer.get("balance") or 0) + pts
+                                log_move(buyer, pts, "شراء بالنجوم")
+                                save_user(buyer, users)
+                                audit(uid2, "stars_paid", {"pts": pts})
+                        tg_send(uid2, f"⭐ وصلتك {pts} نقطة، شكرا!")
                 except Exception:
                     pass
             self.send_json(200, {"ok": True})
@@ -1016,7 +1042,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, cached)
                 return
         try:
-            length = max(0, int(self.headers.get("Content-Length", "0")))
+            length = max(0, min(1024 * 1024, int(self.headers.get("Content-Length", "0"))))
         except Exception:
             length = 0
         try:
@@ -1025,7 +1051,7 @@ class Handler(BaseHTTPRequestHandler):
             body = {}
         if not isinstance(body, dict):
             body = {}
-        with user_lock(tg["id"]), DB_LOCK:
+        with DB_LOCK, user_lock(tg["id"]):
             users = load_all_users()
             u = get_user(users, tg["id"], tg["name"])
             st = load_settings()
@@ -1174,9 +1200,9 @@ class Handler(BaseHTTPRequestHandler):
                 reward = int(target.get("reward_pts") or DUO_CHEST_REWARD_PTS)
                 if len(claimed) >= 2:
                     target["status"] = "claimed"
+                got = earn(u, reward, f"صندوق الثنائي ({target['id']})")
                 _save_duo_chest(target_key, target)
                 snap = dict(target)
-            got = earn(u, reward, f"صندوق الثنائي ({snap['id']})")
             audit(uid, "duo_claim", {"chest_id": snap["id"], "reward": got})
             self.reply(u, users, {"reward": got, "message": f"+{got} صندوق الثنائي 🎉", **duo_serialize(uid, snap)}, save=True, idem_key=idem_key)
             return
@@ -1272,9 +1298,8 @@ class Handler(BaseHTTPRequestHandler):
             total = base + boss + sb
             u.update(pendingStageBurst=None, currentStage=stage + 1, stageClicks=0, lastStageBurstReward=base + boss, lastStageBurstDoubled=False)
             count_ad(u)
-            u["balance"] += total
-            log_move(u, total, "انفجار مرحلة")
-            self.reply(u, users, {"reward": total, "message": f"+{total} نقطة"})
+            got = earn(u, total, "انفجار مرحلة")
+            self.reply(u, users, {"reward": got, "message": f"+{got} نقطة"})
             return
         if path == "/api/stage-burst/double-ad":
             bonus = int(u.get("lastStageBurstReward") or 0)
@@ -1286,9 +1311,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             u["lastStageBurstDoubled"] = True
             count_ad(u)
-            u["balance"] += bonus
-            log_move(u, bonus, "مضاعفة مرحلة")
-            self.reply(u, users, {"reward": bonus, "message": f"+{bonus} نقطة"})
+            got = earn(u, bonus, "مضاعفة مرحلة")
+            self.reply(u, users, {"reward": got, "message": f"+{got} نقطة"})
             return
         if path == "/api/spin":
             wheel_refill(u)
@@ -1327,9 +1351,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             u.update(wheelMilestoneReady=False, wheelMilestoneSpins=0)
             count_ad(u)
-            u["balance"] += WHEEL_MILESTONE_REWARD
-            log_move(u, WHEEL_MILESTONE_REWARD, "جائزة 5 لفات")
-            self.reply(u, users, {"reward": WHEEL_MILESTONE_REWARD, "message": "+30 نقطة"})
+            got = earn(u, WHEEL_MILESTONE_REWARD, "جائزة 5 لفات")
+            self.reply(u, users, {"reward": got, "message": f"+{got} نقطة"})
             return
         if path == "/api/mystery-box/open":
             if not box_info(u)["ready"]:
@@ -1338,9 +1361,8 @@ class Handler(BaseHTTPRequestHandler):
             bonus, _ = surprise(15, 5, 15)
             reward = 30 + bonus
             u.update(boxOpenedToday=True, lastBoxCoinsReward=reward)
-            u["balance"] += reward
-            log_move(u, reward, "صندوق اليوم")
-            self.reply(u, users, {"reward": reward, "message": f"+{reward} نقطة"})
+            got = earn(u, reward, "صندوق اليوم")
+            self.reply(u, users, {"reward": got, "message": f"+{got} نقطة"})
             return
         if path == "/api/mystery-box/double-ad":
             bonus = int(u.get("lastBoxCoinsReward") or 0)
@@ -1352,9 +1374,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             u["boxDoubledToday"] = True
             count_ad(u)
-            u["balance"] += bonus
-            log_move(u, bonus, "مضاعفة الصندوق")
-            self.reply(u, users, {"reward": bonus, "message": f"+{bonus} نقطة"})
+            got = earn(u, bonus, "مضاعفة الصندوق")
+            self.reply(u, users, {"reward": got, "message": f"+{got} نقطة"})
             return
         if path == "/api/daily-challenge/claim":
             ch = challenge_info(u)
@@ -1364,9 +1385,8 @@ class Handler(BaseHTTPRequestHandler):
             bonus, _ = surprise(15, 3, 10)
             reward = DAILY_CHALLENGE_REWARD + bonus
             u["dailyChallengeClaimedDate"] = today_str()
-            u["balance"] += reward
-            log_move(u, reward, "تحدي اليوم")
-            self.reply(u, users, {"reward": reward, "message": f"+{reward} نقطة"})
+            got = earn(u, reward, "تحدي اليوم")
+            self.reply(u, users, {"reward": got, "message": f"+{got} نقطة"})
             return
         if path == "/api/daily-luck-card/claim":
             if u.get("dailyLuckCardClaimedDate") == today_str():
@@ -1375,13 +1395,12 @@ class Handler(BaseHTTPRequestHandler):
             bonus, _ = surprise(15, 3, 10)
             reward = DAILY_LUCK_CARD_REWARD + bonus
             u["dailyLuckCardClaimedDate"] = today_str()
-            u["balance"] += reward
-            log_move(u, reward, "بطاقة الحظ")
-            self.reply(u, users, {"reward": reward, "message": f"🃏 +{reward} نقطة"})
+            got = earn(u, reward, "بطاقة الحظ")
+            self.reply(u, users, {"reward": got, "message": f"🃏 +{got} نقطة"})
             return
         if path == "/api/trade/state":
             lo = u.get("limitOrder")
-            if lo:
+            if lo and lo.get("asset") in ASSETS and int(lo.get("duration") or 0) in PAYOUT_BY_DURATION:
                 price = market_tick(lo["asset"])["price"]
                 hit = price >= lo["target"] if lo.get("above") else price <= lo["target"]
                 if hit and u["balance"] >= lo["amount"] and len(u.get("pendingTrades") or []) < MAX_OPEN_TRADES:
@@ -1583,7 +1602,12 @@ class Handler(BaseHTTPRequestHandler):
                     log_move(winner, pot, "فوز تحدي")
                     save_user(winner, users)
                 owner["challenge"] = None
-                save_user(owner, users)
+                if other and other is not owner:
+                    other.pop("challengeWith", None)
+                    save_user(other, users)
+                if owner is not u:
+                    save_user(owner, users)
+                u.pop("challengeWith", None)
                 self.reply(u, users, {"message": f"⚔️ انتهى التحدي {a}-{b}"})
                 return
             if not ch or not ch.get("opponent") or int(time.time()) < int(ch.get("endsAt") or 0):
@@ -1630,13 +1654,17 @@ class Handler(BaseHTTPRequestHandler):
                 return
             wid = str(body.get("id") or "")
             decision = str(body.get("decision") or "")
-            items = load_withdraws()
-            item = next((w for w in items if str(w.get("id")) == wid), None)
-            if not item or decision not in ("approved", "rejected"):
-                self.fail(u, "not_found")
-                return
-            item["status"] = decision
-            save_withdraw(item, items)
+            with WITHDRAW_LOCK:
+                items = read_json(WITHDRAWS_FILE, [])
+                item = next((w for w in items if str(w.get("id")) == wid), None)
+                if not item or decision not in ("approved", "rejected"):
+                    self.fail(u, "not_found")
+                    return
+                if item.get("status") not in (None, "pending", "قيد المراجعة"):
+                    self.fail(u, "already_decided")
+                    return
+                item["status"] = decision
+                save_withdraw(item, items)
             audit(uid, "withdraw_decide", {"id": wid, "decision": decision})
             if decision == "rejected":
                 owner = get_user(users, str(item.get("user_id")), create=False)
@@ -1654,16 +1682,13 @@ class Handler(BaseHTTPRequestHandler):
             if not text or not BOT_TOKEN:
                 self.fail(u, "empty")
                 return
-            sent = 0
-            for target in list(users.keys())[:500]:
-                try:
-                    data = json.dumps({"chat_id": target, "text": text}).encode()
-                    urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", data=data, headers={"Content-Type": "application/json"}), timeout=4)
-                    sent += 1
-                except Exception:
-                    pass
-            audit(uid, "broadcast", {"sent": sent})
-            self.reply(u, users, {"message": f"تم الإرسال لـ {sent} مستخدم 📣"})
+            targets = list(users.keys())[:500]
+            def _send_all():
+                for t in targets:
+                    tg_send(t, text)
+            threading.Thread(target=_send_all, daemon=True).start()
+            audit(uid, "broadcast", {"queued": len(targets)})
+            self.reply(u, users, {"message": f"تمت جدولة الإرسال لـ {len(targets)} مستخدم 📣"})
             return
         if path == "/api/trade/close-early":
             pend = u.get("pendingTrades") or []
@@ -1691,7 +1716,7 @@ class Handler(BaseHTTPRequestHandler):
                 duration = int(body.get("duration") or 30)
             except Exception:
                 amount, target, duration = 0, 0, 30
-            if asset not in ASSETS or direction not in ("up", "down") or amount < TRADE_MIN or target <= 0 or duration not in PAYOUT_BY_DURATION:
+            if asset not in ASSETS or direction not in ("up", "down") or amount < TRADE_MIN or amount > TRADE_MAX or target <= 0 or duration not in PAYOUT_BY_DURATION:
                 self.fail(u, "invalid_limit")
                 return
             u["limitOrder"] = {"asset": asset, "direction": direction, "amount": amount, "target": target, "duration": duration, "above": target >= market_tick(asset)["price"]}
@@ -1750,9 +1775,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(u, "not_ready")
                 return
             u["goalDate"] = today_str()
-            u["balance"] += 100
-            log_move(u, 100, "هدف يومي")
-            self.reply(u, users, {"message": "+100 هدف اليوم 🎯"})
+            got = earn(u, 100, "هدف يومي")
+            self.reply(u, users, {"message": f"+{got} هدف اليوم 🎯"})
             return
         if path == "/api/quest/claim":
             stage = int(u.get("questStage") or 0)
@@ -1762,9 +1786,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             prize = 50 * (stage + 1)
             u["questStage"] = stage + 1
-            u["balance"] += prize
-            log_move(u, prize, "مهمة متسلسلة")
-            self.reply(u, users, {"message": f"+{prize} مرحلة {stage + 1} ✅"})
+            got = earn(u, prize, "مهمة متسلسلة")
+            self.reply(u, users, {"message": f"+{got} مرحلة {stage + 1} ✅"})
             return
         if path == "/api/weekly-wheel":
             wk = week_key()
@@ -1772,19 +1795,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(u, "already")
                 return
             u["weeklyWheelWeek"] = wk
-            prize = _random.choice([100, 150, 200, 300, 500])
-            u["balance"] += prize
-            log_move(u, prize, "عجلة أسبوعية")
-            self.reply(u, users, {"message": f"🎡 +{prize} من العجلة الأسبوعية"})
+            prize = _rng.choice([100, 150, 200, 300, 500])
+            got = earn(u, prize, "عجلة أسبوعية")
+            self.reply(u, users, {"message": f"🎡 +{got} من العجلة الأسبوعية"})
             return
         if path == "/api/challenge7/claim":
             if int(u.get("checkinStreak") or 0) < 7 or u.get("challenge7Date") == today_str():
                 self.fail(u, "not_ready")
                 return
             u["challenge7Date"] = today_str()
-            u["balance"] += 400
-            log_move(u, 400, "تحدي 7 أيام")
-            self.reply(u, users, {"message": "+400 صندوق 7 أيام 📦"})
+            got = earn(u, 400, "تحدي 7 أيام")
+            self.reply(u, users, {"message": f"+{got} صندوق 7 أيام 📦"})
             return
         if path == "/api/admin/ban":
             if not ADMIN_ID or str(uid) != ADMIN_ID:
@@ -1818,19 +1839,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(u, "not_ready")
                 return
             u["tournamentWeek"] = wk
-            u["balance"] += prize
-            log_move(u, prize, "بطولة أسبوعية")
-            self.reply(u, users, {"message": f"🏆 مركز {pos + 1} +{prize}"})
+            got = earn(u, prize, "بطولة أسبوعية")
+            self.reply(u, users, {"message": f"🏆 مركز {pos + 1} +{got}"})
             return
         if path == "/api/random-box":
             if int(time.time()) - int(u.get("randomBoxAt") or 0) < 3600:
                 self.fail(u, "already")
                 return
             u["randomBoxAt"] = int(time.time())
-            prize = _random.choice([30, 50, 80, 120])
-            u["balance"] += prize
-            log_move(u, prize, "صندوق مفاجئ")
-            self.reply(u, users, {"message": f"🎁 +{prize} من الصندوق المفاجئ"})
+            prize = _rng.choice([30, 50, 80, 120])
+            got = earn(u, prize, "صندوق مفاجئ")
+            self.reply(u, users, {"message": f"🎁 +{got} من الصندوق المفاجئ"})
             return
         if path == "/api/stars/invoice":
             pack = int(body.get("pack") or 0)
@@ -1848,13 +1867,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/partner/claim":
             st = load_settings()
-            chan = st.get("partnerChannel") or ""
+            chan = str(st.get("partnerChannel") or "").strip().lstrip("@")
             if not chan or u.get("partnerDone") == chan:
                 self.fail(u, "not_ready")
                 return
             ok = False
             try:
-                url = f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id=@{chan}&user_id={uid}"
+                url = f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id=@{urllib.parse.quote(chan)}&user_id={urllib.parse.quote(str(uid))}"
                 res = json.loads(urllib.request.urlopen(url, timeout=8).read())
                 ok = (res.get("result") or {}).get("status") in ("member", "administrator", "creator")
             except Exception:
@@ -1863,9 +1882,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(u, "join_first")
                 return
             u["partnerDone"] = chan
-            u["balance"] += 200
-            log_move(u, 200, "مهمة شريك")
-            self.reply(u, users, {"message": "+200 مهمة الشريك 🤝"})
+            got = earn(u, 200, "مهمة شريك")
+            self.reply(u, users, {"message": f"+{got} مهمة الشريك 🤝"})
             return
         if path == "/api/trade/boost":
             if not ad_ok(u, body, uid, "trade_boost"):
@@ -1890,9 +1908,8 @@ class Handler(BaseHTTPRequestHandler):
             bonus = min(profit, 50)
             u["doubleDate"] = today_str()
             u["lastWinProfit"] = 0
-            u["balance"] += bonus
-            log_move(u, bonus, "مضاعفة ربح")
-            self.reply(u, users, {"message": f"×2 +{bonus} نقطة 🎉"})
+            got = earn(u, bonus, "مضاعفة ربح")
+            self.reply(u, users, {"message": f"×2 +{got} نقطة 🎉"})
             return
         if path == "/api/theme":
             tid = str(body.get("theme") or "")
@@ -1919,9 +1936,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(u, "not_unlocked")
                 return
             u["claimedAchievements"][aid] = True
-            u["balance"] += a["reward"]
-            log_move(u, a["reward"], "إنجاز")
-            self.reply(u, users, {"reward": a["reward"], "message": f"+{a['reward']} نقطة"})
+            got = earn(u, a["reward"], "إنجاز")
+            self.reply(u, users, {"reward": got, "message": f"+{got} نقطة"})
             return
         if path == "/api/upgrade":
             typ = str(body.get("type") or "")
@@ -1954,9 +1970,8 @@ class Handler(BaseHTTPRequestHandler):
                 u["checkinStreak"] = int(u.get("checkinStreak") or 0) + 1 if gap_ok else 1
                 reward = min(70, 25 + (u["checkinStreak"] - 1) * 5)
                 u["lastCheckinDate"] = t
-                u["balance"] += reward
-                log_move(u, reward, "دخول يومي")
-                self.reply(u, users, {"reward": reward, "message": f"+{reward} نقطة"})
+                got = earn(u, reward, "دخول يومي", apply_weekend=False)
+                self.reply(u, users, {"reward": got, "message": f"+{got} نقطة"})
                 return
             if task == "join_channel":
                 if u["claimed"].get("join_channel"):
@@ -1966,9 +1981,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.fail(u, "not_channel_member", {"channel": CHANNEL_USERNAME})
                     return
                 u["claimed"]["join_channel"] = True
-                u["balance"] += 50
-                log_move(u, 50, "انضمام للقناة")
-                self.reply(u, users, {"reward": 50, "message": "+50 نقطة"})
+                got = earn(u, 50, "انضمام للقناة", apply_weekend=False)
+                self.reply(u, users, {"reward": got, "message": f"+{got} نقطة"})
                 return
             if task == "watch_ad":
                 if not ad_ok(u, body, uid, "task_watch_ad"):
@@ -2034,14 +2048,15 @@ class Handler(BaseHTTPRequestHandler):
                 "status": "pending",
                 "created_at": int(time.time()),
             }
-            if not save_withdraw(item):
-                self.fail(u, "withdraw_save_failed")
-                return
             u["balance"] -= amount
             log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+            if not save_withdraw(item):
+                u["balance"] += amount
+                self.fail(u, "withdraw_save_failed")
+                return
             audit(uid, "withdraw_request", {"id": item["id"], "amount": amount, "method": method})
             if ADMIN_ID and BOT_TOKEN:
-                tg_send(ADMIN_ID, f"💸 طلب سحب جديد\n{u.get('name')} · {amount} نقطة · {method}" + (" ⚡سريع" if fee else ""))
+                threading.Thread(target=tg_send, args=(ADMIN_ID, f"💸 طلب سحب جديد\n{u.get('name')} · {amount} نقطة · {method}" + (" ⚡سريع" if fee else "")), daemon=True).start()
             self.reply(u, users, {"withdraw": item, "message": "تم إرسال السحب ✅"}, idem_key=idem_key)
             return
         self.send_json(404, {"ok": False, "error": "not_found"})
@@ -2052,7 +2067,10 @@ def setup_webhook():
     if not BOT_TOKEN or not base:
         return
     try:
-        data = json.dumps({"url": base + "/api/telegram-webhook", "allowed_updates": ["message", "pre_checkout_query"]}).encode()
+        payload = {"url": base + "/api/telegram-webhook", "allowed_updates": ["message", "pre_checkout_query"]}
+        if WEBHOOK_SECRET:
+            payload["secret_token"] = WEBHOOK_SECRET
+        data = json.dumps(payload).encode()
         urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/setWebhook", data=data, headers={"Content-Type": "application/json"}), timeout=10)
     except Exception:
         pass
