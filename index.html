@@ -440,7 +440,7 @@ body.lite *{animation:none!important;transition:none!important}
         <div class="grid2" style="margin-top:10px">
           <button class="btn" id="duoAcceptBtn" onclick="duoAccept()" style="display:none">قبول الصندوق</button>
           <button class="btn" id="duoClaimBtn" onclick="duoClaim()" style="display:none">فتح الصندوق (+150)</button>
-          <button class="btn sec" onclick="duoLoad()">تحديث</button>
+          <button class="btn sec" style="grid-column:1/-1" onclick="duoLoad()">تحديث</button>
         </div>
       </div>
     </div>
@@ -870,9 +870,9 @@ async function duoClaim(){
   if (!currentDuoChest) return;
   const d = await api('/api/duo/claim', {chest_id:currentDuoChest.id});
   if (d && d.ok){
-    if (typeof d.balance === 'number'){ S.balance = d.balance; render(); }
+    apply(d);
     renderDuo(d.chest);
-    toast(`+${d.chest?.reward_pts||150} نقطة 🎉`,'ok');
+    toast(d.message || `+${d.reward || d.chest?.reward_pts || 150} نقطة 🎉`,'ok');
   } else toast(errMsg(d),'err');
 }
 
@@ -896,7 +896,7 @@ async function flush(){
   flushing = true;
   const n = Math.min(40, pending);
   const d = await api('/api/tap', {taps:n});
-  if (d.ok){ pending -= n; apply(d); }
+  if (d.ok){ pending -= n; apply(d); duoLoad(); }
   flushing = false;
   if (pending) timer = setTimeout(flush, d.ok ? 200 : 1400);
 }
