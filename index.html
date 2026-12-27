@@ -685,7 +685,7 @@ tg?.ready(); tg?.expand();
 
 let S={}, spinI={}, box={}, chal={}, achs=[], costs={}, bot='', channel='@ayoubhub';
 let homeMeta = {}, currentDuoChest = null;
-let pending=0, timer=null, angle=0, busy=false, flushing=false;
+let pending=0, timer=null, angle=0, busy=false, flushing=false, tradeOpening=false;
 let tradeSyncing=false, settling=false, clockOffsetSec=0;
 let assets={}, tradePoll=null, tickUiPoll=null, candleTF=15, tradeDur=30, payouts={15:.7,30:.8,60:.9}, pendingTrades=[];
 let soundOn = localStorage.getItem('digaSound') !== '0';
@@ -1007,7 +1007,13 @@ function setTF(v,b){
   drawChart();
 }
 function setDur(v,b){ tradeDur=v; savePrefs(); document.querySelectorAll('.dur').forEach(x=>x.classList.add('sec')); if(b) b.classList.remove('sec'); $('payoutTxt').textContent='العائد +'+Math.round((payouts[v]||.8)*100)+'%'; previewProfit(); }
-function setAmt(v){ $('tradeAmount').value=v; if($('amtSlider')) $('amtSlider').value=Math.min(500,Math.max(10,v||10)); previewProfit(); checkAfford(); }
+function setAmt(v){
+  const n = Math.max(0, Number(v) || 0);
+  $('tradeAmount').value = n;
+  if($('amtSlider')) $('amtSlider').value = Math.min(500, Math.max(10, n || 10));
+  previewProfit();
+  checkAfford();
+}
 function previewProfit(){
   const pr = Math.round((+$('tradeAmount').value||0) * (payouts[tradeDur]||.8));
   const pct = Math.round((payouts[tradeDur]||.8)*100);
@@ -1017,12 +1023,29 @@ function previewProfit(){
   checkAfford(); savePrefs();
 }
 function checkAfford(){
+  if (tradeOpening){ ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b) b.disabled = true; }); return; }
   const amt = +$('tradeAmount')?.value || 0;
   const ok = amt > 0 && amt <= (S.balance||0);
   ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b) b.disabled = !ok; });
 }
 
 function serverNowSec(){ return Math.floor(Date.now()/1000) + clockOffsetSec; }
+
+function resizeCanvasHiDPI(cv, cssHeight){
+  if (!cv) return null;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(260, cv.clientWidth || 420);
+  const h = cssHeight;
+  const targetW = Math.round(w * dpr);
+  const targetH = Math.round(h * dpr);
+  if (cv.width !== targetW || cv.height !== targetH){
+    cv.width = targetW;
+    cv.height = targetH;
+  }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return {ctx, W:w, H:h};
+}
 
 function tickTradeUi(){
   const now = serverNowSec();
@@ -1060,8 +1083,9 @@ async function tradeState(){
 }
 
 function drawCurve(hist){
-  const cv=$('curve'); if(!cv) return;
-  const ctx=cv.getContext('2d'), W=cv.width, H=cv.height;
+  const info = resizeCanvasHiDPI($('curve'), 68);
+  if (!info) return;
+  const {ctx, W, H} = info;
   ctx.clearRect(0,0,W,H);
   const pts=(hist||[]).slice(0,15).reverse().map(t=>t.result==='win'?(t.payout-t.amount):(t.result==='lose'?-t.amount:0));
   if(pts.length<2) return;
@@ -1078,10 +1102,11 @@ function drawMA(ctx, candles, period, color, y, cw){
   for(let i=0;i<candles.length;i++){
     if(i+1<period) continue;
     const avg=candles.slice(i+1-period,i+1).reduce((s,c)=>s+c.c,0)/period;
+    if (!Number.isFinite(avg)) continue;
     const x=i*cw+cw/2;
     if(!started){ ctx.moveTo(x,y(avg)); started=true; } else ctx.lineTo(x,y(avg));
   }
-  ctx.stroke();
+  if (started) ctx.stroke();
 }
 
 function drawChart(){
@@ -1102,13 +1127,15 @@ function drawChart(){
   const candles = raw.filter(c=>c && [c.o,c.c,c.h,c.l].every(Number.isFinite));
   if (!candles.length) return;
 
-  const cv=$('chart'), ctx=cv.getContext('2d'), W=cv.width, H=cv.height;
+  const info = resizeCanvasHiDPI($('chart'), 210);
+  if (!info) return;
+  const {ctx, W, H} = info;
   ctx.clearRect(0,0,W,H);
 
   const maVals = [];
   for(let i=0;i<candles.length;i++){
-    if(i+1>=7) maVals.push(candles.slice(i+1-7,i+1).reduce((s,c)=>s+c.c,0)/7);
-    if(i+1>=25) maVals.push(candles.slice(i+1-25,i+1).reduce((s,c)=>s+c.c,0)/25);
+    if(i+1>=7){ const v=candles.slice(i+1-7,i+1).reduce((s,c)=>s+c.c,0)/7; if(Number.isFinite(v)) maVals.push(v); }
+    if(i+1>=25){ const v=candles.slice(i+1-25,i+1).reduce((s,c)=>s+c.c,0)/25; if(Number.isFinite(v)) maVals.push(v); }
   }
   const allPrices = candles.flatMap(c=>[c.h,c.l]).concat(maVals);
   const hi=Math.max(...allPrices), lo=Math.min(...allPrices);
@@ -1166,14 +1193,28 @@ function renderHistory(list){
 }
 function renderTop(list){
   if(!list?.length) return;
-  $('topTrades').innerHTML=list.map(t=>`<div class="task"><span>${esc(t.name)} · ${esc(t.asset)}</span><button class="btn sec" style="width:auto" onclick="copyTrade('${esc(t.asset)}','${esc(t.direction)}',${Number(t.amount)||50})">نسخ</button></div>`).join('');
+  $('topTrades').innerHTML=list.map(t=>{
+    const safeAsset = /^[A-Z0-9]+$/.test(String(t.asset||'')) ? String(t.asset) : 'EURUSD';
+    const safeDir = t.direction === 'down' ? 'down' : 'up';
+    const safeAmt = Math.max(10, Number(t.amount)||50);
+    return `<div class="task"><span>${esc(t.name)} · ${esc(safeAsset)}</span><button class="btn sec" style="width:auto" onclick="copyTrade('${safeAsset}','${safeDir}',${safeAmt})">نسخ</button></div>`;
+  }).join('');
 }
 async function copyTrade(asset,dir,amount){ $('asset').value=asset; setAmt(amount); await tradeState(); openTrade(dir); }
 async function openTrade(dir){
-  const amount=+$('tradeAmount').value||0;
-  const d=await api('/api/trade/open',{asset:$('asset').value,direction:dir,amount,duration:tradeDur});
-  if(!d.ok){ vibe('err'); toast(errMsg(d),'err'); return; }
-  apply(d); pendingTrades=d.pendingTrades||[]; $('tradeStatus').textContent=d.message; vibe('ok'); renderPending(); tradeState(); duoLoad();
+  if (tradeOpening) return;
+  const amount = +$('tradeAmount').value || 0;
+  if (amount <= 0) return toast('أدخل مبلغاً صالحاً','err');
+  tradeOpening = true;
+  checkAfford();
+  try{
+    const d=await api('/api/trade/open',{asset:$('asset').value,direction:dir,amount,duration:tradeDur});
+    if(!d.ok){ vibe('err'); toast(errMsg(d),'err'); return; }
+    apply(d); pendingTrades=d.pendingTrades||[]; $('tradeStatus').textContent=d.message; vibe('ok'); renderPending(); tradeState(); duoLoad();
+  } finally {
+    tradeOpening = false;
+    checkAfford();
+  }
 }
 async function settleTrade(){
   if (settling) return;
