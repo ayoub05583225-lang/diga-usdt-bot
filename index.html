@@ -173,7 +173,7 @@ input,select{
   color:var(--text);border-radius:99px;padding:8px 13px;font-weight:800;font-size:12px;
 }
 .assetPills button.on{background:linear-gradient(135deg,var(--accent-2),var(--accent));color:#fff;border-color:transparent}
-#chart{width:100%;height:210px;border-radius:16px;background:#070914;border:1px solid var(--border);display:block}
+#chart{width:100%;height:230px;border-radius:16px;background:#070914;border:1px solid var(--border);display:block;touch-action:none}
 #curve{width:100%;height:68px;border-radius:12px;background:#070914;border:1px solid var(--border);display:block;margin-top:8px}
 .trade-cta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .trade-cta button{min-height:60px;font-size:18px;border-radius:18px}
@@ -558,7 +558,7 @@ body.lite *{animation:none!important;transition:none!important}
 
       <div style="position:relative">
         <div id="resultPop" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:30px;font-weight:900;z-index:4;text-shadow:0 4px 18px #000"></div>
-        <canvas id="chart" width="420" height="210"></canvas>
+        <canvas id="chart" width="420" height="230"></canvas>
       </div>
       <div class="row muted" style="margin-top:4px">
         <span><b style="color:#38bdf8">— MA7</b> · <b style="color:#f59e0b">— MA25</b></span>
@@ -688,6 +688,7 @@ let homeMeta = {}, currentDuoChest = null;
 let pending=0, timer=null, angle=0, busy=false, flushing=false, tradeOpening=false;
 let tradeSyncing=false, settling=false, clockOffsetSec=0;
 let assets={}, tradePoll=null, tickUiPoll=null, candleTF=15, tradeDur=30, payouts={15:.7,30:.8,60:.9}, pendingTrades=[];
+let chartHover=null;
 let soundOn = localStorage.getItem('digaSound') !== '0';
 let hapticOn = localStorage.getItem('digaHaptic') !== '0';
 let notifyOn = localStorage.getItem('digaNotify') !== '0';
@@ -1047,6 +1048,22 @@ function resizeCanvasHiDPI(cv, cssHeight){
   return {ctx, W:w, H:h};
 }
 
+function bindChartHover(){
+  const cv = $('chart');
+  if (!cv || cv._boundHover) return;
+  cv._boundHover = true;
+  const update = (e) => {
+    const r = cv.getBoundingClientRect();
+    const pt = e.touches?.[0] || e;
+    chartHover = { x: pt.clientX - r.left, y: pt.clientY - r.top };
+    drawChart();
+  };
+  cv.addEventListener('mousemove', update);
+  cv.addEventListener('touchmove', update, { passive: true });
+  cv.addEventListener('mouseleave', () => { chartHover = null; drawChart(); });
+  cv.addEventListener('touchend', () => { chartHover = null; drawChart(); });
+}
+
 function tickTradeUi(){
   const now = serverNowSec();
   const rem = candleTF - (now % candleTF);
@@ -1110,14 +1127,16 @@ function drawMA(ctx, candles, period, color, y, cw){
 }
 
 function drawChart(){
+  bindChartHover();
   let a = assets[$('asset').value];
   if (!a || !Array.isArray(a.hist) || !a.hist.length){
     let base=1.085, hist=[];
     for(let i=0;i<60;i++){ base+=(Math.random()-.49)*0.0005; hist.push([Date.now()/1000-(60-i)*15,base]); }
     a={price:base,dec:5,hist,candles:[]};
   }
-  const pr = $('price');
-  pr.textContent = Number(a.price||0).toFixed(a.dec||2);
+  const dec = a.dec || 2;
+  const curPrice = Number(a.price || 0);
+  $('price').textContent = curPrice.toFixed(dec);
 
   let raw = (Array.isArray(a.candles) && a.candles.length) ? a.candles.slice(-(window._zoomN||28)) : [];
   if (!raw.length){
@@ -1127,10 +1146,17 @@ function drawChart(){
   const candles = raw.filter(c=>c && [c.o,c.c,c.h,c.l].every(Number.isFinite));
   if (!candles.length) return;
 
-  const info = resizeCanvasHiDPI($('chart'), 210);
+  const info = resizeCanvasHiDPI($('chart'), 230);
   if (!info) return;
   const {ctx, W, H} = info;
+  const axisW = 58;
+  const volH = 34;
+  const plotW = Math.max(120, W - axisW);
+  const plotH = Math.max(90, H - volH - 12);
+
   ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = '#090b18';
+  ctx.fillRect(0,0,W,H);
 
   const maVals = [];
   for(let i=0;i<candles.length;i++){
@@ -1139,10 +1165,31 @@ function drawChart(){
   }
   const allPrices = candles.flatMap(c=>[c.h,c.l]).concat(maVals);
   const hi=Math.max(...allPrices), lo=Math.min(...allPrices);
-  const pad=((hi-lo)||Math.abs(hi||1)*0.002)*0.16;
+  const pad=((hi-lo)||Math.abs(hi||1)*0.002)*0.14;
   const minP=lo-pad, maxP=hi+pad, span=Math.max(1e-9, maxP-minP);
-  const y=p=>H-((p-minP)/span)*H;
-  const cw=W/Math.max(candles.length, 12);
+  const y=p=>8+(1-(p-minP)/span)*(plotH-8);
+  const cw=plotW/Math.max(candles.length, 10);
+
+  ctx.font = '10px system-ui';
+  ctx.textAlign = 'left';
+  for(let g=0;g<=4;g++){
+    const gy = 8 + (g/4)*(plotH-8);
+    const gp = maxP - (g/4)*span;
+    ctx.strokeStyle = 'rgba(148,163,255,0.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0,gy); ctx.lineTo(plotW,gy); ctx.stroke();
+    ctx.fillStyle = '#9aa3c7';
+    ctx.fillText(gp.toFixed(dec), plotW+6, gy+3);
+  }
+
+  const vols = candles.map(c=>Math.max(0.2, Math.abs(c.c-c.o)/Math.max(1e-9,c.o)*10000));
+  const maxV = Math.max(...vols, 1);
+  candles.forEach((c,i)=>{
+    const up = c.c>=c.o;
+    const vh = (vols[i]/maxV)*(volH-4);
+    ctx.fillStyle = up ? 'rgba(74,222,128,0.25)' : 'rgba(248,113,113,0.25)';
+    ctx.fillRect(i*cw+cw*0.18, H-vh, Math.max(2,cw*0.64), vh);
+  });
 
   const alt=localStorage.getItem('candleAlt')==='1';
   if (window._line){
@@ -1152,24 +1199,57 @@ function drawChart(){
   }else{
     candles.forEach((c,i)=>{
       const x=i*cw+cw/2, up=c.c>=c.o;
-      ctx.strokeStyle=ctx.fillStyle=up?(alt?'#22d3ee':'#4ade80'):(alt?'#f472b6':'#f87171');
+      ctx.strokeStyle=ctx.fillStyle=up?(alt?'#22d3ee':'#22c55e'):(alt?'#f472b6':'#ef4444');
       ctx.beginPath(); ctx.moveTo(x,y(c.h)); ctx.lineTo(x,y(c.l)); ctx.stroke();
       const top=y(Math.max(c.o,c.c)), bot=y(Math.min(c.o,c.c));
-      ctx.fillRect(x-Math.max(2,cw*.32), top, Math.max(4,cw*.64), Math.max(2,bot-top));
+      ctx.fillRect(x-Math.max(2,cw*.30), top, Math.max(3.5,cw*.60), Math.max(2,bot-top));
     });
   }
   drawMA(ctx,candles,7,'#38bdf8',y,cw);
   drawMA(ctx,candles,25,'#f59e0b',y,cw);
 
+  let hiIdx=0, loIdx=0;
+  candles.forEach((c,i)=>{
+    if(c.h>candles[hiIdx].h) hiIdx=i;
+    if(c.l<candles[loIdx].l) loIdx=i;
+  });
+  ctx.fillStyle='#e2e8f0';
+  ctx.fillText(`▲ ${candles[hiIdx].h.toFixed(dec)}`, Math.min(plotW-52,Math.max(4,hiIdx*cw)), Math.max(12,y(candles[hiIdx].h)-4));
+  ctx.fillText(`▼ ${candles[loIdx].l.toFixed(dec)}`, Math.min(plotW-52,Math.max(4,loIdx*cw)), Math.min(plotH-4,y(candles[loIdx].l)+12));
+
   pendingTrades.filter(t=>t.asset===$('asset').value).forEach(t=>{
     if(!Number.isFinite(+t.entryPrice)) return;
+    const ty = y(+t.entryPrice);
     ctx.strokeStyle=t.direction==='up'?'#4ade80':'#f87171';
-    ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(0,y(+t.entryPrice)); ctx.lineTo(W,y(+t.entryPrice)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(0,ty); ctx.lineTo(plotW,ty); ctx.stroke(); ctx.setLineDash([]);
   });
 
+  const py = Math.max(10, Math.min(plotH-4, y(curPrice)));
+  ctx.strokeStyle='rgba(34,211,238,0.65)';
+  ctx.setLineDash([2,3]); ctx.beginPath(); ctx.moveTo(0,py); ctx.lineTo(plotW,py); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle='#0ea5e9';
+  ctx.fillRect(plotW+2, py-9, axisW-4, 18);
+  ctx.fillStyle='#fff';
+  ctx.fillText(curPrice.toFixed(dec), plotW+6, py+3);
+
+  if (chartHover && chartHover.x<=plotW && chartHover.y<=plotH){
+    ctx.strokeStyle='rgba(255,255,255,0.28)';
+    ctx.setLineDash([3,3]);
+    ctx.beginPath();
+    ctx.moveTo(chartHover.x,0); ctx.lineTo(chartHover.x,H);
+    ctx.moveTo(0,chartHover.y); ctx.lineTo(plotW,chartHover.y);
+    ctx.stroke(); ctx.setLineDash([]);
+    const idx=Math.min(candles.length-1, Math.max(0, Math.floor(chartHover.x/cw)));
+    const c=candles[idx];
+    ctx.fillStyle='rgba(15,23,42,0.92)';
+    ctx.fillRect(6,6,178,18);
+    ctx.fillStyle='#f8fafc';
+    ctx.fillText(`O:${c.o.toFixed(dec)} H:${c.h.toFixed(dec)} L:${c.l.toFixed(dec)} C:${c.c.toFixed(dec)}`, 10, 18);
+  }
+
   const first=candles[0].o;
-  $('trendTxt').textContent = a.price>=first?'⬆ صاعد':'⬇ هابط';
-  $('trendTxt').style.color = a.price>=first?'var(--ok)':'var(--err)';
+  $('trendTxt').textContent = curPrice>=first?'⬆ صاعد':'⬇ هابط';
+  $('trendTxt').style.color = curPrice>=first?'var(--ok)':'var(--err)';
 }
 
 function aiAnalyze(){
