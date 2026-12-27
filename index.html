@@ -122,6 +122,7 @@ input,select{
   border:1px solid var(--border);background:#0b0d1d;color:var(--text);
   margin:6px 0;font-variant-numeric:tabular-nums;
 }
+input.invalid-field{border-color:rgba(248,113,113,.75)}
 .bar{height:10px;background:rgba(255,255,255,.09);border-radius:99px;overflow:hidden}
 .fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .4s ease}
 
@@ -135,6 +136,9 @@ input,select{
 }
 .coin.turbo-active{
   box-shadow:0 0 0 4px rgba(34,211,238,.65),0 0 36px rgba(124,58,237,.65),0 12px 0 #1e1b4b;
+}
+.coin.turbo-active.settled-glow{
+  box-shadow:0 0 0 2px rgba(34,211,238,.35),0 12px 0 #1e1b4b,0 18px 28px rgba(34,211,238,.18);
 }
 .coin:active{transform:translateY(6px) scale(.96);box-shadow:0 5px 0 #1e1b4b}
 .tap-float{
@@ -166,6 +170,8 @@ input,select{
   font-size:12px;
 }
 .sticky-trade.active{display:flex}
+.sticky-trade.pnl-up{border-color:rgba(74,222,128,.55)}
+.sticky-trade.pnl-down{border-color:rgba(248,113,113,.55)}
 .sticky-trade .mini-close{
   background:rgba(255,255,255,.08);border:1px solid var(--border);
   color:var(--text);border-radius:10px;padding:5px 9px;font-size:11px;font-weight:800;
@@ -177,10 +183,19 @@ input,select{
   padding:3px 9px;border-radius:99px;font-size:11px;font-weight:800;
   background:rgba(255,255,255,.08);border:1px solid var(--border);
 }
+.id-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 10px;border-radius:12px;margin-bottom:10px;
+  background:rgba(255,255,255,.04);border:1px solid var(--border);font-size:12px;
+}
 
 .wd-preview-box{
   margin:8px 0;padding:10px 12px;border-radius:14px;
   background:rgba(255,255,255,.04);border:1px solid var(--border);font-size:12px;
+}
+.elig-fix{
+  margin-top:8px;padding:9px 11px;border-radius:12px;display:none;
+  background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);font-size:12px;
 }
 
 .task{
@@ -495,6 +510,10 @@ body.lite *{animation:none!important;transition:none!important}
         <h3>🎁 صندوق الثنائي (Duo Chest)</h3>
         <span class="duo-status-pill" id="duoStatusBadge">غير مفعل</span>
       </div>
+      <div class="id-bar">
+        <span class="muted">معرّفك للدعوة: <b id="duoMyId">--</b></span>
+        <button class="btn sec" onclick="copyMyId()" style="width:auto;min-height:30px;padding:3px 10px;font-size:11px">نسخ ID</button>
+      </div>
       <p class="muted" style="margin:0 0 10px">
         أكمل أنت وصديقك 100 ضغطة + صفقة واحدة خلال 24 ساعة لربح 150 نقطة لكل منكما.
       </p>
@@ -724,11 +743,12 @@ body.lite *{animation:none!important;transition:none!important}
         <div class="chip" id="reqAds"></div>
         <div class="chip" id="reqRef"></div>
       </div>
+      <div class="elig-fix" id="eligFixBox"></div>
       <select id="method" onchange="preview()">
         <option value="binance">Binance USDT</option>
         <option value="ccp">CCP</option>
       </select>
-      <input id="wallet" placeholder="Binance ID / محفظة / CCP + المفتاح"/>
+      <input id="wallet" oninput="validateWalletField()" placeholder="Binance ID / محفظة / CCP + المفتاح"/>
       <input id="amount" oninput="preview()" placeholder="المبلغ بالنقاط (مثال 250000)" type="number"/>
       <label class="muted" style="display:flex;align-items:center;gap:6px;margin:4px 0 8px">
         <input type="checkbox" id="fastWd" onchange="preview()" style="width:auto;margin:0"/> ⚡ سحب سريع (رسوم 2%)
@@ -737,6 +757,7 @@ body.lite *{animation:none!important;transition:none!important}
         <div class="row"><span class="muted">المستحق التقديري</span><b id="prev">0.000 USDT</b></div>
         <div class="row muted" style="margin-top:4px"><span>رسوم السريع</span><b id="wdFeeTxt">0</b></div>
         <div class="row muted" style="margin-top:4px"><span>الصافي بالنقاط</span><b id="wdNetTxt">0</b></div>
+        <div class="row muted" style="margin-top:4px"><span>الفرق عن العادي</span><b id="wdDiffTxt">0 USDT</b></div>
       </div>
       <button class="btn" id="wdBtn" onclick="withdraw()">إرسال طلب السحب</button>
     </div>
@@ -774,7 +795,7 @@ tg?.ready(); tg?.expand();
 let S={}, spinI={}, box={}, chal={}, achs=[], costs={}, bot='', channel='@ayoubhub';
 let homeMeta = {}, currentDuoChest = null;
 let pending=0, timer=null, angle=0, busy=false, flushing=false, tradeOpening=false;
-let tradeSyncing=false, settling=false, clockOffsetSec=0, lastDuoSync=0;
+let tradeSyncing=false, settling=false, clockOffsetSec=0, lastDuoSync=0, turboShownAt=0;
 let assets={}, tradePoll=null, tickUiPoll=null, candleTF=15, tradeDur=30, payouts={15:.7,30:.8,60:.9}, pendingTrades=[];
 let chartHover=null;
 let soundOn = localStorage.getItem('digaSound') !== '0';
@@ -841,6 +862,13 @@ $('modalBackdrop').addEventListener('click', e => { if (e.target === $('modalBac
 function openSettings(){ $('settingsModal').classList.add('open'); }
 function closeSettings(){ $('settingsModal').classList.remove('open'); }
 $('settingsModal').addEventListener('click', e => { if (e.target === $('settingsModal')) closeSettings(); });
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape'){
+    if ($('modalBackdrop')?.classList.contains('open')) closeModal();
+    if ($('settingsModal')?.classList.contains('open')) closeSettings();
+  }
+});
 
 function errMsg(d){
   const m = {
@@ -919,9 +947,15 @@ async function api(path, body={}, method='POST'){
   finally{
     clearTimeout(to);
     clearTimeout(latTimer);
-    if ($('latencyBar') && Date.now() - started >= 1800) $('latencyBar').style.display = 'none';
-    else if ($('latencyBar')) $('latencyBar').style.display = 'none';
+    if ($('latencyBar')) $('latencyBar').style.display = 'none';
   }
+}
+
+function copyMyId(){
+  const id = myTgId();
+  if (!id) return toast('المعرّف غير متاح بعد','err');
+  navigator.clipboard?.writeText(id);
+  toast('تم نسخ المعرّف ✅','ok');
 }
 
 function renderDuo(chest){
@@ -931,6 +965,7 @@ function renderDuo(chest){
   const boxEl = $('duoProgressBox');
   const acceptBtn = $('duoAcceptBtn');
   const claimBtn = $('duoClaimBtn');
+  if ($('duoMyId')) $('duoMyId').textContent = myTgId() || '--';
   if (!badge || !createRow || !boxEl) return;
 
   if (!chest || chest.status === 'expired' || chest.status === 'claimed'){
@@ -978,6 +1013,7 @@ function renderDuo(chest){
 
   acceptBtn.style.display = (chest.status === 'pending' && String(chest.b_id) === uid) ? 'inline-block' : 'none';
   claimBtn.style.display = chest.can_claim ? 'inline-block' : 'none';
+  updateNotifDot();
 }
 
 async function duoLoad(force=false){
@@ -1009,6 +1045,12 @@ async function duoClaim(){
     renderDuo(d.chest);
     toast(d.message || `+${d.reward || d.chest?.reward_pts || 150} نقطة 🎉`,'ok');
   } else toast(errMsg(d),'err');
+}
+
+function updateNotifDot(){
+  const duoReady = Boolean(currentDuoChest && currentDuoChest.can_claim);
+  const canClaimAny = duoReady || (!box.openedToday && box.ready) || (chal.completed && !chal.claimed) || (S.lastCheckinDate !== todayDZ()) || (S.dailyLuckCardClaimedDate !== todayDZ());
+  if ($('notifDot')) $('notifDot').style.display = canClaimAny ? 'block' : 'none';
 }
 
 function apply(d){
@@ -1122,19 +1164,33 @@ async function spin(){
 
 function copyRef(){ if(!bot) return toast('رابط الإحالة غير مضبوط','err'); navigator.clipboard?.writeText($('ref').value); toast('تم النسخ','ok'); }
 function shareRef(){ if(!bot) return toast('رابط الإحالة غير مضبوط','err'); const u='https://t.me/share/url?url='+encodeURIComponent($('ref').value); tg?tg.openTelegramLink(u):window.open(u); }
+
+function validateWalletField(){
+  const inp = $('wallet');
+  if (!inp) return false;
+  const val = inp.value.trim();
+  const ok = val.length >= 4;
+  inp.classList.toggle('invalid-field', val.length > 0 && !ok);
+  return ok;
+}
+
 function preview(){
   const a = Math.max(0, +$('amount').value || 0);
   const fast = !!$('fastWd')?.checked;
   const fee = fast ? Math.round(a * 0.02) : 0;
   const net = Math.max(0, a - fee);
   const u = net / 50000;
+  const normalU = a / 50000;
+  const diffU = Math.max(0, normalU - u);
   $('prev').textContent = u.toFixed(3)+' USDT' + ($('method').value==='ccp' ? ` (~${Math.round(u*240)} د.ج)` : '');
   if ($('wdFeeTxt')) $('wdFeeTxt').textContent = fee.toLocaleString();
   if ($('wdNetTxt')) $('wdNetTxt').textContent = net.toLocaleString();
+  if ($('wdDiffTxt')) $('wdDiffTxt').textContent = fast ? `-${diffU.toFixed(3)} USDT` : '0.000 USDT';
 }
+
 function withdraw(){
   const method=$('method').value, wallet=$('wallet').value.trim(), amount=+$('amount').value||0, fast=!!$('fastWd')?.checked;
-  if (!wallet) return toast('أدخل بيانات المحفظة أو CCP','err');
+  if (!validateWalletField()) return toast('أدخل بيانات محفظة أو CCP صحيحة','err');
   if (amount < 250000) return toast('الحد الأدنى للسحب 250,000 نقطة','err');
   const fee=fast?Math.round(amount*.02):0, net=Math.max(0,amount-fee);
   openModal('تأكيد طلب السحب',`<p class="muted">الطريقة: <b>${esc(method.toUpperCase())}</b><br/>الرسوم: <b>${fee.toLocaleString()}</b><br/>الصافي: <b>${(net/50000).toFixed(3)} USDT</b></p>`,async()=>{
@@ -1143,6 +1199,7 @@ function withdraw(){
     if (d?.withdraws) renderHome({...homeMeta, withdraws:d.withdraws});
   });
 }
+
 async function leader(){
   try{
     const r = await fetch('/api/leaderboard');
@@ -1179,7 +1236,7 @@ function previewProfit(){
   checkAfford(); savePrefs();
 }
 function checkAfford(){
-  if (tradeOpening){ ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b){ b.disabled = true; b.classList.add('busy'); } }); return; }
+  if (tradeOpening || settling){ ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b){ b.disabled = true; b.classList.add('busy'); } }); return; }
   const amt = +$('tradeAmount')?.value || 0;
   const ok = amt > 0 && amt <= (S.balance||0);
   ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b){ b.disabled = !ok; b.classList.remove('busy'); } });
@@ -1234,14 +1291,19 @@ function tickTradeUi(){
       strip.classList.add('active');
       const curA = assets[next.asset];
       const dec = curA?.dec || 2;
+      const entry = Number(next.entryPrice||0);
+      const curP = Number(curA?.price||entry);
+      const inProfit = next.direction === 'up' ? curP >= entry : curP <= entry;
+      strip.classList.toggle('pnl-up', inProfit);
+      strip.classList.toggle('pnl-down', !inProfit);
       $('stickyTradeMeta').textContent = `${next.asset} ${next.direction==='up'?'⬆':'⬇'} · ${next.amount}`;
-      $('stickyTradePrice').textContent = `دخول ${Number(next.entryPrice||0).toFixed(dec)} → الآن ${Number(curA?.price||0).toFixed(dec)}`;
-      $('stickyTradeTimer').textContent = `${left}ث`;
+      $('stickyTradePrice').innerHTML = `دخول ${entry.toFixed(dec)} → الآن ${curP.toFixed(dec)} <b style="color:${inProfit?'var(--ok)':'var(--err)'}">${inProfit?'▲':'▼'}</b>`;
+      $('stickyTradeTimer').textContent = settling ? 'جاري التسوية…' : `${left}ث`;
     }
     if (left <= 0) settleTrade();
   } else {
     if ($('tradeCountdown')) $('tradeCountdown').style.width = '0%';
-    if (strip) strip.classList.remove('active');
+    if (strip){ strip.classList.remove('active','pnl-up','pnl-down'); }
   }
 }
 
@@ -1386,8 +1448,13 @@ function drawChart(){
   pendingTrades.filter(t=>t.asset===$('asset').value).forEach(t=>{
     if(!Number.isFinite(+t.entryPrice)) return;
     const ty = y(+t.entryPrice);
-    ctx.strokeStyle=t.direction==='up'?'#4ade80':'#f87171';
+    const isUp = t.direction === 'up';
+    ctx.strokeStyle=isUp?'#4ade80':'#f87171';
     ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(0,ty); ctx.lineTo(plotW,ty); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle=isUp?'rgba(74,222,128,.22)':'rgba(248,113,113,.22)';
+    ctx.fillRect(6, Math.max(4, ty-14), 76, 13);
+    ctx.fillStyle='#fff';
+    ctx.fillText(`${isUp?'BUY':'SELL'} @ ${Number(t.entryPrice).toFixed(dec)}`, 10, Math.max(13, ty-4));
   });
 
   const py = Math.max(10, Math.min(plotH-4, y(curPrice)));
@@ -1448,7 +1515,7 @@ function renderTop(list){
 }
 async function copyTrade(asset,dir,amount){ $('asset').value=asset; setAmt(amount); await tradeState(); openTrade(dir); }
 async function openTrade(dir){
-  if (tradeOpening) return;
+  if (tradeOpening || settling) return;
   const amount = +$('tradeAmount').value || 0;
   if (amount <= 0) return toast('أدخل مبلغاً صالحاً','err');
   tradeOpening = true;
@@ -1465,6 +1532,8 @@ async function openTrade(dir){
 async function settleTrade(){
   if (settling) return;
   settling = true;
+  checkAfford();
+  tickTradeUi();
   try{
     const d=await api('/api/trade/settle',{asset:$('asset').value,tf:candleTF});
     if(!d.ok) return;
@@ -1480,7 +1549,7 @@ async function settleTrade(){
     }
     toast(d.message, d.message?.includes('ربحت')?'ok':'info');
     renderPending(); tradeState();
-  }finally{ settling = false; }
+  }finally{ settling = false; checkAfford(); tickTradeUi(); }
 }
 function doubleTrade(){
   const amount=+$('tradeAmount').value||0;
@@ -1630,6 +1699,7 @@ function render(){
   $('bankBal').textContent = b.toLocaleString()+' نقطة';
   $('bankUsdt').textContent = '≈ '+(b/50000).toFixed(3)+' USDT';
   $('user').textContent = S.name || 'لاعب';
+  if ($('duoMyId')) $('duoMyId').textContent = myTgId() || '--';
   $('ads').textContent = `${S.adsToday||0}/20`;
   $('todayTrades').textContent = S.tradesWon || 0;
   $('todayStreak').textContent = S.checkinStreak || 0;
@@ -1647,7 +1717,10 @@ function render(){
   $('burstBtn').style.display = S.pendingStageBurst?'block':'none';
   $('doubleBtn').style.display = (!S.pendingStageBurst && !S.lastStageBurstDoubled && S.lastStageBurstReward>0)?'block':'none';
   const turboLeft = Math.max(0, Math.round((S.turboUntil||0) - Date.now()/1000));
+  if (turboLeft > 0 && !turboShownAt) turboShownAt = Date.now();
+  if (turboLeft <= 0) turboShownAt = 0;
   $('coin').classList.toggle('turbo-active', turboLeft > 0);
+  $('coin').classList.toggle('settled-glow', turboLeft > 0 && (Date.now() - turboShownAt > 6000));
   $('turboBtn').textContent = turboLeft > 0 ? `🚀 توربو نشط ×2 (${turboLeft}ث)` : '🚀 توربو 30ث ×2 بإعلان';
 
   $('ref').value = bot ? `https://t.me/${bot}?startapp=ref_${S.user_id}` : 'رابط الإحالة غير مضبوط';
@@ -1664,9 +1737,7 @@ function render(){
   $('luckBtn').disabled = S.dailyLuckCardClaimedDate === todayDZ();
   $('checkBtn').disabled = S.lastCheckinDate === todayDZ();
   $('chanBtn').disabled = !!S.claimed?.join_channel;
-
-  const canClaimAny = (!box.openedToday && box.ready) || (chal.completed && !chal.claimed) || (S.lastCheckinDate !== todayDZ()) || (S.dailyLuckCardClaimedDate !== todayDZ());
-  if ($('notifDot')) $('notifDot').style.display = canClaimAny ? 'block' : 'none';
+  updateNotifDot();
 
   $('achs').innerHTML = achs.map(a=>{
     const pct = Math.min(100, Math.round((Number(a.current||0)/Math.max(1,Number(a.target||1)))*100));
@@ -1675,14 +1746,31 @@ function render(){
   }).join('');
 
   const reqBalOk = b >= 250000;
-  const reqAdsOk = (S.totalAdsWatched||0) >= 50;
-  const reqRefOk = (S.refCount||0) >= 5;
+  const adsWatched = S.totalAdsWatched || 0;
+  const refsCount = S.refCount || 0;
+  const reqAdsOk = adsWatched >= 50;
+  const reqRefOk = refsCount >= 5;
   $('reqBal').className = 'chip ' + (reqBalOk ? 'ok-chip' : 'warn-chip');
   $('reqAds').className = 'chip ' + (reqAdsOk ? 'ok-chip' : 'warn-chip');
   $('reqRef').className = 'chip ' + (reqRefOk ? 'ok-chip' : 'warn-chip');
   $('reqBal').innerHTML = `${reqBalOk?'✅':'⏳'} الرصيد<br/>${b.toLocaleString()}/250,000`;
-  $('reqAds').innerHTML = `${reqAdsOk?'✅':'⏳'} إعلانات<br/>${S.totalAdsWatched||0}/50`;
-  $('reqRef').innerHTML = `${reqRefOk?'✅':'⏳'} إحالات<br/>${S.refCount||0}/5`;
+  $('reqAds').innerHTML = `${reqAdsOk?'✅':'⏳'} إعلانات<br/>${adsWatched}/50`;
+  $('reqRef').innerHTML = `${reqRefOk?'✅':'⏳'} إحالات<br/>${refsCount}/5`;
+
+  const fixBox = $('eligFixBox');
+  if (fixBox){
+    const parts = [];
+    if (!reqBalOk) parts.push(`ينقصك ${(250000-b).toLocaleString()} نقطة`);
+    if (!reqAdsOk) parts.push(`${50-adsWatched} إعلان`);
+    if (!reqRefOk) parts.push(`${5-refsCount} إحالة`);
+    if (parts.length){
+      fixBox.style.display = 'flex';
+      fixBox.className = 'elig-fix row';
+      fixBox.innerHTML = `<span>متبقي للسحب: <b>${parts.join(' · ')}</b></span><button class="btn sec" onclick="page('tasks',document.querySelector('[data-p=tasks]'))" style="width:auto;min-height:30px;padding:3px 10px;font-size:11px">المهام</button>`;
+    } else {
+      fixBox.style.display = 'none';
+    }
+  }
   checkAfford(); preview();
 }
 
