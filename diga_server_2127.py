@@ -91,6 +91,10 @@ DZ = timezone(timedelta(hours=1))
 _rng = _random.SystemRandom()
 
 
+def is_admin_uid(uid):
+    return bool(ADMIN_ID and str(uid).strip() == ADMIN_ID)
+
+
 def user_lock(uid):
     uid_s = str(uid)
     with DB_LOCK:
@@ -177,7 +181,7 @@ def supa_on():
     return bool(SUPABASE_URL and SUPABASE_KEY)
 
 
-def supa(method, path, payload=None, params=None, prefer="resolution=merge-duplicates,return=representation"):
+def supa(method, path, payload=None, params=None, prefer="resolution=merge-duplicates,return=representation", retries=2):
     if not supa_on():
         return False, None
     q = "?" + urllib.parse.urlencode(params) if params else ""
@@ -188,22 +192,27 @@ def supa(method, path, payload=None, params=None, prefer="resolution=merge-dupli
     }
     if method in ("POST", "PATCH"):
         headers["Prefer"] = prefer
-    req = urllib.request.Request(
-        f"{SUPABASE_URL}/rest/v1/{path}{q}",
-        data=json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None,
-        headers=headers,
-        method=method,
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=8) as r:
-            raw = r.read().decode()
-            return True, json.loads(raw) if raw else None
-    except urllib.error.HTTPError as e:
-        print(f"[Supabase] HTTP {e.code} on {method} {path}")
-        return False, None
-    except Exception as e:
-        print(f"[Supabase] {type(e).__name__}: {e}")
-        return False, None
+    body_bytes = json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(
+            f"{SUPABASE_URL}/rest/v1/{path}{q}",
+            data=body_bytes,
+            headers=headers,
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                raw = r.read().decode()
+                return True, json.loads(raw) if raw else None
+        except urllib.error.HTTPError as e:
+            print(f"[Supabase] HTTP {e.code} on {method} {path}")
+            if 400 <= e.code < 500 and e.code != 429:
+                return False, None
+        except Exception as e:
+            print(f"[Supabase] {type(e).__name__}: {e}")
+        if attempt < retries:
+            time.sleep(0.25 * (attempt + 1))
+    return False, None
 
 
 def _push_audit_supabase(entry):
@@ -239,6 +248,9 @@ def read_json(p, d):
 
 
 def write_json(p, d):
+    parent = os.path.dirname(os.path.abspath(p))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     tmp = f"{p}.{os.getpid()}.{threading.get_ident()}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
@@ -259,6 +271,8 @@ def _merge_user_dict(old, new):
 
 def _load_all_users_uncached():
     local = read_json(DB_FILE, {})
+    if not isinstance(local, dict):
+        local = {}
     if not supa_on():
         return local
     ok, rows = supa("GET", USERS_TABLE, params={"select": "user_id,data", "limit": "5000"})
@@ -298,6 +312,7 @@ def load_cloud_user(uid):
 
 
 def save_user(u, users=None):
+    global _USERS_CACHE, _USERS_CACHE_AT
     uid = str(u.get("user_id") or "")
     if not uid:
         return False
@@ -306,6 +321,8 @@ def save_user(u, users=None):
         if users is None:
             users = load_all_users()
         users[uid] = u
+        _USERS_CACHE = users
+        _USERS_CACHE_AT = time.time()
         write_json(DB_FILE, users)
     if supa_on():
         ok, _ = supa("POST", USERS_TABLE, payload=[{"user_id": uid, "data": u}])
@@ -316,6 +333,8 @@ def save_user(u, users=None):
 def load_withdraws():
     with WITHDRAW_LOCK:
         local = read_json(WITHDRAWS_FILE, [])
+        if not isinstance(local, list):
+            local = []
         if not supa_on():
             return local
         ok, rows = supa("GET", WITHDRAWS_TABLE, params={"select": "id,data", "order": "created_at.desc", "limit": "500"})
@@ -337,9 +356,11 @@ def save_withdraw(item, items=None):
     with WITHDRAW_LOCK:
         if items is None:
             items = read_json(WITHDRAWS_FILE, [])
+            if not isinstance(items, list):
+                items = []
         items = [x for x in items if str(x.get("id")) != str(item.get("id"))]
         items.insert(0, item)
-        write_json(WITHDRAWS_FILE, items)
+        write_json(WITHDRAWS_FILE, items[:2000])
     if supa_on():
         ok, _ = supa(
             "POST",
@@ -387,11 +408,9 @@ def _save_duo_chest(key, ch):
         except Exception:
             pass
     if supa_on():
-        threading.Thread(
-            target=supa,
-            args=("POST", DUO_TABLE, [{"duo_key": key, "data": ch}]),
-            daemon=True,
-        ).start()
+        ok, _ = supa("POST", DUO_TABLE, [{"duo_key": key, "data": ch}])
+        if not ok:
+            print(f"[Duo] failed to persist chest {key}")
 
 
 def _get_or_clean_duo(uid):
@@ -482,12 +501,27 @@ def default_user(uid, name="لاعب"):
     }
 
 
+def week_key():
+    d = datetime.now(DZ)
+    return f"{d.isocalendar()[0]}-W{d.isocalendar()[1]:02d}"
+
+
+def touch_week(u):
+    wk = week_key()
+    if u.get("weekKey") != wk:
+        u["weekKey"] = wk
+        u["weekStartBalance"] = int(u.get("balance") or 0)
+        u["weekAds"] = 0
+        u["weekTradeProfit"] = 0
+    return u
+
+
 def normalize(u, name=None):
     base = default_user(u.get("user_id"), name or u.get("name") or "لاعب")
     for k, v in base.items():
         u.setdefault(k, v)
     if name and (not u.get("name") or u.get("name") == "لاعب"):
-        u["name"] = name
+        u["name"] = str(name)[:64]
     t = today_str()
     u["stageStep"] = max(400, min(500, int(u.get("stageStep") or 500)))
     u["currentStage"] = max(1, int(u.get("currentStage") or 1))
@@ -621,6 +655,8 @@ def verify(init_data):
 def channel_member(uid):
     if not CHANNEL_USERNAME:
         return True
+    if not BOT_TOKEN:
+        return False
     chat = CHANNEL_USERNAME if CHANNEL_USERNAME.startswith("@") else "@" + CHANNEL_USERNAME
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id={urllib.parse.quote(chat)}&user_id={urllib.parse.quote(str(uid))}"
     try:
@@ -760,21 +796,6 @@ def level_info(u):
         level += 1
         need = 200 + (level - 1) * 150
     return {"level": level, "xp": xp, "xpNeed": need}
-
-
-def week_key():
-    d = datetime.now(DZ)
-    return f"{d.isocalendar()[0]}-W{d.isocalendar()[1]:02d}"
-
-
-def touch_week(u):
-    wk = week_key()
-    if u.get("weekKey") != wk:
-        u["weekKey"] = wk
-        u["weekStartBalance"] = int(u.get("balance") or 0)
-        u["weekAds"] = 0
-        u["weekTradeProfit"] = 0
-    return u
 
 
 THEMES = {
@@ -917,7 +938,8 @@ SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "diga_s
 def load_settings():
     try:
         with open(SETTINGS_FILE, encoding="utf-8") as f:
-            return json.load(f)
+            d = json.load(f)
+            return d if isinstance(d, dict) else {}
     except Exception:
         return {}
 
@@ -1112,10 +1134,10 @@ class Handler(BaseHTTPRequestHandler):
             users = load_all_users()
             u = get_user(users, tg["id"], tg["name"])
             st = load_settings()
-            if u.get("banned") and str(tg["id"]) != ADMIN_ID:
+            if u.get("banned") and not is_admin_uid(tg["id"]):
                 self.send_json(200, {"ok": False, "error": "banned", "message": "🚫 الحساب محظور"})
                 return
-            if st.get("maintenance") and str(tg["id"]) != ADMIN_ID and path not in ("/api/session",):
+            if st.get("maintenance") and not is_admin_uid(tg["id"]) and path not in ("/api/session",):
                 self.send_json(200, {"ok": False, "error": "maintenance", "message": "🛠️ صيانة قصيرة، ارجع بعد قليل"})
                 return
             self.handle_post(path, body, tg, users, u, idem_key)
@@ -1272,7 +1294,7 @@ class Handler(BaseHTTPRequestHandler):
             u["lastSeen"] = int(time.time())
             save_user(u, users)
             ws = load_withdraws()
-            is_admin = bool(ADMIN_ID and str(uid) == ADMIN_ID)
+            is_admin = is_admin_uid(uid)
             self.send_json(200, {
                 "ok": True,
                 "friends": [{"name": x.get("name") or "لاعب", "balance": int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "") == str(uid)][:30],
@@ -1519,10 +1541,10 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(u, users, {"message": "تم فتح الصفقة", "pendingTrades": u["pendingTrades"], "assets": trade_state_payload(asset)}, idem_key=idem_key)
             return
         if path == "/api/trade/settle":
-            open_trades = u.get("pendingTrades") or []
+            open_trades = list(u.get("pendingTrades") or [])
             now = time.time()
-            expired = [t for t in open_trades if now >= t["expiresAt"]]
-            still = [t for t in open_trades if now < t["expiresAt"]]
+            expired = [t for t in open_trades if now >= float(t.get("expiresAt") or 0)]
+            still = [t for t in open_trades if now < float(t.get("expiresAt") or 0)]
             if not expired:
                 self.send_json(200, {"ok": False, "error": "not_expired", "pendingTrades": still, "assets": trade_state_payload(body.get("asset") or "EURUSD", body.get("tf") or 15), "user": u, "balance": int(u.get("balance") or 0)})
                 return
@@ -1531,28 +1553,29 @@ class Handler(BaseHTTPRequestHandler):
                 exit_price = market_tick(tr["asset"])["price"]
                 entry = tr["entryPrice"]
                 rate = float(tr.get("payoutRate") or 0.8)
+                amt = max(0, int(tr.get("amount") or 0))
                 if exit_price == entry:
-                    result, payout = "draw", tr["amount"]
+                    result, payout = "draw", amt
                 elif (exit_price > entry) == (tr["direction"] == "up"):
                     result = "win"
-                    payout = int(tr["amount"] * (1 + rate))
+                    payout = int(amt * (1 + rate))
                     u["tradesWon"] = int(u.get("tradesWon") or 0) + 1
                 else:
                     result, payout = "lose", 0
                     u["tradesLost"] = int(u.get("tradesLost") or 0) + 1
                     if int(u.get("tradesWon") or 0) + int(u.get("tradesLost") or 0) <= 3:
-                        payout, result = tr["amount"], "protected"
+                        payout, result = amt, "protected"
                 u["balance"] += payout
                 if payout > 0:
                     log_move(u, payout, "تسوية صفقة")
                 if result == "win":
-                    pay_referrer(u, users, payout - tr["amount"])
-                    u["lastWinProfit"] = payout - tr["amount"]
+                    pay_referrer(u, users, max(0, payout - amt))
+                    u["lastWinProfit"] = max(0, payout - amt)
                     u["lastWinAt"] = int(now)
                 results.append({**tr, "exitPrice": exit_price, "result": result, "payout": payout, "closedAt": int(now)})
             u["pendingTrades"] = still
             u["tradeHistory"] = (results + (u.get("tradeHistory") or []))[:20]
-            net = sum(r["payout"] - r["amount"] for r in results)
+            net = sum(int(r.get("payout") or 0) - int(r.get("amount") or 0) for r in results)
             if u.get("winsDate") != today_str():
                 u["winsDate"] = today_str()
                 u["winsToday"] = 0
@@ -1710,7 +1733,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(u, users, {"message": "🔔 تم ضبط التنبيه لـ " + ASSETS[asset]["name"]})
             return
         if path == "/api/admin/withdraw-decide":
-            if not ADMIN_ID or str(uid) != ADMIN_ID:
+            if not is_admin_uid(uid):
                 self.fail(u, "forbidden")
                 return
             wid = str(body.get("id") or "")
@@ -1740,7 +1763,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(u, users, {"message": "تم: " + decision, "admin": admin_stats(users)})
             return
         if path == "/api/admin/broadcast":
-            if not ADMIN_ID or str(uid) != ADMIN_ID:
+            if not is_admin_uid(uid):
                 self.fail(u, "forbidden")
                 return
             text = str(body.get("text") or "").strip()[:500]
@@ -1816,7 +1839,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(u, users, {"message": "🎁 تم إرسال الهدية"}, idem_key=idem_key)
             return
         if path == "/api/admin/settings":
-            if not ADMIN_ID or str(uid) != ADMIN_ID:
+            if not is_admin_uid(uid):
                 self.fail(u, "forbidden")
                 return
             st = load_settings()
@@ -1829,7 +1852,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(u, users, {"message": "تم الحفظ ✅", "announcement": st.get("announcement", "")})
             return
         if path == "/api/admin/backup":
-            if not ADMIN_ID or str(uid) != ADMIN_ID:
+            if not is_admin_uid(uid):
                 self.fail(u, "forbidden")
                 return
             self.send_json(200, {"ok": True, "backup": {k: {"name": v.get("name"), "balance": v.get("balance")} for k, v in users.items()}})
@@ -1873,7 +1896,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(u, users, {"message": f"+{got} صندوق 7 أيام 📦"})
             return
         if path == "/api/admin/ban":
-            if not ADMIN_ID or str(uid) != ADMIN_ID:
+            if not is_admin_uid(uid):
                 self.fail(u, "forbidden")
                 return
             target = get_user(users, str(body.get("to") or ""), create=False)
@@ -1933,7 +1956,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/partner/claim":
             st = load_settings()
             chan = str(st.get("partnerChannel") or "").strip().lstrip("@")
-            if not chan or u.get("partnerDone") == chan:
+            if not chan or not BOT_TOKEN or u.get("partnerDone") == chan:
                 self.fail(u, "not_ready")
                 return
             ok = False
@@ -2117,10 +2140,14 @@ class Handler(BaseHTTPRequestHandler):
                 if u["balance"] < amount:
                     self.fail(u, "invalid_amount_or_balance")
                     return
-                u["balance"] -= amount
+                prev_bal = int(u["balance"])
+                u["balance"] = prev_bal - amount
                 log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
                 if not save_withdraw(item):
-                    u["balance"] += amount
+                    u["balance"] = prev_bal
+                    if u.get("ledger"):
+                        u["ledger"].pop(0)
+                    save_user(u, users)
                     self.fail(u, "withdraw_save_failed")
                     return
             audit(uid, "withdraw_request", {"id": item["id"], "amount": amount, "method": method})
