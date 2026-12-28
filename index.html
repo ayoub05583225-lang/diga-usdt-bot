@@ -581,7 +581,6 @@ body.lite *{animation:none!important;transition:none!important}
  <button class="btn sec" style="grid-column:1/-1" onclick="duoLoad(true)">تحديث</button>  
  </div>  
  </div>  
- </div>  
   
  <div class="card">  
  <h3>المهام اليومية</h3>  
@@ -1302,6 +1301,7 @@ function preview(){
   
 function withdraw(){  
  const method=$('method').value, wallet=$('wallet').value.trim(), amount=+$('amount').value||0, fast=!!$('fastWd')?.checked;  
+ if (isMaintenance) return toast('البوت في وضع صيانة حالياً','err');  
  if (!validateWalletField()) return toast('أدخل بيانات محفظة أو CCP صحيحة','err');  
  if (amount < 250000) return toast('الحد الأدنى للسحب 250,000 نقطة','err');  
  const fee=fast?Math.round(amount*.02):0, net=Math.max(0,amount-fee);  
@@ -1364,7 +1364,7 @@ function previewProfit(){
  checkAfford(); savePrefs();  
 }  
 function checkAfford(){  
- if (tradeOpening || settling){ ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b){ b.disabled = true; b.classList.add('busy'); } }); return; }  
+ if (tradeOpening || settling || isMaintenance){ ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b){ b.disabled = true; b.classList.add('busy'); } }); return; }  
  const amt = +$('tradeAmount')?.value || 0;  
  const ok = amt > 0 && amt <= (S.balance||0);  
  ['buyBtn','sellBtn'].forEach(id => { const b=$(id); if(b){ b.disabled = !ok; b.classList.remove('busy'); } });  
@@ -1665,6 +1665,7 @@ function renderTop(list){
 async function copyTrade(asset,dir,amount){ $('asset').value=asset; setAmt(amount); await tradeState(); openTrade(dir); }  
 async function openTrade(dir){  
  if (tradeOpening || settling) return;  
+ if (isMaintenance) return toast('البوت في وضع صيانة حالياً','err');  
  const amount = +$('tradeAmount').value || 0;  
  if (amount <= 0) return toast('أدخل مبلغاً صالحاً','err');  
  tradeOpening = true;  
@@ -2008,6 +2009,8 @@ function syncSettingsUI(){
 }  
   
 async function initSession(){  
+ loadWdMethod();  
+ loadPrefs();  
  if (!init()){ $('user').textContent='افتح من تيليغرام'; return; }  
  const d = await api('/api/session',{device:navigator.userAgent+'|'+screen.width+'x'+screen.height});  
  if (!d.ok){ $('user').textContent='خطأ جلسة'; return; }  
