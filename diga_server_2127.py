@@ -1718,8 +1718,8 @@ class Handler(BaseHTTPRequestHandler):
                         self.fail(u, rpc_res.get("error") or "rpc_rejected")
                         return
                     amount_val = int(rpc_res.get("amount") or 0)
-                    else:
-    tg_send(ADMIN_ID, f"⚠️ فشل اتصال RPC قرار سحب: {wid}")
+                else:
+                      tg_send(ADMIN_ID, f"⚠️ فشل اتصال RPC قرار سحب: {wid}")
 
             with WITHDRAW_LOCK:
                 items = load_withdraws()
