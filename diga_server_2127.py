@@ -223,6 +223,27 @@ def supa(method, path, payload=None, params=None, prefer="resolution=merge-dupli
     return False, None
 
 
+def supa_rpc(fn_name, payload):
+    if not supa_on():
+        return False, {"ok": False, "error": "supabase_disabled"}
+    ok, data = supa("POST", f"rpc/{fn_name}", payload=payload, prefer="return=representation", retries=1)
+    if not ok:
+        return False, {"ok": False, "error": "rpc_failed"}
+    if isinstance(data, list) and data:
+        first = data[0]
+        if isinstance(first, dict):
+            # بعض دوال RPC ترجع jsonb مباشرة كعنصر أول
+            if "ok" in first:
+                return True, first
+            for v in first.values():
+                if isinstance(v, dict) and "ok" in v:
+                    return True, v
+            return True, first
+    if isinstance(data, dict):
+        return True, data
+    return True, {"ok": True}
+
+
 def read_json(p, d):
     try:
         with open(p, encoding="utf-8") as f:
@@ -1675,32 +1696,66 @@ class Handler(BaseHTTPRequestHandler):
                 return
             wid = str(body.get("id") or "")
             decision = str(body.get("decision") or "")
+            reason = str(body.get("reason") or "")
             if decision not in ("approved", "rejected"):
                 self.fail(u, "invalid_decision")
                 return
+
+            used_rpc = False
+            owner_id = ""
+            amount_val = 0
+            if supa_on():
+                ok_rpc, rpc_res = supa_rpc("decide_withdraw_rpc", {
+                    "p_withdraw_id": wid,
+                    "p_admin_id": str(uid),
+                    "p_decision": decision,
+                    "p_reason": reason,
+                })
+                if ok_rpc:
+                    used_rpc = True
+                    if not rpc_res.get("ok"):
+                        self.fail(u, rpc_res.get("error") or "rpc_rejected")
+                        return
+                    amount_val = int(rpc_res.get("amount") or 0)
+
             with WITHDRAW_LOCK:
                 items = load_withdraws()
                 item = next((w for w in items if str(w.get("id")) == wid), None)
-                if not item:
-                    self.fail(u, "not_found")
-                    return
-                if item.get("status") not in (None, "pending", "قيد المراجعة"):
-                    self.fail(u, "already_decided")
-                    return
-                item["status"] = decision
-                save_withdraw(item, items)
-            audit(uid, "withdraw_decide", {"id": wid, "decision": decision})
-            owner_id = str(item.get("user_id") or "")
+                if not used_rpc:
+                    if not item:
+                        self.fail(u, "not_found")
+                        return
+                    if item.get("status") not in (None, "pending", "قيد المراجعة"):
+                        self.fail(u, "already_decided")
+                        return
+                    item["status"] = decision
+                    save_withdraw(item, items)
+                elif item:
+                    item["status"] = decision
+                    write_json(WITHDRAWS_FILE, [x for x in items if str(x.get("id")) != wid] + [item])
+                owner_id = str((item or {}).get("user_id") or "")
+                if not amount_val:
+                    amount_val = int((item or {}).get("amount") or 0)
+
+            audit(uid, "withdraw_decide", {"id": wid, "decision": decision, "rpc": used_rpc})
             if decision == "rejected" and owner_id:
                 with user_lock(owner_id):
                     owner = get_user(users, owner_id, create=False)
                     if owner:
-                        owner["balance"] = int(owner.get("balance") or 0) + int(item.get("amount") or 0)
-                        log_move(owner, int(item.get("amount") or 0), "استرجاع سحب مرفوض")
-                        save_user(owner, users)
-                tg_send(owner_id, f"❌ تم رفض طلب السحب ({item.get('amount')} نقطة) وإرجاع الرصيد إلى حسابك.")
+                        if not used_rpc:
+                            owner["balance"] = int(owner.get("balance") or 0) + amount_val
+                        else:
+                            cloud_owner = load_cloud_user(owner_id)
+                            if cloud_owner:
+                                owner["balance"] = int(cloud_owner.get("balance") or owner.get("balance") or 0)
+                            else:
+                                owner["balance"] = int(owner.get("balance") or 0) + amount_val
+                        log_move(owner, amount_val, "استرجاع سحب مرفوض")
+                        users[owner_id] = owner
+                        write_json(DB_FILE, users)
+                tg_send(owner_id, f"❌ تم رفض طلب السحب ({amount_val} نقطة) وإرجاع الرصيد إلى حسابك.")
             elif decision == "approved" and owner_id:
-                tg_send(owner_id, f"✅ تمت الموافقة على طلب السحب ({item.get('amount')} نقطة).")
+                tg_send(owner_id, f"✅ تمت الموافقة على طلب السحب ({amount_val} نقطة).")
             self.reply(u, users, {"message": "تم: " + decision, "admin": admin_stats(users)})
             return
 
@@ -1741,8 +1796,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             fee = int(amount * 0.02) if body.get("fast") else 0
             net_amount = max(0, amount - fee)
+            withdraw_id = f"wd_{uuid.uuid4().hex}"
+            idem_rpc = idem_key or f"{uid}:{method}:{wallet}:{amount}:{int(time.time()) // 30}"
             item = {
-                "id": f"wd_{uuid.uuid4().hex}",
+                "id": withdraw_id,
                 "user_id": uid,
                 "user_name": u.get("name"),
                 "method": method,
@@ -1755,16 +1812,39 @@ class Handler(BaseHTTPRequestHandler):
                 "status": "pending",
                 "created_at": int(time.time()),
             }
-            prev_bal = int(u["balance"])
-            u["balance"] = prev_bal - amount
-            log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
-            if not save_withdraw(item):
-                u["balance"] = prev_bal
-                if u.get("ledger"):
-                    u["ledger"].pop(0)
-                save_user(u, users)
-                self.fail(u, "withdraw_save_failed")
-                return
+
+            if supa_on():
+                ok_rpc, rpc_res = supa_rpc("request_withdraw_rpc", {
+                    "p_withdraw_id": withdraw_id,
+                    "p_user_id": str(uid),
+                    "p_amount": int(amount),
+                    "p_method": method,
+                    "p_address": wallet,
+                    "p_idempotency_key": str(idem_rpc),
+                })
+                if not ok_rpc or not rpc_res.get("ok"):
+                    self.fail(u, rpc_res.get("error") or "withdraw_rpc_failed")
+                    return
+                new_bal = rpc_res.get("balance")
+                if new_bal is not None:
+                    u["balance"] = int(new_bal)
+                else:
+                    u["balance"] = max(0, int(u["balance"]) - amount)
+                log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+                # حفظ الميتاداتا الإضافية (fee, fast, usdt_amount, dzd_amount, user_name) محلياً وفي Supabase
+                save_withdraw(item)
+            else:
+                prev_bal = int(u["balance"])
+                u["balance"] = prev_bal - amount
+                log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+                if not save_withdraw(item):
+                    u["balance"] = prev_bal
+                    if u.get("ledger"):
+                        u["ledger"].pop(0)
+                    save_user(u, users)
+                    self.fail(u, "withdraw_save_failed")
+                    return
+
             audit(uid, "withdraw_request", {"id": item["id"], "amount": amount, "method": method})
             if ADMIN_ID and BOT_TOKEN:
                 threading.Thread(
