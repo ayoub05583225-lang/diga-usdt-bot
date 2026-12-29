@@ -1711,7 +1711,7 @@ class Handler(BaseHTTPRequestHandler):
                     "p_decision": decision,
                     "p_reason": reason,
                 })
-            if ok_rpc:
+                if ok_rpc:
                     used_rpc = True
                     if not rpc_res.get("ok"):
                         tg_send(ADMIN_ID, f"⚠️ رفض/خطأ RPC قرار سحب: {wid} | {rpc_res.get('error')}")
