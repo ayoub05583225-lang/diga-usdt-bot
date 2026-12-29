@@ -1827,9 +1827,10 @@ class Handler(BaseHTTPRequestHandler):
                     "p_idempotency_key": str(idem_rpc),
                 })
                 if not ok_rpc or not rpc_res.get("ok"):
-                tg_send(ADMIN_ID, f"⚠️ فشل سحب RPC: {withdraw_id} | {rpc_res.get('error')}")
-                self.fail(u, rpc_res.get("error") or "withdraw_rpc_failed")
-                 return
+    tg_send(ADMIN_ID, f"withdraw RPC failed: {withdraw_id} | {rpc_res.get('error')}")
+    self.fail(u, rpc_res.get("error") or "withdraw_rpc_failed")
+    return
+
 
                 new_bal = rpc_res.get("balance")
                 if new_bal is not None:
