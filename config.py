@@ -4,30 +4,49 @@ import threading
 from datetime import timedelta, timezone
 
 
-def _env_int(name: str, default: int) -> int:
+def _env_int(name: str, default: int, min_val=None, max_val=None) -> int:
     raw = os.environ.get(name, "").strip()
     if not raw:
-        return default
-    try:
-        return int(raw)
-    except ValueError:
-        return default
+        val = default
+    else:
+        try:
+            val = int(raw)
+        except ValueError:
+            val = default
+    if min_val is not None:
+        val = max(min_val, val)
+    if max_val is not None:
+        val = min(max_val, val)
+    return val
 
 
-def _env_float(name: str, default: float) -> float:
+def _env_float(name: str, default: float, min_val=None, max_val=None) -> float:
     raw = os.environ.get(name, "").strip()
     if not raw:
+        val = default
+    else:
+        try:
+            val = float(raw)
+        except ValueError:
+            val = default
+    if min_val is not None:
+        val = max(min_val, val)
+    if max_val is not None:
+        val = min(max_val, val)
+    return val
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name, "").strip().lower()
+    if not raw:
         return default
-    try:
-        return float(raw)
-    except ValueError:
-        return default
+    return raw in ("1", "true", "yes", "on", "y")
 
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 BOT_USERNAME = os.environ.get("BOT_USERNAME", "").strip().lstrip("@")
 WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
-PORT = _env_int("PORT", 8080)
+PORT = _env_int("PORT", 8080, 1, 65535)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_FILE = os.environ.get("DB_FILE", os.path.join(BASE_DIR, "diga_db.json"))
@@ -52,20 +71,27 @@ ADMIN_IDS = {
 ADMIN_ID = next(iter(ADMIN_IDS), "")
 CHANNEL2 = os.environ.get("CHANNEL2_USERNAME", "").strip().lstrip("@")
 
-MIN_WITHDRAW = _env_int("MIN_WITHDRAW", 250000)
-MIN_ADS_FOR_WITHDRAW = _env_int("MIN_ADS_FOR_WITHDRAW", 50)
-MIN_REFS_FOR_WITHDRAW = _env_int("MIN_REFS_FOR_WITHDRAW", 5)
-FAST_WITHDRAW_FEE_RATE = _env_float("FAST_WITHDRAW_FEE_RATE", 0.02)
-DAILY_AD_LIMIT = _env_int("DAILY_AD_LIMIT", 20)
-POINTS_PER_USDT = _env_int("POINTS_PER_USDT", 50000)
-DZD_PER_USDT = _env_int("DZD_PER_USDT", 240)
-DAILY_BOX_TAPS = _env_int("DAILY_BOX_TAPS", 100)
-DAILY_CHALLENGE_REWARD = _env_int("DAILY_CHALLENGE_REWARD", 25)
-DAILY_LUCK_CARD_REWARD = _env_int("DAILY_LUCK_CARD_REWARD", 20)
-WHEEL_MILESTONE_REWARD = _env_int("WHEEL_MILESTONE_REWARD", 30)
-AD_MIN_SECONDS = _env_int("AD_MIN_SECONDS", 3)
-DAILY_EARN_CAP = _env_int("DAILY_EARN_CAP", 2000)
-INIT_DATA_MAX_AGE_SEC = _env_int("INIT_DATA_MAX_AGE_SEC", 24 * 3600)
+MIN_WITHDRAW = _env_int("MIN_WITHDRAW", 250000, 1)
+MIN_ADS_FOR_WITHDRAW = _env_int("MIN_ADS_FOR_WITHDRAW", 50, 0)
+MIN_REFS_FOR_WITHDRAW = _env_int("MIN_REFS_FOR_WITHDRAW", 5, 0)
+FAST_WITHDRAW_FEE_RATE = _env_float("FAST_WITHDRAW_FEE_RATE", 0.02, 0.0, 0.5)
+DAILY_AD_LIMIT = _env_int("DAILY_AD_LIMIT", 20, 1)
+POINTS_PER_USDT = _env_int("POINTS_PER_USDT", 50000, 1)
+DZD_PER_USDT = _env_int("DZD_PER_USDT", 240, 1)
+DAILY_BOX_TAPS = _env_int("DAILY_BOX_TAPS", 100, 1)
+DAILY_CHALLENGE_REWARD = _env_int("DAILY_CHALLENGE_REWARD", 25, 1)
+DAILY_LUCK_CARD_REWARD = _env_int("DAILY_LUCK_CARD_REWARD", 20, 1)
+WHEEL_MILESTONE_REWARD = _env_int("WHEEL_MILESTONE_REWARD", 30, 1)
+AD_MIN_SECONDS = _env_int("AD_MIN_SECONDS", 3, 0, 60)
+DAILY_EARN_CAP = _env_int("DAILY_EARN_CAP", 2000, 100)
+INIT_DATA_MAX_AGE_SEC = _env_int("INIT_DATA_MAX_AGE_SEC", 24 * 3600, 60)
+
+# إعدادات الأداء والموثوقية والـ Idempotency
+IDEMPOTENCY_TTL_SEC = _env_int("IDEMPOTENCY_TTL_SEC", 600, 30, 86400)
+REQUEST_BODY_MAX_BYTES = _env_int("REQUEST_BODY_MAX_BYTES", 1024 * 1024, 4096, 10 * 1024 * 1024)
+LEADERBOARD_CACHE_SEC = _env_float("LEADERBOARD_CACHE_SEC", 6.0, 1.0, 60.0)
+MARKET_TICK_MAX_STEPS = _env_int("MARKET_TICK_MAX_STEPS", 300, 1, 1800)
+REQUIRE_REJECT_REASON = _env_bool("REQUIRE_REJECT_REASON", False)
 
 GAME_TOPUP_PACKAGES = {
     "freefire": {
@@ -103,10 +129,10 @@ GAME_TOPUP_PACKAGES = {
     },
 }
 
-DUO_CHEST_TARGET_TAPS = 100
-DUO_CHEST_TARGET_TRADES = 1
-DUO_CHEST_REWARD_PTS = 150
-DUO_CHEST_TTL_SEC = 24 * 3600
+DUO_CHEST_TARGET_TAPS = _env_int("DUO_CHEST_TARGET_TAPS", 100, 1)
+DUO_CHEST_TARGET_TRADES = _env_int("DUO_CHEST_TARGET_TRADES", 1, 0)
+DUO_CHEST_REWARD_PTS = _env_int("DUO_CHEST_REWARD_PTS", 150, 1)
+DUO_CHEST_TTL_SEC = _env_int("DUO_CHEST_TTL_SEC", 24 * 3600, 300)
 
 WHEEL_PRIZES = [
     {"label": "+10", "coins": 10, "weight": 24},
@@ -150,9 +176,9 @@ ASSETS = {
     "US30": {"name": "US30", "price": 44100.0, "vol": 6.0, "dec": 1},
 }
 PAYOUT_BY_DURATION = {15: 0.70, 30: 0.80, 60: 0.90}
-TRADE_MIN = 10
-TRADE_MAX = 5000
-MAX_OPEN_TRADES = 3
+TRADE_MIN = _env_int("TRADE_MIN", 10, 1)
+TRADE_MAX = _env_int("TRADE_MAX", 5000, TRADE_MIN)
+MAX_OPEN_TRADES = _env_int("MAX_OPEN_TRADES", 3, 1, 10)
 
 THEMES = {
     "holo": {"name": "هولوغرام", "price": 0},
