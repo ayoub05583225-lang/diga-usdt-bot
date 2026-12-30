@@ -457,7 +457,7 @@ body.lite *{animation:none!important;transition:none!important;backdrop-filter:n
 
  <div class="row muted"><span>🎯 هدف 500 اليومي</span><span id="goalTxt" dir="ltr">0/500</span></div>
  <div class="bar" style="margin:5px 0 8px"><div class="fill" id="goalFill"></div></div>
- <button class="btn sec" onclick="post('/api/goal/claim')">استلام جائزة الهدف (+100)</button>
+ <button class="btn sec" id="goalBtn" onclick="post('/api/goal/claim')">استلام جائزة الهدف (+100)</button>
 
  <div class="row muted" style="margin-top:10px"><span>💸 التقدم نحو السحب</span><span id="wdProgTxt" dir="ltr">0/250,000</span></div>
  <div class="bar" style="margin-top:5px"><div class="fill" id="wdProgFill"></div></div>
@@ -892,6 +892,15 @@ const init = () => tg?.initData || '';
 const myTgId = () => String(tg?.initDataUnsafe?.user?.id || S.user_id || '');
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const todayDZ = () => new Date(Date.now()+3600000).toISOString().slice(0,10);
+function getWeekKeyDZ(){
+ const d = new Date(Date.now()+3600000);
+ const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+ const dayNum = utc.getUTCDay() || 7;
+ utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+ const yearStart = new Date(Date.UTC(utc.getUTCFullYear(),0,1));
+ const weekNo = Math.ceil((((utc - yearStart) / 86400000) + 1)/7);
+ return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2,'0')}`;
+}
 const isValidUserTarget = v => /^@?[a-zA-Z0-9_]{3,32}$/.test(v) || /^\d{5,15}$/.test(v);
 const isSelfTarget = v => {
  const clean = String(v||'').replace(/^@/, '').toLowerCase();
@@ -1064,6 +1073,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeModal(
 function errMsg(d){
  const m = {
  already_claimed:'تم الاستلام مسبقاً', already:'تم تنفيذها مسبقاً', not_ready:'غير جاهز بعد',
+ goal_not_reached:'لم يكتمل هدف 500 اليومي في السجل بعد',
+ not_unlocked:'الإنجاز غير مكتمل بعد', not_available:'غير متاح حالياً',
  box_not_ready:'الصندوق غير جاهز بعد', challenge_not_ready:'التحدي لم يكتمل بعد',
  challenge_not_found:'التحدي غير موجود أو منتهي', milestone_not_ready:'المرحلة لم تكتمل بعد',
  ads_requirement_not_met:'يجب إكمال الإعلانات المطلوبة أولاً', refs_requirement_not_met:'يجب إكمال الإحالات المطلوبة أولاً',
@@ -1071,6 +1082,7 @@ function errMsg(d){
  insufficient_balance:'الرصيد غير كافٍ', no_balance:'الرصيد غير كافٍ', forbidden:'صلاحيات غير كافية',
  join_first:'اشترك في القناة أولاً', max_trades_open:'وصلت للحد الأقصى من الصفقات المفتوحة',
  invalid_amount_or_balance:'المبلغ أو الرصيد غير صالح', invalid_game_order:'بيانات طلب الشحن غير صالحة',
+ invalid_player_id:'صيغة ID اللاعب غير صحيحة',
  invalid_gift:'بيانات الهدية أو الرصيد غير صالحة', gift_save_failed:'تعذر حفظ الهدية، تم التراجع تلقائياً',
  invalid_partner_id:'ID الصديق غير صالح', duo_not_found:'الصندوق غير موجود',
  only_partner_can_accept:'القبول متاح للطرف الثاني فقط', duo_expired:'انتهت صلاحية الصندوق',
@@ -1247,7 +1259,14 @@ async function flush(){
  flushing = true;
  const n = Math.min(40, pending);
  const d = await api('/api/tap', {taps:n});
- if (d.ok){ pending = Math.max(0, pending - n); apply(d); duoLoad(false); }
+ if (d.ok){
+ pending = Math.max(0, pending - n);
+ apply(d);
+ duoLoad(false);
+ } else if (d.error === 'maintenance' || d.error === 'banned'){
+ pending = 0;
+ toast(errMsg(d), 'err');
+ }
  flushing = false;
  if (pending) timer = setTimeout(flush, d.ok ? 220 : 1400);
 }
@@ -1295,7 +1314,7 @@ async function adPost(path, purpose, extra={}){
  }finally{ busy = false; render(); }
 }
 async function post(path, body={}, opts={}){
- if (busy) return {ok:false}; busy = true;
+ if (busy) return {ok:false, error:'busy'}; busy = true;
  try{
  await awaitTaps();
  const hdrs = opts.idemKey ? {'X-Idempotency-Key':opts.idemKey} : {};
@@ -1736,6 +1755,17 @@ function render(){
  if ($('wdRulesTxt')) $('wdRulesTxt').textContent = `${pointsPerUsdt.toLocaleString()} نقطة = 1.000 USDT · الحد الأدنى ${minWithdrawPts.toLocaleString()} نقطة · 50 إعلان + 5 إحالات`;
  $('wdProgTxt').textContent = `${b.toLocaleString()}/${minWithdrawPts.toLocaleString()}`;
  $('wdProgFill').style.width = Math.min(100, (b/Math.max(1, minWithdrawPts))*100)+'%';
+
+ const goalDone = S.goalDate === todayDZ();
+ if ($('goalBtn')){
+ $('goalBtn').disabled = goalDone;
+ $('goalBtn').textContent = goalDone ? 'تم استلام جائزة الهدف ✅' : 'استلام جائزة الهدف (+100)';
+ }
+ const weekDone = S.weeklyClaimedWeek === getWeekKeyDZ();
+ if ($('weeklyBtn')){
+ $('weeklyBtn').disabled = weekDone;
+ $('weeklyBtn').textContent = weekDone ? 'تم استلام المهمة الأسبوعية ✅' : '📅 مهمة أسبوعية: 30 إعلان = +300';
+ }
 
  const stage=S.currentStage||1, goal=stage*(S.stageStep||500), prog=Math.min(goal,S.stageClicks||0), pctStage = Math.min(100, Math.round(prog/goal*100));
  $('stageTxt').innerHTML = 'المرحلة '+stage+(stage%3===0?' <span class="badge-boss">👾 BOSS</span>':'');
