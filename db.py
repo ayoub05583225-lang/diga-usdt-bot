@@ -160,14 +160,18 @@ def _load_all_users_uncached():
     return merged
 
 
-def load_all_users(force=False):
+def _load_all_users_locked(force=False):
     global _USERS_CACHE, _USERS_CACHE_AT
+    now = time.time()
+    if force or _USERS_CACHE is None or (supa_on() and now - _USERS_CACHE_AT > 15):
+        _USERS_CACHE = _load_all_users_uncached()
+        _USERS_CACHE_AT = now
+    return _USERS_CACHE
+
+
+def load_all_users(force=False):
     with DB_LOCK:
-        now = time.time()
-        if force or _USERS_CACHE is None or (supa_on() and now - _USERS_CACHE_AT > 15):
-            _USERS_CACHE = _load_all_users_uncached()
-            _USERS_CACHE_AT = now
-        return _USERS_CACHE
+        return _load_all_users_locked(force=force)
 
 
 def load_cloud_user(uid):
@@ -183,18 +187,22 @@ def load_cloud_user(uid):
 
 def save_user(u, users=None):
     global _USERS_CACHE, _USERS_CACHE_AT
-    uid = str(u.get("user_id") or "")
+    uid = str((u or {}).get("user_id") or "")
     if not uid:
         return False
     u["_updated_at"] = round(time.time(), 3)
     with DB_LOCK:
-        base = load_all_users()
+        base = dict(_load_all_users_locked())
         if isinstance(users, dict):
             base.update(users)
         base[uid] = u
         _USERS_CACHE = base
         _USERS_CACHE_AT = time.time()
-        write_json(DB_FILE, base)
+        try:
+            write_json(DB_FILE, base)
+        except Exception as e:
+            print(f"[DB] failed to write users file: {e}")
+            return False
     if supa_on():
         ok, _ = supa("POST", USERS_TABLE, payload=[{"user_id": uid, "data": u}])
         return ok
@@ -259,7 +267,11 @@ def save_withdraw(item, items=None):
                     base.append(x)
         base = [x for x in base if str(x.get("id")) != str(item.get("id"))]
         base.insert(0, item)
-        write_json(WITHDRAWS_FILE, base[:2000])
+        try:
+            write_json(WITHDRAWS_FILE, base[:2000])
+        except Exception as e:
+            print(f"[DB] failed to write withdraws file: {e}")
+            return False
     if supa_on():
         ok, _ = supa(
             "POST",
@@ -280,46 +292,53 @@ def duo_key(a, b):
     return f"{x}:{y}"
 
 
-def load_duo_chests():
+def _load_duo_chests_locked():
     global DUO_CHESTS
-    with DUO_LOCK:
-        if DUO_CHESTS is not None:
-            return DUO_CHESTS
-        local = read_json(DUO_FILE, {})
-        merged = dict(local) if isinstance(local, dict) else {}
-        if supa_on():
-            ok, rows = supa("GET", DUO_TABLE, params={"select": "duo_key,data", "limit": "2000"})
-            if ok and isinstance(rows, list):
-                for r in rows:
-                    k = str(r.get("duo_key") or "")
-                    d = r.get("data")
-                    if k and isinstance(d, dict):
-                        merged[k] = d
-        DUO_CHESTS = merged
+    if DUO_CHESTS is not None:
         return DUO_CHESTS
+    local = read_json(DUO_FILE, {})
+    merged = dict(local) if isinstance(local, dict) else {}
+    if supa_on():
+        ok, rows = supa("GET", DUO_TABLE, params={"select": "duo_key,data", "limit": "2000"})
+        if ok and isinstance(rows, list):
+            for r in rows:
+                k = str(r.get("duo_key") or "")
+                d = r.get("data")
+                if k and isinstance(d, dict):
+                    merged[k] = d
+    DUO_CHESTS = merged
+    return DUO_CHESTS
+
+
+def load_duo_chests():
+    with DUO_LOCK:
+        return _load_duo_chests_locked()
 
 
 def save_duo_chest(key, ch):
+    ok_local = True
     with DUO_LOCK:
-        chests = load_duo_chests()
+        chests = _load_duo_chests_locked()
         chests[key] = ch
         try:
             write_json(DUO_FILE, chests)
         except Exception:
-            pass
+            ok_local = False
     if supa_on():
-        ok, _ = supa("POST", DUO_TABLE, [{"duo_key": key, "data": ch}])
-        if not ok:
+        ok_supa, _ = supa("POST", DUO_TABLE, [{"duo_key": key, "data": ch}])
+        if not ok_supa:
             print(f"[Duo] failed to persist chest {key}")
+        return ok_local and ok_supa
+    return ok_local
 
 
 def get_or_clean_duo(uid):
     uid = str(uid)
     now = int(time.time())
     with DUO_LOCK:
-        chests = load_duo_chests()
+        chests = _load_duo_chests_locked()
         for key, ch in chests.items():
-            if uid in (ch.get("a_id"), ch.get("b_id")):
+            if uid in (str(ch.get("a_id")), str(ch.get("b_id"))):
                 if ch.get("status") == "active" and now > int(ch.get("expires_at") or 0):
                     ch["status"] = "expired"
                     save_duo_chest(key, ch)
@@ -327,7 +346,7 @@ def get_or_clean_duo(uid):
                     return dict(ch)
         latest = None
         for ch in chests.values():
-            if uid in (ch.get("a_id"), ch.get("b_id")):
+            if uid in (str(ch.get("a_id")), str(ch.get("b_id"))):
                 if not latest or int(ch.get("created_at") or 0) > int(latest.get("created_at") or 0):
                     latest = ch
         return dict(latest) if latest else None
@@ -337,7 +356,7 @@ def duo_track_progress(uid, taps_inc=0, trades_inc=0):
     uid = str(uid)
     now = int(time.time())
     with DUO_LOCK:
-        chests = load_duo_chests()
+        chests = _load_duo_chests_locked()
         for key, ch in chests.items():
             if ch.get("status") != "active":
                 continue
@@ -345,7 +364,7 @@ def duo_track_progress(uid, taps_inc=0, trades_inc=0):
                 ch["status"] = "expired"
                 save_duo_chest(key, ch)
                 continue
-            side = "a" if uid == ch.get("a_id") else ("b" if uid == ch.get("b_id") else None)
+            side = "a" if uid == str(ch.get("a_id")) else ("b" if uid == str(ch.get("b_id")) else None)
             if not side:
                 continue
             ch[f"{side}_taps"] = int(ch.get(f"{side}_taps") or 0) + max(0, int(taps_inc))
@@ -368,6 +387,7 @@ def duo_serialize(uid, ch):
         return {"chest": None}
     uid = str(uid)
     now = int(time.time())
+    claimed_by = [str(x) for x in (ch.get("claimed_by") or [])]
     return {
         "chest": {
             "id": ch["id"],
@@ -382,8 +402,8 @@ def duo_serialize(uid, ch):
             "b_taps": ch["b_taps"],
             "b_trades": ch["b_trades"],
             "remaining_sec": max(0, int(ch["expires_at"]) - now),
-            "claimed_by": list(ch.get("claimed_by") or []),
-            "can_claim": ch["status"] == "ready" and uid not in (ch.get("claimed_by") or []),
+            "claimed_by": claimed_by,
+            "can_claim": ch["status"] == "ready" and uid not in claimed_by,
         }
     }
 
