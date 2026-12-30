@@ -860,7 +860,7 @@ try{ tg?.ready?.(); tg?.expand?.(); }catch{}
 
 let S={}, spinI={}, box={}, chal={}, achs=[], costs={}, bot='', channel='@ayoubhub';
 let homeMeta = {}, currentDuoChest = null, isMaintenance = false, adminFilter = 'all';
-let minWithdrawPts = 250000, pointsPerUsdt = 50000, fastWithdrawFeeRate = 0.02;
+let minWithdrawPts = 250000, pointsPerUsdt = 50000, dzdPerUsdt = 240, fastWithdrawFeeRate = 0.02;
 let pending=0, comboCount=0, lastComboReset=0, timer=null, angle=0, busy=false, flushing=false, tradeOpening=false;
 let tradeSyncing=false, settling=false, clockOffsetSec=0, lastDuoSync=0, turboShownAt=0, lastPriceSeen=null;
 let assets={}, tradePoll=null, tickUiPoll=null, candleTF=15, tradeDur=30, payouts={15:.7,30:.8,60:.9}, pendingTrades=[];
@@ -900,6 +900,7 @@ const isSelfTarget = v => {
  return Boolean(clean && ((meId && clean === meId) || (meUser && clean === meUser)));
 };
 const makeIdemKey = path => path + ':' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2,8);
+const makeReqId = () => 'req_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,7);
 
 async function copyTextSafe(txt){
  if (!txt) return false;
@@ -1076,7 +1077,8 @@ function errMsg(d){
  duo_not_ready:'لم يكتمل شرط الثنائي بعد', pending_partner:'بانتظار إكمال الصديق لشرط الصندوق',
  withdraw_save_failed:'تعذر حفظ طلب السحب، حاول مرة أخرى', maintenance:'البوت في وضع صيانة حالياً', banned:'الحساب محظور مؤقتاً',
  };
- return (d && d.message) || m[d && d.error] || 'تعذرت العملية';
+ const base = (d && d.message) || m[d && d.error] || 'تعذرت العملية';
+ return (d && d.requestId) ? `${base} (${d.requestId})` : base;
 }
 
 function toast(msg, kind='info'){
@@ -1086,7 +1088,7 @@ function toast(msg, kind='info'){
  el.style.borderColor = kind==='err' ? 'var(--err)' : kind==='ok' ? 'var(--ok)' : 'var(--accent)';
  el.style.display = 'block';
  clearTimeout(window._toastT);
- window._toastT = setTimeout(() => { el.style.display = 'none'; }, 2500);
+ window._toastT = setTimeout(() => { el.style.display = 'none'; }, 2600);
 }
 
 function page(p, btn, save=true){
@@ -1113,7 +1115,7 @@ async function api(path, body={}, method='POST', extraHeaders={}){
  const latTimer = setTimeout(() => { if ($('latencyBar')) $('latencyBar').style.display = 'block'; }, 1800);
  const to = setTimeout(() => ctrl.abort(), 9000);
  try{
- const headers = {'Content-Type':'application/json','X-Telegram-Init-Data':init(),...extraHeaders};
+ const headers = {'Content-Type':'application/json','X-Telegram-Init-Data':init(),'X-Request-ID':makeReqId(),...extraHeaders};
  const opts = {method, headers, signal:ctrl.signal};
  if (method !== 'GET') opts.body = JSON.stringify(body);
  const r = await fetch(path, opts);
@@ -1224,6 +1226,7 @@ function apply(d){
  if (d.admin && typeof d.admin.maintenance === 'boolean') isMaintenance = d.admin.maintenance;
  if (typeof d.minWithdraw === 'number' && d.minWithdraw > 0) minWithdrawPts = d.minWithdraw;
  if (typeof d.pointsPerUsdt === 'number' && d.pointsPerUsdt > 0) pointsPerUsdt = d.pointsPerUsdt;
+ if (typeof d.dzdPerUsdt === 'number' && d.dzdPerUsdt > 0) dzdPerUsdt = d.dzdPerUsdt;
  if (typeof d.fastWithdrawFeeRate === 'number' && d.fastWithdrawFeeRate >= 0) fastWithdrawFeeRate = d.fastWithdrawFeeRate;
  const cat = d.gameTopupCatalog || d.gameCatalog;
  if (cat && typeof cat === 'object'){ gameCatalog = cat; renderGamePackages(); }
@@ -1344,7 +1347,7 @@ function preview(){
  const fee = fast ? Math.floor(a * fastWithdrawFeeRate) : 0;
  const net = Math.max(0, a - fee);
  const u = net / pointsPerUsdt, normalU = a / pointsPerUsdt, diffU = Math.max(0, normalU - u);
- $('prev').textContent = u.toFixed(3)+' USDT' + ($('method').value==='ccp' ? ` (~${Math.round(u*240)} د.ج)` : '');
+ $('prev').textContent = u.toFixed(3)+' USDT' + ($('method').value==='ccp' ? ` (~${Math.round(u*dzdPerUsdt)} د.ج)` : '');
  if ($('wdFeeTxt')) $('wdFeeTxt').textContent = fee.toLocaleString();
  if ($('wdNetTxt')) $('wdNetTxt').textContent = net.toLocaleString();
  if ($('wdDiffTxt')) $('wdDiffTxt').textContent = fast ? `-${diffU.toFixed(3)} USDT` : '0.000 USDT';
@@ -1357,8 +1360,12 @@ function withdraw(){
  const fee=fast?Math.floor(amount*fastWithdrawFeeRate):0, net=Math.max(0,amount-fee);
  openModal('تأكيد طلب السحب',`<p class="muted">الطريقة: <b>${esc(method.toUpperCase())}</b><br/>الرسوم: <b>${fee.toLocaleString()}</b><br/>الصافي: <b>${(net/pointsPerUsdt).toFixed(3)} USDT</b></p>`,async()=>{
  closeModal();
+ const btn = $('wdBtn');
+ if (btn){ btn.disabled = true; btn.classList.add('busy'); }
+ try{
  const d = await post('/api/withdraw',{method,wallet,amount,fast},{idemKey:makeIdemKey('/api/withdraw')});
  if (d?.ok){ apply(d); renderHome({...homeMeta, ...d}); duoLoad(true); }
+ }finally{ if (btn){ btn.disabled = false; btn.classList.remove('busy'); } }
  });
 }
 
