@@ -31,6 +31,7 @@ from config import (
     DUO_LOCK,
     DZ,
     DZD_PER_USDT,
+    GAME_TOPUP_PACKAGES,
     MAX_OPEN_TRADES,
     MIN_ADS_FOR_WITHDRAW,
     MIN_REFS_FOR_WITHDRAW,
@@ -206,6 +207,7 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
             "channel": CHANNEL_USERNAME,
             "minWithdraw": MIN_WITHDRAW,
             "pointsPerUsdt": POINTS_PER_USDT,
+            "gameTopupCatalog": GAME_TOPUP_PACKAGES,
             "nextCheckinReward": next_checkin(u),
             "spin": spin_info(u),
             "mysteryBox": box_info(u),
@@ -1167,6 +1169,92 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
         save_user(target, users)
         audit(uid, "ban", {"to": to_uid, "banned": target["banned"]})
         h.reply(u, users, {"message": ("🚫 حظر " if target["banned"] else "✅ رفع الحظر عن ") + display_user(target, to_uid)})
+        return True
+
+    if path == "/api/game-topup":
+        game = str(body.get("game") or "").strip().lower()
+        pkg_id = str(body.get("package_id") or "").strip()
+        player_id = str(body.get("player_id") or "").strip()
+        server_zone = str(body.get("server") or "").strip()[:32]
+
+        g_cfg = GAME_TOPUP_PACKAGES.get(game)
+        pkg = (g_cfg or {}).get("packages", {}).get(pkg_id)
+        if not g_cfg or not pkg or len(player_id) < 4 or len(player_id) > 32:
+            h.fail(u, "invalid_game_order")
+            return True
+
+        cost = int(pkg["cost"])
+        if int(u.get("balance") or 0) < cost:
+            h.fail(u, "insufficient_balance")
+            return True
+        if int(u.get("totalAdsWatched") or 0) < MIN_ADS_FOR_WITHDRAW:
+            h.fail(u, "ads_requirement_not_met")
+            return True
+
+        order_id = f"gt_{uuid.uuid4().hex}"
+        idem_rpc = idem_key or f"{uid}:game:{game}:{pkg_id}:{player_id}:{int(time.time()) // 30}"
+        item = {
+            "id": order_id,
+            "type": "game_topup",
+            "user_id": uid,
+            "user_name": display_user(u, str(uid)),
+            "username": u.get("username") or "",
+            "game": game,
+            "game_name": g_cfg["name"],
+            "package_id": pkg_id,
+            "package_label": pkg["label"],
+            "player_id": player_id,
+            "server": server_zone,
+            "method": f"game_{game}",
+            "wallet": player_id,
+            "amount": cost,
+            "status": "pending",
+            "created_at": int(time.time()),
+        }
+
+        if supa_on():
+            ok_rpc, rpc_res = supa_rpc("request_withdraw_rpc", {
+                "p_withdraw_id": order_id,
+                "p_user_id": str(uid),
+                "p_amount": cost,
+                "p_method": f"game_{game}",
+                "p_address": player_id,
+                "p_idempotency_key": str(idem_rpc),
+            })
+            rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
+            if not ok_rpc or not rpc_data.get("ok"):
+                err_msg = rpc_data.get("error") or "game_topup_rpc_failed"
+                tg_send(ADMIN_ID, f"⚠️ فشل RPC شحن لعبة: {order_id} | {err_msg}")
+                h.fail(u, err_msg)
+                return True
+            new_bal = rpc_data.get("balance")
+            u["balance"] = int(new_bal) if new_bal is not None else max(0, int(u["balance"]) - cost)
+            log_move(u, -cost, f"شحن {g_cfg['name']} ({pkg['label']})")
+            save_withdraw(item)
+        else:
+            prev_bal = int(u["balance"])
+            u["balance"] = prev_bal - cost
+            log_move(u, -cost, f"شحن {g_cfg['name']} ({pkg['label']})")
+            if not save_withdraw(item):
+                u["balance"] = prev_bal
+                if u.get("ledger"):
+                    u["ledger"].pop(0)
+                save_user(u, users)
+                h.fail(u, "topup_save_failed")
+                return True
+
+        audit(uid, "game_topup_request", {"id": order_id, "game": game, "package_id": pkg_id, "amount": cost})
+        if ADMIN_ID and BOT_TOKEN:
+            msg_admin = (
+                f"🎮 طلب شحن لعبة جديد\n"
+                f"اللاعب: {display_user(u, str(uid))}\n"
+                f"اللعبة: {g_cfg['name']} — {pkg['label']}\n"
+                f"ID: `{player_id}`" + (f" ({server_zone})" if server_zone else "") + "\n"
+                f"الخصم: {cost} نقطة"
+            )
+            threading.Thread(target=tg_send, args=(ADMIN_ID, msg_admin), daemon=True).start()
+
+        h.reply(u, users, {"order": item, "message": f"تم إرسال طلب شحن {pkg['label']} ✅"}, idem_key=idem_key)
         return True
 
     if path == "/api/withdraw":
