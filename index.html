@@ -616,21 +616,6 @@ body.lite *{animation:none!important;transition:none!important}
  </div>
 
  <div class="card">
- <h3>🧩 مهام متسلسلة وتحديات</h3>
- <p class="muted" id="questTxt"></p>
- <button class="btn" id="questBtn" onclick="post('/api/quest/claim')">استلام المرحلة</button>
- <div class="grid2" style="margin-top:8px">
- <button class="btn sec" onclick="post('/api/weekly-wheel')">🎡 عجلة أسبوعية</button>
- <button class="btn sec" onclick="post('/api/challenge7/claim')">📦 تحدي 7 أيام +400</button>
- <button class="btn sec" onclick="post('/api/tournament/claim')">🏆 جائزة البطولة</button>
- <button class="btn sec" onclick="post('/api/partner/claim')">🤝 مهمة شريك +200</button>
- <button class="btn sec" onclick="challengeFriend()">⚔️ تحدي صديق</button>
- <button class="btn sec" onclick="acceptChallenge()">✅ قبول تحدي</button>
- </div>
- <button class="btn sec" style="margin-top:8px" onclick="post('/api/challenge/settle')">🏁 إنهاء التحدي</button>
- </div>
-
- <div class="card">
  <div class="row"><h3>🎡 عجلة الحظ</h3><span>لفات <b id="spins">1</b></span></div>
  <p class="muted">كل 5 لفات مكافأة إضافية بإعلان (<span id="mile">0/5</span>)</p>
  <div class="wheelWrap">
@@ -1730,8 +1715,6 @@ function challengeCreate(){
  });
 }
 function challengeAccept(){ openModal('قبول تحدي',`<input id="mCode" placeholder="كود التحدي"/>`,async()=>{ const code=$('mCode').value.trim(); closeModal(); if(!code) return; const d=await api('/api/challenge/accept',{code}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err'); }); }
-function challengeFriend(){ challengeCreate(); }
-function acceptChallenge(){ openModal('✅ قبول تحدي صديق',`<input id="mFrom" placeholder="ID من تحداك"/>`,async()=>{ const from=$('mFrom').value.trim(); closeModal(); if(!from) return; const d=await api('/api/challenge/accept',{from}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err'); }); }
 function gift(){
  openModal('🎁 إرسال هدية',`<input id="mTo" placeholder="ID الصديق أو @username"/><input id="mAmt" type="number" value="50" min="10" placeholder="عدد النقاط"/><div class="muted" style="margin-top:6px">الحد الأدنى 10 نقاط · رصيدك الحالي: ${(S.balance||0).toLocaleString()}</div>`,async()=>{
  const rawTo = ($('mTo').value || '').trim(), amount = Math.floor(+($('mAmt').value || 0));
