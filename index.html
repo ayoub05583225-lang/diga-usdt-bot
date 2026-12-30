@@ -22,19 +22,28 @@
  --ok:#4ade80;
  --err:#f87171;
  --warn:#f59e0b;
- --radius:22px;
+ --radius:20px;
 }
+[data-theme="nebula"]{ --bg:#120618; --surface:#1d0d29; --surface-2:#2a133b; --accent:#ec4899; --accent-2:#a855f7; }
+[data-theme="matrix"]{ --bg:#04110a; --surface:#0a1f14; --surface-2:#102e1e; --accent:#10b981; --accent-2:#22c55e; }
+[data-theme="solar"]{
+ --bg:#f4f6fb; --surface:#ffffff; --surface-2:#eef2ff;
+ --text:#0f172a; --muted:#475569; --border:rgba(15,23,42,.13);
+ --accent:#4f46e5; --accent-2:#0284c7;
+}
+[data-theme="void"]{ --bg:#030305; --surface:#0d0d12; --surface-2:#16161f; --accent:#e2e8f0; --accent-2:#64748b; }
+
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{
  margin:0;
  background:
- radial-gradient(650px 420px at 85% -5%,rgba(124,58,237,.24),transparent 60%),
- radial-gradient(520px 380px at 10% 15%,rgba(34,211,238,.16),transparent 60%),
+ radial-gradient(650px 420px at 85% -5%,color-mix(in srgb,var(--accent-2) 24%,transparent),transparent 60%),
+ radial-gradient(520px 380px at 10% 15%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 60%),
  var(--bg);
  color:var(--text);
  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
- padding-bottom:96px;
+ padding-bottom:108px;
  -webkit-tap-highlight-color:transparent;
 }
 button,input,select{font-family:inherit}
@@ -46,17 +55,18 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
  text-align:center;padding:7px 12px;font-weight:800;font-size:12px;display:none;
 }
 #offlineBar{background:#dc2626;color:#fff}
-#latencyBar{background:rgba(245,158,11,.92);color:#090b16;z-index:1190}
+#latencyBar{background:rgba(245,158,11,.94);color:#090b16;z-index:1190}
 
 .top{
  position:sticky;top:0;z-index:30;
  display:flex;align-items:center;justify-content:space-between;gap:8px;
- padding:12px 14px;
- background:rgba(7,8,18,.86);backdrop-filter:blur(14px);
+ padding:10px 12px;
+ background:color-mix(in srgb,var(--bg) 90%,transparent);
+ backdrop-filter:blur(12px);
  border-bottom:1px solid var(--border);
  overflow:hidden;white-space:nowrap;
 }
-.brand{display:flex;align-items:center;gap:8px;font-weight:900;font-size:16px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:900;font-size:15px}
 .brand i{
  display:inline-flex;width:28px;height:28px;border-radius:10px;
  align-items:center;justify-content:center;font-style:normal;
@@ -65,25 +75,25 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .top-actions{display:flex;align-items:center;gap:6px;min-width:0}
 .icon-btn{
  background:var(--surface-2);border:1px solid var(--border);color:var(--text);
- border-radius:12px;min-width:36px;height:36px;padding:0 8px;font-size:14px;flex-shrink:0;
+ border-radius:12px;min-width:34px;height:34px;padding:0 8px;font-size:13px;flex-shrink:0;
 }
 #avatarWrap{
- position:relative;width:32px;height:32px;border-radius:50%;padding:2px;
+ position:relative;width:30px;height:30px;border-radius:50%;padding:2px;
  background:conic-gradient(var(--accent) var(--xp,0%),rgba(255,255,255,.14) 0);
  display:none;flex-shrink:0;
 }
 #avatar{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 
-.wrap{max-width:460px;margin:0 auto;padding:12px 12px 24px}
-.page{display:none;padding-bottom:110px}
-.page.active{display:block;animation:fadeIn .22s ease}
-@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:0;transform:none}}
+.wrap{max-width:460px;margin:0 auto;padding:10px 12px 24px}
+.page{display:none;padding-bottom:116px}
+.page.active{display:block;animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 
 .card{
- background:linear-gradient(165deg,rgba(23,26,51,.92),rgba(13,15,31,.95));
+ background:linear-gradient(165deg,var(--surface-2),var(--surface));
  border:1px solid var(--border);border-radius:var(--radius);
- padding:16px;margin-bottom:12px;
- box-shadow:0 14px 34px rgba(0,0,0,.38);
+ padding:14px;margin-bottom:12px;
+ box-shadow:0 12px 28px rgba(0,0,0,.28);
 }
 .card h3{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px}
 .card h3::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent)}
@@ -93,49 +103,44 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 
 .bal{
- font-size:44px;font-weight:900;text-align:center;line-height:1.15;
+ font-size:42px;font-weight:900;text-align:center;line-height:1.15;
  margin:8px 0 10px;font-variant-numeric:tabular-nums;
- background:linear-gradient(180deg,#fff,#a5f3fc 60%,var(--accent));
+ background:linear-gradient(180deg,var(--text),color-mix(in srgb,var(--accent) 75%,#fff));
  -webkit-background-clip:text;background-clip:text;color:transparent;
 }
 .btn{
- position:relative;overflow:hidden;width:100%;min-height:46px;border:0;
- border-radius:16px;padding:11px 14px;font-weight:900;font-size:14px;
- background:linear-gradient(135deg,var(--accent),#3b82f6 55%,var(--accent-2));
+ position:relative;overflow:hidden;width:100%;min-height:44px;border:0;
+ border-radius:15px;padding:10px 13px;font-weight:900;font-size:13px;
+ background:linear-gradient(135deg,var(--accent),var(--accent-2));
  color:#050814;transition:transform .12s,opacity .15s;
 }
 .btn:active{transform:scale(.97)}
 .btn:disabled{opacity:.42;cursor:not-allowed}
 .btn.busy{opacity:.65;pointer-events:none}
-.btn.sec{
- background:var(--surface-2);color:var(--text);
- border:1px solid var(--border);
-}
+.btn.sec{background:var(--surface-2);color:var(--text);border:1px solid var(--border)}
+
 .chip{
  background:rgba(255,255,255,.04);border:1px solid var(--border);
- border-radius:14px;padding:9px 8px;text-align:center;font-size:11px;
+ border-radius:13px;padding:8px;text-align:center;font-size:11px;
 }
 .chip.ok-chip{border-color:rgba(74,222,128,.45);background:rgba(74,222,128,.1);color:#bbf7d0}
 .chip.warn-chip{border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.1);color:#fde68a}
+
 input,select{
- width:100%;padding:12px 13px;border-radius:14px;
- border:1px solid var(--border);background:#0b0d1d;color:var(--text);
+ width:100%;padding:11px 12px;border-radius:13px;
+ border:1px solid var(--border);background:rgba(7,8,18,.65);color:var(--text);
  margin:6px 0;font-variant-numeric:tabular-nums;
 }
 input.invalid-field{border-color:rgba(248,113,113,.75)}
-.bar{height:10px;background:rgba(255,255,255,.09);border-radius:99px;overflow:hidden}
-.fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .4s ease}
+.bar{height:9px;background:rgba(255,255,255,.09);border-radius:99px;overflow:hidden}
+.fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .35s ease}
 
 .pkg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 10px}
 .pkg-card{
  position:relative;text-align:center;padding:10px 6px;border-radius:14px;
  background:rgba(255,255,255,.03);border:1px solid var(--border);
- transition:border-color .15s,background .15s,transform .12s;
 }
-.pkg-card.selected{
- border-color:var(--accent);background:rgba(34,211,238,.12);
- box-shadow:0 0 0 1px rgba(34,211,238,.35);
-}
+.pkg-card.selected{border-color:var(--accent);background:rgba(34,211,238,.12)}
 .pkg-card.locked{opacity:.65}
 .pkg-card b{display:block;font-size:13px}
 .pkg-card small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
@@ -151,42 +156,35 @@ input.invalid-field{border-color:rgba(248,113,113,.75)}
  background:conic-gradient(var(--accent) var(--combo,0%),rgba(255,255,255,.08) 0);
  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));
  mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));
- transition:background .15s ease;
 }
 .coin{
- position:relative;z-index:2;display:block;margin:12px auto;width:164px;height:164px;border-radius:50%;
- border:3px solid rgba(255,255,255,.28);font-size:70px;
- background:radial-gradient(circle at 32% 26%,#ecfeff,var(--accent) 36%,#3b82f6 70%,var(--accent-2));
- box-shadow:0 12px 0 #1e1b4b,0 24px 44px rgba(34,211,238,.25);
- transition:transform .1s,box-shadow .25s;
+ position:relative;z-index:2;display:block;margin:12px auto;width:162px;height:162px;border-radius:50%;
+ border:3px solid rgba(255,255,255,.28);font-size:68px;
+ background:radial-gradient(circle at 32% 26%,#ecfeff,var(--accent) 38%,var(--accent-2) 85%);
+ box-shadow:0 10px 0 #1e1b4b,0 20px 36px rgba(0,0,0,.35);
+ transition:transform .1s;
 }
-.coin.turbo-active{
- box-shadow:0 0 0 4px rgba(34,211,238,.65),0 0 36px rgba(124,58,237,.65),0 12px 0 #1e1b4b;
-}
-.coin.turbo-active.settled-glow{
- box-shadow:0 0 0 2px rgba(34,211,238,.35),0 12px 0 #1e1b4b,0 18px 28px rgba(34,211,238,.18);
-}
-.coin:active{transform:translateY(6px) scale(.96);box-shadow:0 5px 0 #1e1b4b}
+.coin.turbo-active{box-shadow:0 0 0 3px rgba(34,211,238,.65),0 10px 0 #1e1b4b}
+.coin:active{transform:translateY(5px) scale(.96)}
 .tap-float{
  position:absolute;pointer-events:none;font-weight:900;font-size:18px;
- color:#fef08a;text-shadow:0 2px 10px rgba(0,0,0,.8);
- animation:floatUp .75s ease-out forwards;z-index:5;
+ color:#fef08a;text-shadow:0 2px 8px rgba(0,0,0,.8);
+ animation:floatUp .7s ease-out forwards;z-index:5;
 }
 @keyframes floatUp{
- 0%{opacity:1;transform:translateY(0) scale(.9)}
- 100%{opacity:0;transform:translateY(-54px) scale(1.15)}
+ 0%{opacity:1;transform:translateY(0) scale(.92)}
+ 100%{opacity:0;transform:translateY(-50px) scale(1.12)}
 }
 
 .quick-next{
  display:flex;align-items:center;justify-content:space-between;gap:10px;
- padding:10px 12px;border-radius:16px;margin-bottom:12px;
+ padding:9px 12px;border-radius:15px;margin-bottom:10px;
  background:rgba(34,211,238,.08);border:1px solid rgba(34,211,238,.28);font-size:12px;
 }
 .empty-state{
- text-align:center;padding:14px 10px;border-radius:14px;
+ text-align:center;padding:13px 10px;border-radius:13px;
  background:rgba(255,255,255,.03);border:1px dashed var(--border);
 }
-
 .badge-hot{
  display:inline-block;padding:2px 7px;border-radius:99px;font-size:10px;font-weight:900;
  background:rgba(34,211,238,.16);color:var(--accent);border:1px solid rgba(34,211,238,.35);
@@ -198,37 +196,44 @@ input.invalid-field{border-color:rgba(248,113,113,.75)}
 }
 
 .sticky-trade{
- position:sticky;top:62px;z-index:22;display:none;
+ position:sticky;top:56px;z-index:22;display:none;
  align-items:center;justify-content:space-between;gap:10px;
- padding:9px 12px;margin-bottom:8px;border-radius:16px;
- background:rgba(12,16,34,.92);backdrop-filter:blur(12px);
- border:1px solid rgba(34,211,238,.45);box-shadow:0 10px 24px rgba(0,0,0,.45);
- font-size:12px;
+ padding:8px 12px;margin-bottom:8px;border-radius:15px;
+ background:rgba(12,16,34,.95);border:1px solid rgba(34,211,238,.45);font-size:12px;
 }
 .sticky-trade.active{display:flex}
-.sticky-trade.pnl-up{border-color:rgba(74,222,128,.55)}
-.sticky-trade.pnl-down{border-color:rgba(248,113,113,.55)}
+.sticky-trade.pnl-up{border-color:rgba(74,222,128,.6)}
+.sticky-trade.pnl-down{border-color:rgba(248,113,113,.6)}
 .sticky-trade .mini-close{
  background:rgba(255,255,255,.08);border:1px solid var(--border);
- color:var(--text);border-radius:10px;min-height:36px;padding:5px 10px;font-size:11px;font-weight:800;
+ color:var(--text);border-radius:10px;min-height:34px;padding:4px 10px;font-size:11px;font-weight:800;
 }
 
-.price-flash-up{color:var(--ok)!important;text-shadow:0 0 14px rgba(74,222,128,.45)}
-.price-flash-down{color:var(--err)!important;text-shadow:0 0 14px rgba(248,113,113,.45)}
-.risk-meter{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:11px}
-.risk-track{flex:1;height:4px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
+.price-flash-up{color:var(--ok)!important}
+.price-flash-down{color:var(--err)!important}
+.risk-meter{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11px}
+.risk-track{flex:1;height:5px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
 .risk-fill{height:100%;width:0;border-radius:99px;background:var(--ok);transition:width .2s,background .2s}
 .recenter-btn{
- position:absolute;top:10px;inset-inline-start:10px;z-index:5;display:none;
+ position:absolute;top:8px;inset-inline-start:8px;z-index:5;display:none;
  background:rgba(15,23,42,.92);border:1px solid var(--accent);color:var(--text);
  border-radius:99px;padding:5px 10px;font-size:11px;font-weight:800;
 }
 #focusExitBtn{
- position:fixed;top:14px;inset-inline-end:14px;z-index:1250;display:none;
- background:rgba(15,23,42,.88);border:1px solid var(--border);color:var(--text);
- border-radius:99px;padding:8px 14px;font-size:12px;font-weight:800;backdrop-filter:blur(8px);
+ position:fixed;top:12px;inset-inline-end:12px;z-index:1250;display:none;
+ background:rgba(15,23,42,.9);border:1px solid var(--border);color:var(--text);
+ border-radius:99px;padding:8px 14px;font-size:12px;font-weight:800;
 }
 body.focus[data-page=trade] #focusExitBtn{display:inline-flex;align-items:center;gap:6px}
+
+.dur-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.dur-btn{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+ min-height:44px;padding:6px 4px;border-radius:13px;font-weight:900;font-size:12px;
+ background:var(--surface-2);color:var(--text);border:1px solid var(--border);
+}
+.dur-btn:not(.sec){background:linear-gradient(135deg,var(--accent-2),var(--accent));color:#fff;border-color:transparent}
+.dur-btn small{font-size:10px;opacity:.9;font-weight:800}
 
 .wd-timeline{display:flex;gap:6px;margin-top:6px;font-size:10px}
 .wd-timeline span{flex:1;padding:3px 6px;border-radius:99px;text-align:center;background:rgba(255,255,255,.05);color:var(--muted)}
@@ -237,39 +242,19 @@ body.focus[data-page=trade] #focusExitBtn{display:inline-flex;align-items:center
 
 .duo-meter{display:grid;gap:6px;margin-top:8px}
 .duo-label{display:flex;justify-content:space-between;font-size:12px}
-.duo-status-pill{
- padding:3px 9px;border-radius:99px;font-size:11px;font-weight:800;
- background:rgba(255,255,255,.08);border:1px solid var(--border);
-}
-.id-bar{
- display:flex;align-items:center;justify-content:space-between;gap:8px;
- padding:8px 10px;border-radius:12px;margin-bottom:10px;
- background:rgba(255,255,255,.04);border:1px solid var(--border);font-size:12px;
-}
-
-.wd-preview-box{
- margin:8px 0;padding:10px 12px;border-radius:14px;
- background:rgba(255,255,255,.04);border:1px solid var(--border);font-size:12px;
-}
-.elig-fix{
- margin-top:8px;padding:9px 11px;border-radius:12px;display:none;
- background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);font-size:12px;
-}
-.hist-section-title{
- margin:10px 0 6px;font-size:12px;font-weight:800;color:var(--text);
- display:flex;align-items:center;justify-content:space-between;
-}
-.reason-box{
- margin-top:6px;padding:6px 9px;border-radius:10px;font-size:11px;
- background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.35);color:#fecaca;
-}
+.duo-status-pill{padding:3px 9px;border-radius:99px;font-size:11px;font-weight:800;background:rgba(255,255,255,.08);border:1px solid var(--border)}
+.id-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;margin-bottom:10px;background:rgba(255,255,255,.04);border:1px solid var(--border);font-size:12px}
+.wd-preview-box{margin:8px 0;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--border);font-size:12px}
+.elig-fix{margin-top:8px;padding:9px 11px;border-radius:12px;display:none;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);font-size:12px}
+.hist-section-title{margin:10px 0 6px;font-size:12px;font-weight:800;color:var(--text);display:flex;align-items:center;justify-content:space-between}
+.reason-box{margin-top:6px;padding:6px 9px;border-radius:10px;font-size:11px;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.35);color:#fecaca}
 
 .task{
  display:flex;align-items:center;justify-content:space-between;gap:10px;
- padding:11px 12px;border-radius:15px;margin-bottom:8px;
+ padding:10px 12px;border-radius:14px;margin-bottom:8px;
  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);
 }
-.task button{width:auto;min-height:38px;padding:7px 14px;font-size:12px}
+.task button{width:auto;min-height:36px;padding:6px 13px;font-size:12px}
 .top1{border-color:rgba(245,158,11,.55);background:rgba(245,158,11,.12)}
 .top2{border-color:rgba(226,232,240,.4);background:rgba(226,232,240,.08)}
 .top3{border-color:rgba(180,83,9,.45);background:rgba(180,83,9,.12)}
@@ -278,110 +263,111 @@ body.focus[data-page=trade] #focusExitBtn{display:inline-flex;align-items:center
 .ticker{
  overflow:hidden;white-space:nowrap;border-radius:99px;
  border:1px solid var(--border);background:rgba(255,255,255,.04);
- padding:7px 12px;margin-bottom:12px;font-size:12px;color:var(--muted);
+ padding:6px 12px;margin-bottom:10px;font-size:12px;color:var(--muted);
 }
 .ticker span{display:inline-block;padding-inline-start:100%;animation:tick 22s linear infinite}
 @keyframes tick{to{transform:translateX(-100%)}}
 
 .stats3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
-.stats3 div{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:14px;padding:9px 6px;text-align:center}
-.stats3 b{display:block;font-size:16px}
+.stats3 div{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:13px;padding:8px 6px;text-align:center}
+.stats3 b{display:block;font-size:15px}
 .streakDots{display:flex;gap:6px;justify-content:center;margin:8px 0}
 .streakDots i{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.15)}
-.streakDots i.on{background:var(--accent);box-shadow:0 0 10px var(--accent)}
+.streakDots i.on{background:var(--accent)}
 
-.wheelWrap{position:relative;width:242px;margin:12px auto}
+.wheelWrap{position:relative;width:236px;margin:12px auto}
 .wheelPointer{position:absolute;top:-6px;left:50%;transform:translateX(-50%);z-index:3;font-size:24px;color:#e879f9}
 .wheel{
- position:relative;width:230px;height:230px;margin:0 auto;border-radius:50%;
+ position:relative;width:224px;height:224px;margin:0 auto;border-radius:50%;
  border:7px solid #1e1b4b;
  background:conic-gradient(#7c3aed 0 45deg,#0ea5e9 45deg 90deg,#10b981 90deg 135deg,#8b5cf6 135deg 180deg,#ef4444 180deg 225deg,#ec4899 225deg 270deg,#6366f1 270deg 315deg,#14b8a6 315deg);
  transition:transform 3.8s cubic-bezier(.16,.88,.22,1);
 }
 .wlab{position:absolute;top:50%;left:50%;margin:-10px 0 0 -16px;width:32px;text-align:center;font-size:12px;font-weight:900;color:#fff;text-shadow:0 1px 3px #000}
-.whub{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:56px;height:56px;border-radius:50%;background:var(--surface);border:2px solid var(--accent);display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--accent)}
+.whub{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;background:var(--surface);border:2px solid var(--accent);display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--accent)}
 
-.assetPills{display:flex;gap:7px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+.assetPills{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
 .assetPills::-webkit-scrollbar{display:none}
 .assetPills button{
  flex:0 0 auto;white-space:nowrap;
  border:1px solid var(--border);background:rgba(255,255,255,.04);
- color:var(--text);border-radius:99px;padding:8px 13px;font-weight:800;font-size:12px;
+ color:var(--text);border-radius:99px;padding:7px 12px;font-weight:800;font-size:12px;
 }
 .assetPills button.on{background:linear-gradient(135deg,var(--accent-2),var(--accent));color:#fff;border-color:transparent}
-#chart{width:100%;height:230px;border-radius:16px;background:#070914;border:1px solid var(--border);display:block;touch-action:none}
-#curve{width:100%;height:68px;border-radius:12px;background:#070914;border:1px solid var(--border);display:block;margin-top:8px}
-.trade-cta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.trade-cta button{min-height:60px;font-size:18px;border-radius:18px}
+#chart{width:100%;height:215px;border-radius:15px;background:#070914;border:1px solid var(--border);display:block;touch-action:none}
+#curve{width:100%;height:62px;border-radius:12px;background:#070914;border:1px solid var(--border);display:block;margin-top:8px}
+.trade-cta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.trade-cta button{min-height:58px;font-size:17px;border-radius:16px}
 #buyBtn{background:linear-gradient(135deg,#4ade80,#16a34a);color:#04150a}
 #sellBtn{background:linear-gradient(135deg,#f87171,#dc2626);color:#1a0505}
-.trade-cta small{display:block;font-size:11px;font-weight:800;opacity:.9;direction:ltr;unicode-bidi:isolate}
+.trade-cta small{display:block;font-size:11px;font-weight:800;opacity:.92;direction:ltr;unicode-bidi:isolate}
 
 .bankCard{
  background:linear-gradient(135deg,#312e81,#0e7490 65%,#155e75);
- border-radius:22px;padding:18px;margin-bottom:12px;
- box-shadow:0 16px 36px rgba(0,0,0,.45);
+ border-radius:20px;padding:18px;margin-bottom:12px;color:#fff;
+ box-shadow:0 14px 32px rgba(0,0,0,.38);
 }
 .chipSim{width:42px;height:30px;border-radius:7px;background:linear-gradient(135deg,#e2e8f0,#94a3b8);margin:12px 0}
 
 .nav{
- position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);
- z-index:900;display:flex;gap:4px;padding:6px;border-radius:22px;
- background:rgba(12,14,28,.92);backdrop-filter:blur(16px);
- border:1px solid var(--border);box-shadow:0 16px 40px rgba(0,0,0,.6);
+ position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);
+ z-index:900;display:flex;gap:4px;padding:6px;border-radius:20px;
+ background:color-mix(in srgb,var(--surface) 94%,transparent);
+ backdrop-filter:blur(14px);
+ border:1px solid var(--border);box-shadow:0 14px 34px rgba(0,0,0,.5);
 }
 .nav button{
  position:relative;flex:1;background:none;border:0;color:var(--muted);
- padding:8px 2px;border-radius:16px;font-weight:800;font-size:11px;
+ padding:7px 2px;border-radius:14px;font-weight:800;font-size:11px;
 }
 .nav button.active{color:#fff;background:linear-gradient(135deg,var(--accent-2),var(--accent))}
-.nav svg{width:19px;height:19px;display:block;margin:0 auto 2px;stroke:currentColor;fill:none;stroke-width:2}
+.nav svg{width:18px;height:18px;display:block;margin:0 auto 2px;stroke:currentColor;fill:none;stroke-width:2}
 .notifDot{position:absolute;top:5px;inset-inline-end:14px;width:8px;height:8px;border-radius:50%;background:var(--err);display:none}
 
 .toast{
- position:fixed;top:64px;left:50%;transform:translateX(-50%);
+ position:fixed;top:60px;left:50%;transform:translateX(-50%);
  background:var(--surface-2);border:1px solid var(--accent);color:var(--text);
  padding:9px 16px;border-radius:99px;display:none;z-index:1100;
- font-size:12px;font-weight:800;white-space:nowrap;box-shadow:0 10px 28px rgba(0,0,0,.5);
+ font-size:12px;font-weight:800;white-space:nowrap;box-shadow:0 10px 26px rgba(0,0,0,.45);
 }
 #randomBox{
  display:none;position:fixed;bottom:92px;inset-inline-end:14px;z-index:850;
- width:54px;height:54px;border-radius:50%;border:0;font-size:26px;
- background:linear-gradient(135deg,#f472b6,var(--accent-2));box-shadow:0 10px 24px rgba(0,0,0,.5);
+ width:52px;height:52px;border-radius:50%;border:0;font-size:25px;
+ background:linear-gradient(135deg,#f472b6,var(--accent-2));
 }
 #achPop{
  position:fixed;top:14px;left:12px;right:12px;z-index:1150;
  background:linear-gradient(135deg,#312e81,#0e7490);border:1px solid var(--border);
- border-radius:18px;padding:13px;text-align:center;font-weight:900;
- transform:translateY(-140%);transition:transform .4s ease;
+ border-radius:18px;padding:13px;text-align:center;font-weight:900;color:#fff;
+ transform:translateY(-140%);transition:transform .35s ease;
 }
 #achPop.show{transform:none}
 
 .modal-backdrop{
  position:fixed;inset:0;z-index:1300;background:rgba(4,5,12,.78);
- backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:18px;
+ display:none;align-items:center;justify-content:center;padding:18px;
 }
 .modal-backdrop.open{display:flex}
 .modal-box{
  width:100%;max-width:400px;background:var(--surface);border:1px solid var(--border);
- border-radius:22px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.65);
+ border-radius:20px;padding:18px;box-shadow:0 22px 54px rgba(0,0,0,.6);
 }
-.setRow{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.setRow{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
 .theme-swatches{display:flex;gap:6px;margin-top:8px}
-.swatch{flex:1;height:24px;border-radius:9px;border:1px solid rgba(255,255,255,.22)}
+.swatch{flex:1;height:22px;border-radius:9px;border:1px solid rgba(255,255,255,.22)}
 .signature{text-align:center;color:var(--muted);font-size:11px;padding:10px 0}
 body.focus[data-page=trade] .top,body.focus[data-page=trade] .nav,body.focus[data-page=trade] .sticky-trade{display:none}
 body.focus[data-page=trade] #p-trade .card:not(:first-child){display:none}
-body.lite *{animation:none!important;transition:none!important}
+body.lite *{animation:none!important;transition:none!important;backdrop-filter:none!important}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
-<body data-page="home">
+<body data-page="home" data-theme="holo">
 <div id="offlineBar">لا يوجد اتصال بالإنترنت، سنعيد المحاولة تلقائياً</div>
 <div id="latencyBar">بطء في الشبكة — جاري مزامنة الطلبات…</div>
 <button id="focusExitBtn" onclick="document.body.classList.remove('focus')">✕ خروج من التركيز</button>
-<div id="splash" style="position:fixed;inset:0;background:#070812;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1400;transition:opacity .4s">
- <div style="font-size:42px;font-weight:900;background:linear-gradient(90deg,var(--accent),#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent">DiGa</div>
+<div id="splash" style="position:fixed;inset:0;background:#070812;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1400;transition:opacity .35s">
+ <div style="font-size:42px;font-weight:900;background:linear-gradient(90deg,#22d3ee,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent">DiGa</div>
  <div class="muted">2127</div>
 </div>
 <div id="announce" class="chip" style="display:none;margin:8px 12px 0;min-height:34px"></div>
@@ -448,10 +434,9 @@ body.lite *{animation:none!important;transition:none!important}
  <!-- الرئيسية -->
  <section class="page active" id="p-home">
  <div class="ticker"><span id="tickerTxt">🏆 آخر الرابحين يظهرون هنا</span></div>
-
  <div class="quick-next" id="quickNextCard">
  <span id="quickNextTxt">⚡ أسرع مهمة الآن: تسجيل الدخول اليومي</span>
- <button class="btn sec" id="quickNextBtn" onclick="quickNextAction()" style="width:auto;min-height:36px;padding:4px 12px;font-size:11px">ابدأ</button>
+ <button class="btn sec" id="quickNextBtn" onclick="quickNextAction()" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">ابدأ</button>
  </div>
 
  <div class="card" id="balCard">
@@ -461,7 +446,7 @@ body.lite *{animation:none!important;transition:none!important}
  <span>إعلانات اليوم <b id="ads" dir="ltr">0/20</b></span>
  <span>الحد الأدنى للسحب: <b id="homeMinWd">250,000</b></span>
  </div>
- <button class="btn" id="watchAdBtn" onclick="task('watch_ad')" style="min-height:52px;font-size:15px">📺 مشاهدة إعلان (+50)</button>
+ <button class="btn" id="watchAdBtn" onclick="task('watch_ad')" style="min-height:50px;font-size:15px">📺 مشاهدة إعلان (+50)</button>
 
  <div class="stats3">
  <div><b id="todayEarn" dir="ltr">0</b><span class="muted">ربح اليوم</span></div>
@@ -590,7 +575,7 @@ body.lite *{animation:none!important;transition:none!important}
  </div>
  <div class="id-bar">
  <span class="muted">معرّفك للدعوة: <b id="duoMyId">--</b></span>
- <button class="btn sec" onclick="copyMyId()" style="width:auto;min-height:36px;padding:4px 12px;font-size:11px">نسخ ID</button>
+ <button class="btn sec" onclick="copyMyId()" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">نسخ ID</button>
  </div>
  <p class="muted" style="margin:0 0 10px">
  أكمل أنت وصديقك 100 ضغطة + صفقة واحدة خلال 24 ساعة لربح 150 نقطة لكل منكما.
@@ -629,14 +614,14 @@ body.lite *{animation:none!important;transition:none!important}
  <div class="wheelWrap">
  <div class="wheelPointer">▼</div>
  <div class="wheel" id="wheel">
- <span class="wlab" style="transform:rotate(22.5deg) translateY(-86px)">+10</span>
- <span class="wlab" style="transform:rotate(67.5deg) translateY(-86px)">+15</span>
- <span class="wlab" style="transform:rotate(112.5deg) translateY(-86px)">+25</span>
- <span class="wlab" style="transform:rotate(157.5deg) translateY(-86px)">+40</span>
- <span class="wlab" style="transform:rotate(202.5deg) translateY(-86px)">+80</span>
- <span class="wlab" style="transform:rotate(247.5deg) translateY(-86px)">+20</span>
- <span class="wlab" style="transform:rotate(292.5deg) translateY(-86px)">+12</span>
- <span class="wlab" style="transform:rotate(337.5deg) translateY(-86px)">+5</span>
+ <span class="wlab" style="transform:rotate(22.5deg) translateY(-84px)">+10</span>
+ <span class="wlab" style="transform:rotate(67.5deg) translateY(-84px)">+15</span>
+ <span class="wlab" style="transform:rotate(112.5deg) translateY(-84px)">+25</span>
+ <span class="wlab" style="transform:rotate(157.5deg) translateY(-84px)">+40</span>
+ <span class="wlab" style="transform:rotate(202.5deg) translateY(-84px)">+80</span>
+ <span class="wlab" style="transform:rotate(247.5deg) translateY(-84px)">+20</span>
+ <span class="wlab" style="transform:rotate(292.5deg) translateY(-84px)">+12</span>
+ <span class="wlab" style="transform:rotate(337.5deg) translateY(-84px)">+5</span>
  <span class="whub">DiGa</span>
  </div>
  </div>
@@ -694,7 +679,7 @@ body.lite *{animation:none!important;transition:none!important}
  <div class="row">
  <div>
  <div class="muted">رصيدك <b id="tradeBal">0</b></div>
- <div id="price" style="font-size:22px;font-weight:900;transition:color .25s,text-shadow .25s" dir="ltr">--</div>
+ <div id="price" style="font-size:22px;font-weight:900;transition:color .2s" dir="ltr">--</div>
  <div class="muted" id="payoutTxt" dir="ltr">العائد +80%</div>
  </div>
  <button class="icon-btn" id="favBtn" onclick="favAsset()">☆</button>
@@ -702,10 +687,10 @@ body.lite *{animation:none!important;transition:none!important}
 
  <div class="row" style="margin:8px 0 4px;flex-wrap:wrap">
  <div style="display:flex;gap:4px">
- <button class="btn tf" data-tf="15" onclick="setTF(15,this)" style="width:auto;min-height:36px;padding:4px 10px">15ث</button>
- <button class="btn sec tf" data-tf="30" onclick="setTF(30,this)" style="width:auto;min-height:36px;padding:4px 10px">30ث</button>
- <button class="btn sec tf" data-tf="60" onclick="setTF(60,this)" style="width:auto;min-height:36px;padding:4px 10px">1د</button>
- <button class="btn sec tf" data-tf="300" onclick="setTF(300,this)" style="width:auto;min-height:36px;padding:4px 10px">5د</button>
+ <button class="btn tf" data-tf="15" onclick="setTF(15,this)" style="width:auto;min-height:34px;padding:4px 10px">15ث</button>
+ <button class="btn sec tf" data-tf="30" onclick="setTF(30,this)" style="width:auto;min-height:34px;padding:4px 10px">30ث</button>
+ <button class="btn sec tf" data-tf="60" onclick="setTF(60,this)" style="width:auto;min-height:34px;padding:4px 10px">1د</button>
+ <button class="btn sec tf" data-tf="300" onclick="setTF(300,this)" style="width:auto;min-height:34px;padding:4px 10px">5د</button>
  </div>
  <div style="display:flex;gap:4px">
  <button class="icon-btn" id="lineBtn" onclick="toggleLine()">📈</button>
@@ -725,11 +710,11 @@ body.lite *{animation:none!important;transition:none!important}
  <div style="position:relative">
  <button class="recenter-btn" id="recenterBtn" onclick="recenterChart()">↩ آخر شمعة</button>
  <div id="resultPop" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:30px;font-weight:900;z-index:4;text-shadow:0 4px 18px #000"></div>
- <canvas id="chart" width="420" height="230"></canvas>
+ <canvas id="chart" width="420" height="215"></canvas>
  </div>
  <div class="row muted" style="margin-top:4px">
  <span><b style="color:#38bdf8">— MA7</b> · <b style="color:#f59e0b">— MA25</b></span>
- <span>خط الدخول أخضر/أحمر · انتهاء متقطع</span>
+ <span>خط الدخول أخضر/أحمر</span>
  </div>
 
  <div class="row" style="margin-top:8px">
@@ -748,13 +733,10 @@ body.lite *{animation:none!important;transition:none!important}
  <button class="btn sec" onclick="setAmt(Math.min(S.balance||0, 5000))" style="min-height:36px;padding:2px">الكل</button>
  </div>
 
- <div class="row" style="margin-top:8px">
- <span class="muted">المدة</span>
- <div style="display:flex;gap:5px">
- <button class="btn sec dur" onclick="setDur(15,this)" style="width:auto;min-height:36px;padding:5px 11px" dir="ltr">15ث +70%</button>
- <button class="btn dur" onclick="setDur(30,this)" style="width:auto;min-height:36px;padding:5px 11px" dir="ltr">30ث +80%</button>
- <button class="btn sec dur" onclick="setDur(60,this)" style="width:auto;min-height:36px;padding:5px 11px" dir="ltr">60ث +90%</button>
- </div>
+ <div class="dur-row">
+ <button type="button" class="dur-btn sec" data-dur="15" onclick="setDur(15,this)">15ث<small>+70%</small></button>
+ <button type="button" class="dur-btn" data-dur="30" onclick="setDur(30,this)">30ث<small>+80%</small></button>
+ <button type="button" class="dur-btn sec" data-dur="60" onclick="setDur(60,this)">60ث<small>+90%</small></button>
  </div>
 
  <div class="trade-cta">
@@ -773,7 +755,7 @@ body.lite *{animation:none!important;transition:none!important}
  </div>
 
  <div id="tradeDots" style="text-align:center;font-size:14px;margin:8px 0"></div>
- <canvas id="curve" width="420" height="68"></canvas>
+ <canvas id="curve" width="420" height="62"></canvas>
  <div id="pending"></div>
  <div id="tradeHistory"></div>
 
@@ -827,7 +809,6 @@ body.lite *{animation:none!important;transition:none!important}
  <button class="btn" id="wdBtn" onclick="withdraw()">إرسال طلب السحب</button>
  </div>
 
- <!-- شحن الألعاب (Free Fire / PES / PUBG) -->
  <div class="card" id="gameTopupCard">
  <h3>🎮 شحن الألعاب (Free Fire / PES / PUBG)</h3>
  <p class="muted">يتطلب إكمال شرط الإعلانات (50 إعلان) ويتم خصم النقاط عند إرسال الطلب.</p>
@@ -888,40 +869,20 @@ let soundOn = localStorage.getItem('digaSound') !== '0';
 let hapticOn = localStorage.getItem('digaHaptic') !== '0';
 let notifyOn = localStorage.getItem('digaNotify') !== '0';
 let _modalCallback = null;
+const _copyStore = new Map();
 
 const fallbackGameCatalog = {
  freefire: {
- name: "Free Fire (جواهر)",
- id_label: "Player ID (أرقام فقط)",
- pattern: /^\d{5,15}$/,
- popular: "ff_310",
- packages: {
- ff_100: { label: "100 جوهرة", cost: 60000 },
- ff_310: { label: "310 جوهرة", cost: 180000 },
- ff_520: { label: "520 جوهرة", cost: 300000 }
- }
+ name: "Free Fire (جواهر)", id_label: "Player ID (أرقام فقط)", pattern: /^\d{5,15}$/, popular: "ff_310",
+ packages: { ff_100:{label:"100 جوهرة",cost:60000}, ff_310:{label:"310 جوهرة",cost:180000}, ff_520:{label:"520 جوهرة",cost:300000} }
  },
  pes: {
- name: "eFootball / PES (كوينز)",
- id_label: "Konami ID / Game ID",
- pattern: /^[a-zA-Z0-9_-]{4,32}$/,
- popular: "pes_300",
- packages: {
- pes_130: { label: "130 كوينز", cost: 75000 },
- pes_300: { label: "300 كوينز", cost: 170000 },
- pes_1040: { label: "1040 كوينز", cost: 550000 }
- }
+ name: "eFootball / PES (كوينز)", id_label: "Konami ID / Game ID", pattern: /^[a-zA-Z0-9_-]{4,32}$/, popular: "pes_300",
+ packages: { pes_130:{label:"130 كوينز",cost:75000}, pes_300:{label:"300 كوينز",cost:170000}, pes_1040:{label:"1040 كوينز",cost:550000} }
  },
  pubg: {
- name: "PUBG Mobile (UC)",
- id_label: "Character ID (أرقام فقط)",
- pattern: /^\d{6,15}$/,
- popular: "pubg_325",
- packages: {
- pubg_60: { label: "60 UC", cost: 65000 },
- pubg_325: { label: "325 UC", cost: 320000 },
- pubg_660: { label: "660 UC", cost: 620000 }
- }
+ name: "PUBG Mobile (UC)", id_label: "Character ID (أرقام فقط)", pattern: /^\d{6,15}$/, popular: "pubg_325",
+ packages: { pubg_60:{label:"60 UC",cost:65000}, pubg_325:{label:"325 UC",cost:320000}, pubg_660:{label:"660 UC",cost:620000} }
  }
 };
 let gameCatalog = fallbackGameCatalog;
@@ -938,28 +899,39 @@ const isSelfTarget = v => {
  const meUser = String(S.username || '').replace(/^@/, '').toLowerCase();
  return Boolean(clean && ((meId && clean === meId) || (meUser && clean === meUser)));
 };
+const makeIdemKey = path => path + ':' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2,8);
 
 async function copyTextSafe(txt){
  if (!txt) return false;
- try{
- if (navigator.clipboard?.writeText){ await navigator.clipboard.writeText(txt); return true; }
- }catch{}
+ try{ if (navigator.clipboard?.writeText){ await navigator.clipboard.writeText(txt); return true; } }catch{}
  try{
  const ta = document.createElement('textarea');
  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
  document.body.appendChild(ta); ta.select();
- const ok = document.execCommand('copy');
- ta.remove();
- return ok;
+ const ok = document.execCommand('copy'); ta.remove(); return ok;
  }catch{ return false; }
+}
+function registerCopy(txt){
+ const k = 'c_' + Math.random().toString(36).slice(2,9);
+ _copyStore.set(k, String(txt||''));
+ return k;
+}
+async function copyByKey(k){
+ const txt = _copyStore.get(k) || '';
+ toast(await copyTextSafe(txt) ? 'تم النسخ ✅' : 'تعذر النسخ', txt ? 'ok' : 'err');
 }
 
 function hideSplash(){
  const sp = $('splash');
  if (!sp || sp.dataset.done) return;
- sp.dataset.done = '1';
- sp.style.opacity = '0';
- setTimeout(() => { try{ sp.remove(); }catch{} }, 420);
+ sp.dataset.done = '1'; sp.style.opacity = '0';
+ setTimeout(() => { try{ sp.remove(); }catch{} }, 360);
+}
+
+function applyTheme(themeId){
+ const allowed = ['holo','nebula','matrix','solar','void'];
+ const val = allowed.includes(themeId) ? themeId : 'holo';
+ document.body.dataset.theme = val;
 }
 
 function loadGamePrefs(){
@@ -980,11 +952,7 @@ function saveGamePrefs(){
  }catch{}
 }
 function onGameChange(){ renderGamePackages(); loadGamePrefs(); }
-function selectPkgCard(pkgId){
- const pkgEl = $('gtPkg');
- if (pkgEl) pkgEl.value = pkgId;
- renderGamePackages();
-}
+function selectPkgCard(pkgId){ const pkgEl = $('gtPkg'); if (pkgEl) pkgEl.value = pkgId; renderGamePackages(); }
 function renderGamePackages(){
  const gameEl = $('gtGame'), pkgEl = $('gtPkg'), cardsEl = $('gtPkgCards'), labelEl = $('gtIdLabel');
  if (!gameEl || !pkgEl) return;
@@ -996,14 +964,10 @@ function renderGamePackages(){
  pkgEl.innerHTML = entries.map(([id, info]) => `<option value="${esc(id)}">${esc(info.label)}</option>`).join('');
  const activeId = (g.packages && g.packages[prevVal]) ? prevVal : (g.popular || entries[0]?.[0] || '');
  pkgEl.value = activeId;
-
  if (cardsEl){
  const bal = S.balance || 0;
  cardsEl.innerHTML = entries.map(([id, info]) => {
- const cost = Number(info.cost || 0);
- const ok = bal >= cost;
- const isSel = id === activeId;
- const isPop = id === g.popular;
+ const cost = Number(info.cost || 0), ok = bal >= cost, isSel = id === activeId, isPop = id === g.popular;
  return `<button type="button" class="pkg-card ${isSel?'selected':''} ${ok?'':'locked'}" onclick="selectPkgCard('${esc(id)}')">
  ${isPop ? '<span class="pkg-tag">الأكثر طلباً</span>' : ''}
  <b>${esc(info.label)}</b>
@@ -1017,20 +981,15 @@ function validatePlayerId(game, playerId){
  const g = gameCatalog[game] || fallbackGameCatalog[game];
  return (g?.pattern || /^[a-zA-Z0-9_-]{4,32}$/).test(playerId);
 }
-
 async function submitGameTopup(){
  if (isMaintenance) return toast('البوت في وضع صيانة حالياً','err');
- const game = $('gtGame')?.value || 'freefire';
- const package_id = $('gtPkg')?.value || '';
- const player_id = ($('gtPlayerId')?.value || '').trim();
- const server = ($('gtServer')?.value || '').trim();
+ const game = $('gtGame')?.value || 'freefire', package_id = $('gtPkg')?.value || '';
+ const player_id = ($('gtPlayerId')?.value || '').trim(), server = ($('gtServer')?.value || '').trim();
  if (!validatePlayerId(game, player_id)){
  if ($('gtStatus')) $('gtStatus').textContent = 'صيغة ID غير مطابقة للعبة المختارة.';
  return toast('تحقق من صيغة ID اللاعب','err');
  }
- const g = gameCatalog[game] || fallbackGameCatalog[game];
- const pkg = g?.packages?.[package_id];
- const cost = Number(pkg?.cost || 0);
+ const g = gameCatalog[game] || fallbackGameCatalog[game], pkg = g?.packages?.[package_id], cost = Number(pkg?.cost || 0);
  if ((S.balance || 0) < cost){
  if ($('gtStatus')) $('gtStatus').textContent = 'رصيدك غير كافٍ لهذه الباقة.';
  return toast('الرصيد غير كافٍ','err');
@@ -1041,16 +1000,10 @@ async function submitGameTopup(){
  if (btn){ btn.disabled = true; btn.classList.add('busy'); }
  if ($('gtStatus')) $('gtStatus').textContent = 'جاري إرسال الطلب...';
  try{
- const d = await post('/api/game-topup',{game,package_id,player_id,server});
- if (d?.ok){
- saveGamePrefs();
- if ($('gtStatus')) $('gtStatus').textContent = d.message || 'تم إرسال طلب الشحن ✅';
- apply(d);
- renderHome({...homeMeta, ...d});
- } else if ($('gtStatus')) $('gtStatus').textContent = errMsg(d);
- }finally{
- if (btn){ btn.disabled = false; btn.classList.remove('busy'); }
- }
+ const d = await post('/api/game-topup',{game,package_id,player_id,server},{idemKey:makeIdemKey('/api/game-topup')});
+ if (d?.ok){ saveGamePrefs(); if ($('gtStatus')) $('gtStatus').textContent = d.message || 'تم إرسال طلب الشحن ✅'; apply(d); renderHome({...homeMeta, ...d}); }
+ else if ($('gtStatus')) $('gtStatus').textContent = errMsg(d);
+ }finally{ if (btn){ btn.disabled = false; btn.classList.remove('busy'); } }
  });
 }
 
@@ -1062,14 +1015,12 @@ function playTone(kind='ok'){
  if (!window._actx) window._actx = new AudioCtx();
  const ctx = window._actx;
  if (ctx.state === 'suspended') ctx.resume().catch(()=>{});
- const osc = ctx.createOscillator();
- const gain = ctx.createGain();
+ const osc = ctx.createOscillator(), gain = ctx.createGain();
  osc.type = kind === 'err' ? 'sawtooth' : 'triangle';
  osc.frequency.value = kind === 'ok' ? 660 : kind === 'err' ? 220 : 480;
- gain.gain.setValueAtTime(0.04, ctx.currentTime);
- gain.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + 0.14);
- osc.connect(gain); gain.connect(ctx.destination);
- osc.start(); osc.stop(ctx.currentTime + 0.15);
+ gain.gain.setValueAtTime(0.035, ctx.currentTime);
+ gain.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + 0.13);
+ osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.14);
  }catch{}
 }
 function vibe(type='impact'){
@@ -1091,22 +1042,15 @@ function vibe(type='impact'){
 })();
 
 document.addEventListener('visibilitychange', () => {
- if (document.hidden){
- clearInterval(tradePoll);
- clearInterval(tickUiPoll);
- if (pending) flush();
- } else if (document.body.dataset.page === 'trade'){
- tradeState();
- tradePoll = setInterval(tradeState, 1600);
- tickUiPoll = setInterval(tickTradeUi, 500);
+ if (document.hidden){ clearInterval(tradePoll); clearInterval(tickUiPoll); if (pending) flush(); }
+ else if (document.body.dataset.page === 'trade'){
+ tradeState(); tradePoll = setInterval(tradeState, 1600); tickUiPoll = setInterval(tickTradeUi, 500);
  }
 });
 
 function openModal(title, fieldsHtml, onConfirm){
- $('modalTitle').textContent = title;
- $('modalBody').innerHTML = fieldsHtml;
- _modalCallback = onConfirm;
- $('modalBackdrop').classList.add('open');
+ $('modalTitle').textContent = title; $('modalBody').innerHTML = fieldsHtml;
+ _modalCallback = onConfirm; $('modalBackdrop').classList.add('open');
 }
 function closeModal(){ $('modalBackdrop').classList.remove('open'); _modalCallback = null; }
 $('modalOk').onclick = () => { if (_modalCallback) _modalCallback(); };
@@ -1114,9 +1058,7 @@ $('modalBackdrop').addEventListener('click', e => { if (e.target === $('modalBac
 function openSettings(){ $('settingsModal').classList.add('open'); }
 function closeSettings(){ $('settingsModal').classList.remove('open'); }
 $('settingsModal').addEventListener('click', e => { if (e.target === $('settingsModal')) closeSettings(); });
-document.addEventListener('keydown', e => {
- if (e.key === 'Escape'){ closeModal(); closeSettings(); document.body.classList.remove('focus'); }
-});
+document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeModal(); closeSettings(); document.body.classList.remove('focus'); } });
 
 function errMsg(d){
  const m = {
@@ -1166,12 +1108,12 @@ function page(p, btn, save=true){
  }
 }
 
-async function api(path, body={}, method='POST'){
+async function api(path, body={}, method='POST', extraHeaders={}){
  const ctrl = new AbortController();
  const latTimer = setTimeout(() => { if ($('latencyBar')) $('latencyBar').style.display = 'block'; }, 1800);
  const to = setTimeout(() => ctrl.abort(), 9000);
  try{
- const headers = {'Content-Type':'application/json','X-Telegram-Init-Data':init()};
+ const headers = {'Content-Type':'application/json','X-Telegram-Init-Data':init(),...extraHeaders};
  const opts = {method, headers, signal:ctrl.signal};
  if (method !== 'GET') opts.body = JSON.stringify(body);
  const r = await fetch(path, opts);
@@ -1179,10 +1121,7 @@ async function api(path, body={}, method='POST'){
  if (!r.ok) return {ok:false, error:d.error||`http_${r.status}`, ...d};
  return d;
  }catch{ return {ok:false, error:'network_error'}; }
- finally{
- clearTimeout(to); clearTimeout(latTimer);
- if ($('latencyBar')) $('latencyBar').style.display = 'none';
- }
+ finally{ clearTimeout(to); clearTimeout(latTimer); if ($('latencyBar')) $('latencyBar').style.display = 'none'; }
 }
 
 async function copyMyId(){
@@ -1197,7 +1136,6 @@ function renderDuo(chest){
  const acceptBtn = $('duoAcceptBtn'), claimBtn = $('duoClaimBtn');
  if ($('duoMyId')) $('duoMyId').textContent = myTgId() || '--';
  if (!badge || !createRow || !boxEl) return;
-
  if (!chest || chest.status === 'expired' || chest.status === 'claimed'){
  badge.textContent = chest?.status === 'claimed' ? 'تم الفتح' : 'جاهز لدعوة';
  createRow.style.display = 'flex'; boxEl.style.display = chest ? 'block' : 'none';
@@ -1205,7 +1143,6 @@ function renderDuo(chest){
  if (chest){ $('duoMeLine').textContent = `آخر صندوق: ${chest.status}`; $('duoPartnerLine').textContent = ''; $('duoTimerLine').textContent = ''; $('duoMePct').textContent = ''; $('duoPartnerPct').textContent = ''; }
  return;
  }
-
  createRow.style.display = 'none'; boxEl.style.display = 'block';
  badge.textContent = chest.status === 'pending' ? 'بانتظار القبول' : (chest.status === 'ready' ? 'جاهز للفتح!' : 'قيد التنفيذ');
  const uid = myTgId(), isA = uid && uid === String(chest.a_id);
@@ -1246,7 +1183,7 @@ async function duoAccept(){
 }
 async function duoClaim(){
  if (!currentDuoChest) return;
- const d = await api('/api/duo/claim', {chest_id:currentDuoChest.id});
+ const d = await api('/api/duo/claim', {chest_id:currentDuoChest.id}, 'POST', {'X-Idempotency-Key':makeIdemKey('/api/duo/claim')});
  if (d && d.ok){
  apply(d); renderHome({...homeMeta, ...d}); renderDuo(d.chest); await duoLoad(true);
  toast(d.message || `+${d.reward || d.chest?.reward_pts || 150} نقطة 🎉`,'ok');
@@ -1280,6 +1217,7 @@ function quickNextAction(){
 function apply(d){
  if (!d || typeof d !== 'object') return;
  if (d.user) S = {...S, ...d.user};
+ if (S.theme) applyTheme(S.theme);
  if (typeof d.balance === 'number') S.balance = d.balance;
  if (typeof d.serverTime === 'number') clockOffsetSec = d.serverTime - Math.floor(Date.now()/1000);
  if (typeof d.maintenance === 'boolean') isMaintenance = d.maintenance;
@@ -1287,7 +1225,8 @@ function apply(d){
  if (typeof d.minWithdraw === 'number' && d.minWithdraw > 0) minWithdrawPts = d.minWithdraw;
  if (typeof d.pointsPerUsdt === 'number' && d.pointsPerUsdt > 0) pointsPerUsdt = d.pointsPerUsdt;
  if (typeof d.fastWithdrawFeeRate === 'number' && d.fastWithdrawFeeRate >= 0) fastWithdrawFeeRate = d.fastWithdrawFeeRate;
- if (d.gameTopupCatalog && typeof d.gameTopupCatalog === 'object'){ gameCatalog = d.gameTopupCatalog; renderGamePackages(); }
+ const cat = d.gameTopupCatalog || d.gameCatalog;
+ if (cat && typeof cat === 'object'){ gameCatalog = cat; renderGamePackages(); }
  if (d.spin) spinI = d.spin;
  if (d.mysteryBox) box = d.mysteryBox;
  if (d.dailyChallenge) chal = d.dailyChallenge;
@@ -1310,34 +1249,28 @@ async function flush(){
  if (pending) timer = setTimeout(flush, d.ok ? 220 : 1400);
 }
 async function awaitTaps(){
- clearTimeout(timer);
- let g = 0;
+ clearTimeout(timer); let g = 0;
  while (pending && g++ < 20){ await flush(); if (pending) await new Promise(r=>setTimeout(r,250)); }
 }
 
 function spawnTapFloat(gain){
  if (document.body.classList.contains('lite')) return;
- const stage = document.querySelector('.coin-stage');
- if (!stage) return;
+ const stage = document.querySelector('.coin-stage'); if (!stage) return;
  const el = document.createElement('span');
  el.className = 'tap-float'; el.textContent = `+${gain}`;
  el.style.left = (38 + Math.random()*24) + '%'; el.style.top = (28 + Math.random()*18) + '%';
- stage.appendChild(el);
- setTimeout(() => el.remove(), 760);
+ stage.appendChild(el); setTimeout(() => el.remove(), 720);
 }
 
 $('coin').onclick = () => {
- vibe('impact');
- pending += 1;
+ vibe('impact'); pending += 1;
  comboCount = Math.min(50, comboCount + 1);
  clearTimeout(lastComboReset);
  lastComboReset = setTimeout(() => { comboCount = 0; if ($('comboRing')) $('comboRing').style.setProperty('--combo', '0%'); }, 1800);
  if ($('comboRing')) $('comboRing').style.setProperty('--combo', Math.round((comboCount/50)*100) + '%');
  const gain = serverNowSec() < (S.turboUntil||0) ? 2 : 1;
- S.stageClicks = (S.stageClicks||0) + gain;
- S.dailyTaps = (S.dailyTaps||0) + gain;
- spawnTapFloat(gain);
- render();
+ S.stageClicks = (S.stageClicks||0) + gain; S.dailyTaps = (S.dailyTaps||0) + gain;
+ spawnTapFloat(gain); render();
  clearTimeout(timer); timer = setTimeout(flush, 450);
 };
 
@@ -1358,11 +1291,12 @@ async function adPost(path, purpose, extra={}){
  toast(d.ok ? (d.message || 'تمت العملية ✅') : errMsg(d), d.ok ? 'ok' : 'err');
  }finally{ busy = false; render(); }
 }
-async function post(path, body={}){
+async function post(path, body={}, opts={}){
  if (busy) return {ok:false}; busy = true;
  try{
  await awaitTaps();
- const d = await api(path, body);
+ const hdrs = opts.idemKey ? {'X-Idempotency-Key':opts.idemKey} : {};
+ const d = await api(path, body, 'POST', hdrs);
  apply(d); vibe(d.ok ? 'ok' : 'err');
  toast(d.ok ? (d.message || `+${d.reward||0} نقطة`) : errMsg(d), d.ok ? 'ok' : 'err');
  return d;
@@ -1383,8 +1317,7 @@ async function spin(){
  await awaitTaps();
  const d = await api('/api/spin');
  if (!d.ok){ apply(d); vibe('err'); toast(errMsg(d),'err'); return; }
- const idx = d.prizeIndex || 0;
- const target = 360 - (idx*45 + 22.5);
+ const idx = d.prizeIndex || 0, target = 360 - (idx*45 + 22.5);
  angle += 1800 + ((target - (angle%360) + 360)%360);
  $('wheel').style.transform = `rotate(${angle}deg)`;
  setTimeout(() => { apply(d); vibe('ok'); toast(d.message || 'تم','ok'); }, 3850);
@@ -1424,15 +1357,14 @@ function withdraw(){
  const fee=fast?Math.floor(amount*fastWithdrawFeeRate):0, net=Math.max(0,amount-fee);
  openModal('تأكيد طلب السحب',`<p class="muted">الطريقة: <b>${esc(method.toUpperCase())}</b><br/>الرسوم: <b>${fee.toLocaleString()}</b><br/>الصافي: <b>${(net/pointsPerUsdt).toFixed(3)} USDT</b></p>`,async()=>{
  closeModal();
- const d = await post('/api/withdraw',{method,wallet,amount,fast});
+ const d = await post('/api/withdraw',{method,wallet,amount,fast},{idemKey:makeIdemKey('/api/withdraw')});
  if (d?.ok){ apply(d); renderHome({...homeMeta, ...d}); duoLoad(true); }
  });
 }
 
 async function leader(){
  try{
- const r = await fetch('/api/leaderboard');
- const d = await r.json();
+ const r = await fetch('/api/leaderboard'); const d = await r.json();
  if ($('tickerTxt') && d.leaderboard?.length){
  $('tickerTxt').textContent = '🏆 ' + d.leaderboard.slice(0,5).map(u=>`${esc(u.name)} · ${Number(u.balance).toLocaleString()}`).join(' ✦ ');
  }
@@ -1441,7 +1373,14 @@ async function leader(){
 }
 
 function setTF(v,b){ candleTF=v; savePrefs(); tradeState(); document.querySelectorAll('.tf').forEach(x=>x.classList.toggle('sec', b ? x!==b : Number(x.dataset.tf)!==v)); drawChart(); }
-function setDur(v,b){ tradeDur=v; savePrefs(); document.querySelectorAll('.dur').forEach(x=>x.classList.add('sec')); if(b) b.classList.remove('sec'); $('payoutTxt').textContent='العائد +'+Math.round((payouts[v]||.8)*100)+'%'; previewProfit(); }
+function setDur(v,b){
+ tradeDur=v; savePrefs();
+ document.querySelectorAll('.dur-btn').forEach(x=>x.classList.add('sec'));
+ if(b) b.classList.remove('sec');
+ else { const el = document.querySelector(`.dur-btn[data-dur="${v}"]`); if(el) el.classList.remove('sec'); }
+ $('payoutTxt').textContent='العائد +'+Math.round((payouts[v]||.8)*100)+'%';
+ previewProfit();
+}
 function setAmt(v){ const n = Math.max(0, Number(v) || 0); $('tradeAmount').value = n; if($('amtSlider')) $('amtSlider').value = Math.min(500, Math.max(10, n || 10)); previewProfit(); checkAfford(); }
 function updateRiskMeter(){
  const amt = Math.max(0, +$('tradeAmount')?.value || 0), bal = Math.max(1, S.balance || 0);
@@ -1518,7 +1457,7 @@ async function tradeState(){
  }finally{ tradeSyncing = false; }
 }
 function drawCurve(hist){
- const info = resizeCanvasHiDPI($('curve'), 68); if (!info) return;
+ const info = resizeCanvasHiDPI($('curve'), 62); if (!info) return;
  const {ctx, W, H} = info; ctx.clearRect(0,0,W,H);
  const pts=(hist||[]).slice(0,15).reverse().map(t=>t.result==='win'?(t.payout-t.amount):(t.result==='lose'?-t.amount:0));
  if(pts.length<2) return;
@@ -1551,13 +1490,13 @@ function drawChart(){
  if (lastPriceSeen !== null && curPrice !== lastPriceSeen && !document.body.classList.contains('lite')){
  priceEl.classList.remove('price-flash-up','price-flash-down'); void priceEl.offsetWidth;
  priceEl.classList.add(curPrice > lastPriceSeen ? 'price-flash-up' : 'price-flash-down');
- clearTimeout(window._pfT); window._pfT = setTimeout(() => priceEl.classList.remove('price-flash-up','price-flash-down'), 320);
+ clearTimeout(window._pfT); window._pfT = setTimeout(() => priceEl.classList.remove('price-flash-up','price-flash-down'), 300);
  }
  lastPriceSeen = curPrice;
  let raw = (Array.isArray(a.candles) && a.candles.length) ? a.candles.slice(-(window._zoomN||28)) : a.hist.slice(-(window._zoomN||28)).map(h=>{ const v=Number(h[1])||1; return {o:v,c:v*1.0002,h:v*1.0005,l:v*0.9995}; });
  const candles = raw.filter(c=>c && [c.o,c.c,c.h,c.l].every(Number.isFinite)); if (!candles.length) return;
- const info = resizeCanvasHiDPI($('chart'), 230); if (!info) return;
- const {ctx, W, H} = info, axisW = 58, volH = 34, plotW = Math.max(120, W - axisW), plotH = Math.max(90, H - volH - 12);
+ const info = resizeCanvasHiDPI($('chart'), 215); if (!info) return;
+ const {ctx, W, H} = info, axisW = 58, volH = 30, plotW = Math.max(120, W - axisW), plotH = Math.max(90, H - volH - 12);
  ctx.clearRect(0,0,W,H); ctx.fillStyle = '#090b18'; ctx.fillRect(0,0,W,H);
  const maVals = [];
  for(let i=0;i<candles.length;i++){
@@ -1678,7 +1617,7 @@ function loadPrefs(){
  try{
  const p=JSON.parse(localStorage.getItem('digaTrade')||'{}');
  if(p.asset) $('asset').value=p.asset; if(p.amount) $('tradeAmount').value=p.amount;
- if(p.dur) setDur(p.dur, document.querySelectorAll('.dur')[{15:0,30:1,60:2}[p.dur]||1]);
+ if(p.dur) setDur(p.dur);
  if(p.tf){ candleTF=p.tf; document.querySelectorAll('.tf').forEach(x=>x.classList.toggle('sec', Number(x.dataset.tf)!==candleTF)); }
  previewProfit();
  }catch{}
@@ -1709,7 +1648,7 @@ function gift(){
  const displayTo = rawTo.startsWith('@') || /^\d+$/.test(rawTo) ? rawTo : '@' + rawTo;
  closeModal();
  openModal('تأكيد إرسال الهدية',`<p class="muted">المستلم: <b>${esc(displayTo)}</b><br/>المبلغ: <b>${amount.toLocaleString()}</b> نقطة<br/>الرصيد بعد الإرسال: <b>${Math.max(0, (S.balance||0) - amount).toLocaleString()}</b></p>`,async()=>{
- closeModal(); const d=await api('/api/gift',{to:displayTo,amount}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');
+ closeModal(); const d=await api('/api/gift',{to:displayTo,amount},'POST',{'X-Idempotency-Key':makeIdemKey('/api/gift')}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');
  });
  });
 }
@@ -1732,21 +1671,17 @@ async function backupDl(){
  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(d.backup,null,2)],{type:'application/json'})); a.download='diga-backup.json'; a.click();
 }
 function setAdminFilter(f){ adminFilter = f; document.querySelectorAll('.af').forEach(b=>b.classList.toggle('sec', b.dataset.af!==f)); renderHome(homeMeta); }
-async function copyAdminText(txt){ if (!txt) return; toast(await copyTextSafe(txt) ? 'تم النسخ ✅' : 'تعذر النسخ','ok'); }
 async function decideWd(id, decision){
  if (decision === 'rejected'){
  openModal('سبب الرفض (اختياري)', `<input id="mNote" placeholder="مثال: ID غير صحيح"/>`, async()=>{
- const reason = ($('mNote')?.value || '').trim();
- closeModal();
+ const reason = ($('mNote')?.value || '').trim(); closeModal();
  const d = await api('/api/admin/withdraw-decide', {id, decision, reason, note: reason});
- apply(d);
- toast(d.message || errMsg(d), d.ok ? 'ok' : 'err');
+ apply(d); toast(d.message || errMsg(d), d.ok ? 'ok' : 'err');
  });
  return;
  }
  const d = await api('/api/admin/withdraw-decide', {id, decision, reason: '', note: ''});
- apply(d);
- toast(d.message || errMsg(d), d.ok ? 'ok' : 'err');
+ apply(d); toast(d.message || errMsg(d), d.ok ? 'ok' : 'err');
 }
 async function claimRandomBox(){ $('randomBox').style.display='none'; post('/api/random-box'); }
 async function buyStars(pack){
@@ -1766,6 +1701,8 @@ function shareCard(){ shareResult(); shareRef(); }
 document.addEventListener('click', e => {
  const achBtn = e.target.closest('.ach-claim');
  if (achBtn && !achBtn.disabled) post('/api/achievement/claim', {achievementId:achBtn.dataset.achId});
+ const copyBtn = e.target.closest('[data-copy-key]');
+ if (copyBtn) copyByKey(copyBtn.dataset.copyKey);
 });
 
 function renderWdTimeline(status){
@@ -1804,7 +1741,6 @@ function render(){
  if (turboLeft > 0 && !turboShownAt) turboShownAt = Date.now();
  if (turboLeft <= 0) turboShownAt = 0;
  $('coin').classList.toggle('turbo-active', turboLeft > 0);
- $('coin').classList.toggle('settled-glow', turboLeft > 0 && (Date.now() - turboShownAt > 6000));
  $('turboBtn').textContent = turboLeft > 0 ? `🚀 توربو نشط ×2 (${turboLeft}ث)` : '🚀 توربو 30ث ×2 بإعلان';
 
  $('ref').value = bot ? `https://t.me/${bot}?startapp=ref_${S.user_id}` : 'رابط الإحالة غير مضبوط';
@@ -1843,7 +1779,7 @@ function render(){
  if (gaps.length){
  gaps.sort((x,y)=>x.ratio-y.ratio);
  fixBox.style.display = 'flex'; fixBox.className = 'elig-fix row';
- fixBox.innerHTML = `<span>الأقرب للجاهزية: <b>${gaps[0].text}</b></span><button class="btn sec" onclick="page('tasks',document.querySelector('[data-p=tasks]'))" style="width:auto;min-height:36px;padding:4px 12px;font-size:11px">المهام</button>`;
+ fixBox.innerHTML = `<span>الأقرب للجاهزية: <b>${gaps[0].text}</b></span><button class="btn sec" onclick="page('tasks',document.querySelector('[data-p=tasks]'))" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">المهام</button>`;
  } else fixBox.style.display = 'none';
  }
  updateRiskMeter(); checkAfford(); preview();
@@ -1853,7 +1789,8 @@ function renderHome(d){
  if (!d) return;
  if (typeof d.maintenance === 'boolean') isMaintenance = d.maintenance;
  if (d.admin && typeof d.admin.maintenance === 'boolean') isMaintenance = d.admin.maintenance;
- if (d.gameTopupCatalog && typeof d.gameTopupCatalog === 'object'){ gameCatalog = d.gameTopupCatalog; renderGamePackages(); }
+ const cat = d.gameTopupCatalog || d.gameCatalog;
+ if (cat && typeof cat === 'object'){ gameCatalog = cat; renderGamePackages(); }
  if (d.title) $('titleTxt').textContent = d.title;
  if (d.level){
  const pct = Math.min(100, (d.level.xp||0)/(d.level.xpNeed||200)*100);
@@ -1877,17 +1814,16 @@ function renderHome(d){
  if (d.tournament?.length) $('tournamentTxt').innerHTML = d.tournament.map((t,i)=>`<div class="task"><span>${i+1}. ${esc(t.name)}</span><b style="color:var(--ok)">+${t.profit}</b></div>`).join('');
  if (d.publicWithdraws?.length) $('pubWds').innerHTML = d.publicWithdraws.map(w=>`<div class="task"><span>${esc(w.name)}</span><span>${Number(w.amount||0).toLocaleString()} · ${esc(w.status)}</span></div>`).join('');
  if (d.withdraws?.length){
- const isGameItem = w => Boolean(w.game_name || w.type === 'game_topup');
+ const isGameItem = w => Boolean(w.game_name || w.type === 'game_topup' || w.kind === 'game_topup');
  const wdItems = d.withdraws.filter(w => !isGameItem(w));
  const gameItems = d.withdraws.filter(w => isGameItem(w));
  const renderItem = w => {
  const isGame = isGameItem(w);
- const label = isGame
- ? `🎮 ${esc(w.game_name || 'لعبة')} · ${esc(w.package_label || '')}`
- : `💸 ${Number(w.amount||0).toLocaleString()} (${esc(w.usdt_amount ?? (Number(w.amount||0)/pointsPerUsdt).toFixed(3))} USDT)`;
+ const label = isGame ? `🎮 ${esc(w.game_name || 'لعبة')} · ${esc(w.package_label || '')}` : `💸 ${Number(w.amount||0).toLocaleString()} (${esc(w.usdt_amount ?? (Number(w.amount||0)/pointsPerUsdt).toFixed(3))} USDT)`;
  const target = w.player_id || w.wallet || '';
  const reason = w.reason || w.note || '';
- const copyBtn = target ? `<button class="btn sec" style="width:auto;min-height:30px;padding:2px 8px;font-size:11px" onclick="copyAdminText('${esc(target)}')">نسخ</button>` : '';
+ const copyKey = target ? registerCopy(target) : '';
+ const copyBtn = copyKey ? `<button class="btn sec" style="width:auto;min-height:30px;padding:2px 8px;font-size:11px" data-copy-key="${copyKey}">نسخ</button>` : '';
  const reasonHtml = reason ? `<div class="reason-box">سبب الرفض / ملاحظة: ${esc(reason)}</div>` : '';
  return `<div class="task" style="flex-direction:column;align-items:stretch"><div class="row"><span>${label}</span><span>${esc(w.status||'pending')}</span></div>${target ? `<div class="row muted" style="margin-top:4px"><span>${esc(target)}</span>${copyBtn}</div>` : ''}${reasonHtml}${renderWdTimeline(w.status)}</div>`;
  };
@@ -1895,10 +1831,8 @@ function renderHome(d){
  (wdItems.length ? '<div class="hist-section-title"><span>💸 طلبات السحب (USDT / CCP)</span><span>'+wdItems.length+'</span></div>' + wdItems.map(renderItem).join('') : '') +
  (gameItems.length ? '<div class="hist-section-title"><span>🎮 طلبات شحن الألعاب</span><span>'+gameItems.length+'</span></div>' + gameItems.map(renderItem).join('') : '') ||
  '<div class="empty-state">لا توجد طلبات سحب أو شحن بعد</div>';
- } else {
- $('wds').innerHTML = '<div class="empty-state">لا توجد طلبات سحب أو شحن بعد</div>';
- }
- if (d.friends) $('friendsList').innerHTML = d.friends.map(f=>`<div class="task"><span>👤 ${esc(f.name)}</span><b>${Number(f.balance).toLocaleString()}</b></div>`).join('') || '<div class="empty-state">لا يوجد مدعوون بعد · <button class="btn sec" onclick="shareRef()" style="width:auto;min-height:36px;padding:4px 12px;margin-top:6px">دعوة صديق</button></div>';
+ } else { $('wds').innerHTML = '<div class="empty-state">لا توجد طلبات سحب أو شحن بعد</div>'; }
+ if (d.friends) $('friendsList').innerHTML = d.friends.map(f=>`<div class="task"><span>👤 ${esc(f.name)}</span><b>${Number(f.balance).toLocaleString()}</b></div>`).join('') || '<div class="empty-state">لا يوجد مدعوون بعد · <button class="btn sec" onclick="shareRef()" style="width:auto;min-height:34px;padding:4px 12px;margin-top:6px">دعوة صديق</button></div>';
  if (d.user) $('myId').textContent = 'ID: '+(d.user.user_id||d.user.id||'');
  if (d.isAdmin && d.admin){
  $('adminCard').style.display='block';
@@ -1906,15 +1840,16 @@ function renderHome(d){
  $('adminTxt').textContent = `مستخدمون ${d.admin.users} · إعلانات اليوم ${d.admin.adsToday} · سحب معلق ${d.admin.pendingWithdraws}`;
  const pendingList = (d.admin.recentWithdraws||[]).filter(w=>{
  if (!['pending','قيد المراجعة',null,undefined].includes(w.status)) return false;
- if (adminFilter === 'game') return Boolean(w.game_name || w.type === 'game_topup');
- if (adminFilter === 'wd') return !(w.game_name || w.type === 'game_topup');
+ if (adminFilter === 'game') return Boolean(w.game_name || w.type === 'game_topup' || w.kind === 'game_topup');
+ if (adminFilter === 'wd') return !(w.game_name || w.type === 'game_topup' || w.kind === 'game_topup');
  return true;
  });
  $('adminWds').innerHTML = pendingList.map(w=>{
  const uname = w.username ? ` (@${esc(String(w.username).replace(/^@/,''))})` : '';
  const tag = w.game_name ? ` [🎮 ${esc(w.game_name)} · ${esc(w.package_label || '')}]` : ' [💸 سحب]';
  const pid = w.player_id || w.wallet || '';
- const copyBtn = pid ? `<button class="btn sec" style="width:auto;min-height:32px;padding:2px 8px;font-size:11px" onclick="copyAdminText('${esc(pid)}')">نسخ ID</button>` : '';
+ const copyKey = pid ? registerCopy(pid) : '';
+ const copyBtn = copyKey ? `<button class="btn sec" style="width:auto;min-height:32px;padding:2px 8px;font-size:11px" data-copy-key="${copyKey}">نسخ ID</button>` : '';
  return `<div class="task" style="flex-direction:column;align-items:stretch"><div class="row"><span>${esc(w.user_name||'')}${uname}${tag} · ${Number(w.amount||0).toLocaleString()}</span>${copyBtn}</div><div class="row" style="margin-top:6px"><span class="muted">${esc(pid)}</span><span><button class="btn" style="width:auto;min-height:34px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','approved')">قبول</button> <button class="btn sec" style="width:auto;min-height:34px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','rejected')">رفض</button></span></div></div>`;
  }).join('') || '<div class="empty-state">لا توجد طلبات معلقة لهذا الفلتر</div>';
  }
