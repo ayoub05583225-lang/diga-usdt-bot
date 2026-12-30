@@ -11,6 +11,7 @@ from config import (
     ADMIN_IDS,
     BOT_TOKEN,
     DZD_PER_USDT,
+    FAST_WITHDRAW_FEE_RATE,
     MIN_ADS_FOR_WITHDRAW,
     MIN_REFS_FOR_WITHDRAW,
     MIN_WITHDRAW,
@@ -45,6 +46,13 @@ from services import (
     seen_update,
     tg_send,
 )
+
+
+def _safe_int(val, default=0):
+    try:
+        return int(val)
+    except Exception:
+        return default
 
 
 def _notify_admins(text):
@@ -106,19 +114,19 @@ def handle_webhook(h, headers, raw_body):
     if payload.startswith("points:") and not seen_payment(charge_id):
         try:
             _, uid2, pts = payload.split(":")
-            pts = int(pts)
-            if 0 < pts <= 1000000:
+            pts_val = _safe_int(pts)
+            if 0 < pts_val <= 1000000:
                 with user_lock(uid2):
                     users = load_all_users()
                     buyer = get_user(users, uid2, create=False)
                     if buyer:
-                        buyer["balance"] = int(buyer.get("balance") or 0) + pts
-                        log_move(buyer, pts, "شراء بالنجوم")
+                        buyer["balance"] = _safe_int(buyer.get("balance")) + pts_val
+                        log_move(buyer, pts_val, "شراء بالنجوم")
                         save_user(buyer, users)
-                        audit(uid2, "stars_paid", {"pts": pts, "charge_id": charge_id})
-                tg_send(uid2, f"⭐ وصلتك {pts} نقطة، شكرا!")
-        except Exception:
-            pass
+                        audit(uid2, "stars_paid", {"pts": pts_val, "charge_id": charge_id})
+                tg_send(uid2, f"⭐ وصلتك {pts_val} نقطة، شكرا!")
+        except Exception as e:
+            print(f"[Webhook] stars payment error: {e}")
     h.send_json(200, {"ok": True})
 
 
@@ -165,7 +173,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                         _notify_admins(f"⚠️ رفض/خطأ RPC قرار سحب: {wid} | {err_msg}")
                         h.fail(u, err_msg)
                         return True
-                    amount_val = int(rpc_data.get("amount") or 0)
+                    amount_val = _safe_int(rpc_data.get("amount"))
                 else:
                     _notify_admins(f"⚠️ فشل اتصال RPC قرار سحب: {wid}")
 
@@ -189,14 +197,14 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
 
             owner_id = str((item or {}).get("user_id") or rpc_data.get("user_id") or "")
             if not amount_val:
-                amount_val = int((item or {}).get("amount") or 0)
+                amount_val = _safe_int((item or {}).get("amount"))
 
         audit(uid, "withdraw_decide", {"id": wid, "decision": decision, "rpc": used_rpc, "game": is_game_order})
         if decision == "rejected" and owner_id:
             with user_lock(owner_id):
                 owner = get_user(users, owner_id, create=False)
                 if owner:
-                    prev_bal = int(owner.get("balance") or 0)
+                    prev_bal = _safe_int(owner.get("balance"))
                     if not used_rpc:
                         owner["balance"] = prev_bal + amount_val
                         log_move(owner, amount_val, "استرجاع شحن مرفوض" if is_game_order else "استرجاع سحب مرفوض")
@@ -206,7 +214,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                             cloud_owner = load_cloud_user(owner_id)
                             cloud_bal = cloud_owner.get("balance") if isinstance(cloud_owner, dict) else None
                         if cloud_bal is not None:
-                            new_bal = int(cloud_bal)
+                            new_bal = _safe_int(cloud_bal)
                             if new_bal != prev_bal:
                                 log_move(owner, new_bal - prev_bal, "مزامنة استرجاع سحب")
                             owner["balance"] = new_bal
@@ -280,29 +288,31 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
         if not target or not to_uid:
             h.fail(u, "not_found")
             return True
-        target["banned"] = not target.get("banned")
-        save_user(target, users)
+        with user_lock(to_uid):
+            target["banned"] = not bool(target.get("banned"))
+            save_user(target, users)
         audit(uid, "ban", {"to": to_uid, "banned": target["banned"]})
         h.reply(u, users, {"message": ("🚫 حظر " if target["banned"] else "✅ رفع الحظر عن ") + display_user(target, to_uid)})
         return True
 
     if path == "/api/withdraw":
+        if bool(load_settings().get("maintenance")) and not is_admin_uid(uid):
+            h.fail(u, "maintenance")
+            return True
+
         method = str(body.get("method") or "").lower()
         wallet = str(body.get("wallet") or "").strip()
-        try:
-            amount = int(body.get("amount") or 0)
-        except Exception:
-            amount = 0
-        if method not in ("binance", "ccp") or len(wallet) < 4 or amount < MIN_WITHDRAW or int(u.get("balance") or 0) < amount:
+        amount = _safe_int(body.get("amount"))
+        if method not in ("binance", "ccp") or len(wallet) < 4 or amount < MIN_WITHDRAW:
             h.fail(u, "invalid_amount_or_balance")
             return True
-        if int(u.get("totalAdsWatched") or 0) < MIN_ADS_FOR_WITHDRAW:
+        if _safe_int(u.get("totalAdsWatched")) < MIN_ADS_FOR_WITHDRAW:
             h.fail(u, "ads_requirement_not_met")
             return True
-        if int(u.get("refCount") or 0) < MIN_REFS_FOR_WITHDRAW:
+        if _safe_int(u.get("refCount")) < MIN_REFS_FOR_WITHDRAW:
             h.fail(u, "refs_requirement_not_met")
             return True
-        fee = int(amount * 0.02) if body.get("fast") else 0
+        fee = int(amount * FAST_WITHDRAW_FEE_RATE) if body.get("fast") else 0
         net_amount = max(0, amount - fee)
         withdraw_id = f"wd_{uuid.uuid4().hex}"
         idem_rpc = idem_key or f"{uid}:{method}:{wallet}:{amount}:{int(time.time()) // 30}"
@@ -322,40 +332,42 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
             "created_at": int(time.time()),
         }
 
-        if supa_on():
-            ok_rpc, rpc_res = supa_rpc("request_withdraw_rpc", {
-                "p_withdraw_id": withdraw_id,
-                "p_user_id": uid,
-                "p_amount": int(amount),
-                "p_method": method,
-                "p_address": wallet,
-                "p_idempotency_key": str(idem_rpc),
-            })
-            rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
-            if not ok_rpc or not rpc_data.get("ok"):
-                err_msg = rpc_data.get("error") or "withdraw_rpc_failed"
-                _notify_admins(f"withdraw RPC failed: {withdraw_id} | {err_msg}")
-                h.fail(u, err_msg)
+        with user_lock(uid):
+            prev_bal = _safe_int(u.get("balance"))
+            if prev_bal < amount:
+                h.fail(u, "invalid_amount_or_balance")
                 return True
 
-            new_bal = rpc_data.get("balance")
-            if new_bal is not None:
-                u["balance"] = int(new_bal)
+            if supa_on():
+                ok_rpc, rpc_res = supa_rpc("request_withdraw_rpc", {
+                    "p_withdraw_id": withdraw_id,
+                    "p_user_id": uid,
+                    "p_amount": int(amount),
+                    "p_method": method,
+                    "p_address": wallet,
+                    "p_idempotency_key": str(idem_rpc),
+                })
+                rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
+                if not ok_rpc or not rpc_data.get("ok"):
+                    err_msg = rpc_data.get("error") or "withdraw_rpc_failed"
+                    _notify_admins(f"withdraw RPC failed: {withdraw_id} | {err_msg}")
+                    h.fail(u, err_msg)
+                    return True
+
+                new_bal = rpc_data.get("balance")
+                u["balance"] = _safe_int(new_bal, max(0, prev_bal - amount))
+                log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+                save_withdraw(item)
             else:
-                u["balance"] = max(0, int(u["balance"]) - amount)
-            log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
-            save_withdraw(item)
-        else:
-            prev_bal = int(u["balance"])
-            u["balance"] = prev_bal - amount
-            log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
-            if not save_withdraw(item):
-                u["balance"] = prev_bal
-                if u.get("ledger"):
-                    u["ledger"].pop(0)
-                save_user(u, users)
-                h.fail(u, "withdraw_save_failed")
-                return True
+                u["balance"] = prev_bal - amount
+                log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+                if not save_withdraw(item):
+                    u["balance"] = prev_bal
+                    if u.get("ledger"):
+                        u["ledger"].pop(0)
+                    save_user(u, users)
+                    h.fail(u, "withdraw_save_failed")
+                    return True
 
         audit(uid, "withdraw_request", {"id": item["id"], "amount": amount, "method": method})
         if BOT_TOKEN:
