@@ -813,6 +813,26 @@ body.lite *{animation:none!important;transition:none!important}
  </div>  
  <button class="btn" id="wdBtn" onclick="withdraw()">إرسال طلب السحب</button>  
  </div>  
+
+ <!-- شحن الألعاب (Free Fire / PES / PUBG) -->  
+ <div class="card" id="gameTopupCard">  
+ <h3>🎮 شحن الألعاب (Free Fire / PES / PUBG)</h3>  
+ <p class="muted">يتطلب إكمال شرط الإعلانات (50 إعلان) ويتم خصم النقاط عند إرسال الطلب.</p>  
+ <label class="muted" style="display:block;margin-bottom:2px">اختر اللعبة</label>  
+ <select id="gtGame" onchange="renderGamePackages()">  
+ <option value="freefire">Free Fire (جواهر)</option>  
+ <option value="pes">eFootball / PES (كوينز)</option>  
+ <option value="pubg">PUBG Mobile (UC)</option>  
+ </select>  
+ <label class="muted" style="display:block;margin-bottom:2px">اختر الباقة</label>  
+ <select id="gtPkg"></select>  
+ <label id="gtIdLabel" class="muted" style="display:block;margin-bottom:2px">Player ID</label>  
+ <input id="gtPlayerId" type="text" placeholder="أدخل ID اللاعب"/>  
+ <input id="gtServer" type="text" placeholder="السيرفر / المنطقة (اختياري)"/>  
+ <button class="btn" id="gtSubmitBtn" type="button" onclick="submitGameTopup()">إرسال طلب الشحن</button>  
+ <div id="gtStatus" class="muted" style="margin-top:8px"></div>  
+ </div>  
+
  <div class="card">  
  <h3>سجل السحب</h3>  
  <div id="pubWds" class="muted"></div>  
@@ -854,6 +874,37 @@ let soundOn = localStorage.getItem('digaSound') !== '0';
 let hapticOn = localStorage.getItem('digaHaptic') !== '0';  
 let notifyOn = localStorage.getItem('digaNotify') !== '0';  
 let _modalCallback = null;  
+
+const fallbackGameCatalog = {
+ freefire: {
+ name: "Free Fire (جواهر)",
+ id_label: "Player ID",
+ packages: {
+ ff_100: { label: "100 جوهرة", cost: 60000 },
+ ff_310: { label: "310 جوهرة", cost: 180000 },
+ ff_520: { label: "520 جوهرة", cost: 300000 }
+ }
+ },
+ pes: {
+ name: "eFootball / PES (كوينز)",
+ id_label: "Konami ID / Game ID",
+ packages: {
+ pes_130: { label: "130 كوينز", cost: 75000 },
+ pes_300: { label: "300 كوينز", cost: 170000 },
+ pes_1040: { label: "1040 كوينز", cost: 550000 }
+ }
+ },
+ pubg: {
+ name: "PUBG Mobile (UC)",
+ id_label: "Character ID",
+ packages: {
+ pubg_60: { label: "60 UC", cost: 65000 },
+ pubg_325: { label: "325 UC", cost: 320000 },
+ pubg_660: { label: "660 UC", cost: 620000 }
+ }
+ }
+};
+let gameCatalog = fallbackGameCatalog;
   
 const $ = id => document.getElementById(id);  
 const init = () => tg?.initData || '';  
@@ -867,6 +918,54 @@ const isSelfTarget = v => {
  const meUser = String(S.username || '').replace(/^@/, '').toLowerCase();  
  return Boolean(clean && ((meId && clean === meId) || (meUser && clean === meUser)));  
 };  
+
+function renderGamePackages(){
+ const gameEl = $('gtGame'), pkgEl = $('gtPkg'), labelEl = $('gtIdLabel');
+ if (!gameEl || !pkgEl) return;
+ const g = gameCatalog[gameEl.value] || fallbackGameCatalog[gameEl.value];
+ if (!g) return;
+ if (labelEl) labelEl.textContent = g.id_label || 'Player ID';
+ pkgEl.innerHTML = '';
+ Object.entries(g.packages || {}).forEach(([id, info]) => {
+ const opt = document.createElement('option');
+ opt.value = id;
+ opt.textContent = `${info.label} — ${Number(info.cost || 0).toLocaleString()} نقطة`;
+ pkgEl.appendChild(opt);
+ });
+}
+
+async function submitGameTopup(){
+ if (isMaintenance) return toast('البوت في وضع صيانة حالياً','err');
+ const game = $('gtGame')?.value || 'freefire';
+ const package_id = $('gtPkg')?.value || '';
+ const player_id = ($('gtPlayerId')?.value || '').trim();
+ const server = ($('gtServer')?.value || '').trim();
+ if (player_id.length < 4){
+ if ($('gtStatus')) $('gtStatus').textContent = 'أدخل ID صحيحاً أولاً.';
+ return toast('أدخل ID صحيحاً أولاً','err');
+ }
+ const g = gameCatalog[game] || fallbackGameCatalog[game];
+ const pkg = g?.packages?.[package_id];
+ openModal('تأكيد شحن لعبة',`<p class="muted">اللعبة: <b>${esc(g?.name || game)}</b><br/>الباقة: <b>${esc(pkg?.label || package_id)}</b><br/>ID: <b>${esc(player_id)}</b><br/>الخصم: <b>${Number(pkg?.cost || 0).toLocaleString()}</b> نقطة</p>`,async()=>{
+ closeModal();
+ const btn = $('gtSubmitBtn');
+ if (btn){ btn.disabled = true; btn.classList.add('busy'); }
+ if ($('gtStatus')) $('gtStatus').textContent = 'جاري إرسال الطلب...';
+ try{
+ const d = await post('/api/game-topup',{game,package_id,player_id,server});
+ if (d?.ok){
+ if ($('gtPlayerId')) $('gtPlayerId').value = '';
+ if ($('gtStatus')) $('gtStatus').textContent = d.message || 'تم إرسال طلب الشحن ✅';
+ apply(d);
+ renderHome({...homeMeta, ...d});
+ } else {
+ if ($('gtStatus')) $('gtStatus').textContent = errMsg(d);
+ }
+ }finally{
+ if (btn){ btn.disabled = false; btn.classList.remove('busy'); }
+ }
+ });
+}
   
 function playTone(kind='ok'){  
  if (!soundOn || document.body.classList.contains('lite')) return;  
@@ -949,6 +1048,7 @@ function errMsg(d){
  join_first:'اشترك في القناة أولاً',  
  max_trades_open:'وصلت للحد الأقصى من الصفقات المفتوحة',  
  invalid_amount_or_balance:'المبلغ أو الرصيد غير صالح',  
+ invalid_game_order:'بيانات طلب الشحن غير صالحة',  
  invalid_gift:'بيانات الهدية أو الرصيد غير صالحة',  
  gift_save_failed:'تعذر حفظ الهدية، تم التراجع تلقائياً',  
  invalid_partner_id:'ID الصديق غير صالح',  
@@ -995,7 +1095,7 @@ function page(p, btn, save=true){
 }  
   
 async function api(path, body={}, method='POST'){  
- const needsIdem = ['/api/withdraw','/api/trade/open','/api/gift','/api/stars/invoice','/api/duo/claim'].includes(path);  
+ const needsIdem = ['/api/withdraw','/api/game-topup','/api/trade/open','/api/gift','/api/stars/invoice','/api/duo/claim'].includes(path);  
  const idemKey = needsIdem ? (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random()) : '';  
  const ctrl = new AbortController();  
  const latTimer = setTimeout(() => { if ($('latencyBar')) $('latencyBar').style.display = 'block'; }, 1800);  
@@ -1161,6 +1261,7 @@ function apply(d){
  if (typeof d.serverTime === 'number') clockOffsetSec = d.serverTime - Math.floor(Date.now()/1000);  
  if (typeof d.maintenance === 'boolean') isMaintenance = d.maintenance;  
  if (d.admin && typeof d.admin.maintenance === 'boolean') isMaintenance = d.admin.maintenance;  
+ if (d.gameTopupCatalog && typeof d.gameTopupCatalog === 'object'){ gameCatalog = d.gameTopupCatalog; renderGamePackages(); }  
  if (d.spin) spinI = d.spin;  
  if (d.mysteryBox) box = d.mysteryBox;  
  if (d.dailyChallenge) chal = d.dailyChallenge;  
@@ -1995,6 +2096,7 @@ function renderHome(d){
  if (!d) return;  
  if (typeof d.maintenance === 'boolean') isMaintenance = d.maintenance;  
  if (d.admin && typeof d.admin.maintenance === 'boolean') isMaintenance = d.admin.maintenance;  
+ if (d.gameTopupCatalog && typeof d.gameTopupCatalog === 'object'){ gameCatalog = d.gameTopupCatalog; renderGamePackages(); }  
  if (d.title) $('titleTxt').textContent = d.title;  
  if (d.level){  
  const pct = Math.min(100, (d.level.xp||0)/(d.level.xpNeed||200)*100);  
@@ -2025,7 +2127,10 @@ function renderHome(d){
  $('pubWds').innerHTML = d.publicWithdraws.map(w=>`<div class="task"><span>${esc(w.name)}</span><span>${Number(w.amount||0).toLocaleString()} · ${esc(w.status)}</span></div>`).join('');  
  }  
  if (d.withdraws?.length){  
- $('wds').innerHTML = d.withdraws.map(w=>`<div class="task" style="flex-direction:column;align-items:stretch"><div class="row"><span>${Number(w.amount).toLocaleString()} (${esc(w.usdt_amount)} USDT)</span><span>${esc(w.status)}</span></div>${renderWdTimeline(w.status)}</div>`).join('');  
+ $('wds').innerHTML = d.withdraws.map(w=>{  
+ const label = w.game_name ? `${esc(w.game_name)} - ${esc(w.package_label || '')}` : `${Number(w.amount).toLocaleString()} (${esc(w.usdt_amount)} USDT)`;  
+ return `<div class="task" style="flex-direction:column;align-items:stretch"><div class="row"><span>${label}</span><span>${esc(w.status)}</span></div>${renderWdTimeline(w.status)}</div>`;  
+ }).join('');  
  }  
  if (d.friends){  
  $('friendsList').innerHTML = d.friends.map(f=>`<div class="task"><span>👤 ${esc(f.name)}</span><b>${Number(f.balance).toLocaleString()}</b></div>`).join('') || '<div class="empty-state">لا يوجد مدعوون بعد · <button class="btn sec" onclick="shareRef()" style="width:auto;min-height:36px;padding:4px 12px;margin-top:6px">دعوة صديق</button></div>';  
@@ -2037,7 +2142,8 @@ function renderHome(d){
  $('adminTxt').textContent = `مستخدمون ${d.admin.users} · إعلانات اليوم ${d.admin.adsToday} · سحب معلق ${d.admin.pendingWithdraws}`;  
  $('adminWds').innerHTML = (d.admin.recentWithdraws||[]).filter(w=>['pending','قيد المراجعة',null,undefined].includes(w.status)).map(w=>{  
  const uname = w.username ? ` (@${esc(String(w.username).replace(/^@/,''))})` : '';  
- return `<div class="task"><span>${esc(w.user_name||'')}${uname} · ${Number(w.amount||0).toLocaleString()}</span><span><button class="btn" style="width:auto;min-height:36px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','approved')">قبول</button> <button class="btn sec" style="width:auto;min-height:36px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','rejected')">رفض</button></span></div>`;  
+ const tag = w.game_name ? ` [${esc(w.game_name)} · ${esc(w.package_label || '')}]` : '';  
+ return `<div class="task"><span>${esc(w.user_name||'')}${uname}${tag} · ${Number(w.amount||0).toLocaleString()}</span><span><button class="btn" style="width:auto;min-height:36px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','approved')">قبول</button> <button class="btn sec" style="width:auto;min-height:36px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','rejected')">رفض</button></span></div>`;  
  }).join('');  
  }  
  const rq=$('refQr'), rv=$('ref').value;  
@@ -2061,6 +2167,7 @@ function syncSettingsUI(){
 async function initSession(){  
  loadWdMethod();  
  loadPrefs();  
+ renderGamePackages();  
  if (!init()){ $('user').textContent='افتح من تيليغرام'; return; }  
  const d = await api('/api/session',{device:navigator.userAgent+'|'+screen.width+'x'+screen.height});  
  if (!d.ok){ $('user').textContent='خطأ جلسة'; return; }  
