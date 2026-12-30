@@ -39,6 +39,36 @@ AD_MIN_SECONDS = 3
 DAILY_EARN_CAP = 2000
 INIT_DATA_MAX_AGE_SEC = 24 * 3600
 
+GAME_TOPUP_PACKAGES = {
+    "freefire": {
+        "name": "Free Fire (جواهر)",
+        "id_label": "Player ID",
+        "packages": {
+            "ff_100": {"label": "100 جوهرة", "cost": 60000},
+            "ff_310": {"label": "310 جوهرة", "cost": 180000},
+            "ff_520": {"label": "520 جوهرة", "cost": 300000},
+        },
+    },
+    "pes": {
+        "name": "eFootball / PES (كوينز)",
+        "id_label": "Konami ID / Game ID",
+        "packages": {
+            "pes_130": {"label": "130 كوينز", "cost": 75000},
+            "pes_300": {"label": "300 كوينز", "cost": 170000},
+            "pes_1040": {"label": "1040 كوينز", "cost": 550000},
+        },
+    },
+    "pubg": {
+        "name": "PUBG Mobile (UC)",
+        "id_label": "Character ID",
+        "packages": {
+            "pubg_60": {"label": "60 UC", "cost": 65000},
+            "pubg_325": {"label": "325 UC", "cost": 320000},
+            "pubg_660": {"label": "660 UC", "cost": 620000},
+        },
+    },
+}
+
 DUO_CHEST_TARGET_TAPS = 100
 DUO_CHEST_TARGET_TRADES = 1
 DUO_CHEST_REWARD_PTS = 150
