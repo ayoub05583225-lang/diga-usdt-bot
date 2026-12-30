@@ -3,17 +3,38 @@ import random as _random
 import threading
 from datetime import timedelta, timezone
 
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
+
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 BOT_USERNAME = os.environ.get("BOT_USERNAME", "").strip().lstrip("@")
 WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
-PORT = int(os.environ.get("PORT", "8080"))
+PORT = _env_int("PORT", 8080)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_FILE = os.environ.get("DB_FILE", os.path.join(BASE_DIR, "diga_db.json"))
 WITHDRAWS_FILE = os.environ.get("WITHDRAWS_FILE", os.path.join(BASE_DIR, "withdraws.json"))
 AUDIT_FILE = os.environ.get("AUDIT_FILE", os.path.join(BASE_DIR, "diga_audit.json"))
 DUO_FILE = os.environ.get("DUO_FILE", os.path.join(BASE_DIR, "diga_duo.json"))
-SETTINGS_FILE = os.path.join(BASE_DIR, "diga_settings.json")
+SETTINGS_FILE = os.environ.get("SETTINGS_FILE", os.path.join(BASE_DIR, "diga_settings.json"))
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
@@ -31,20 +52,20 @@ ADMIN_IDS = {
 ADMIN_ID = next(iter(ADMIN_IDS), "")
 CHANNEL2 = os.environ.get("CHANNEL2_USERNAME", "").strip().lstrip("@")
 
-MIN_WITHDRAW = 250000
-MIN_ADS_FOR_WITHDRAW = 50
-MIN_REFS_FOR_WITHDRAW = 5
-FAST_WITHDRAW_FEE_RATE = 0.02
-DAILY_AD_LIMIT = 20
-POINTS_PER_USDT = 50000
-DZD_PER_USDT = 240
-DAILY_BOX_TAPS = 100
-DAILY_CHALLENGE_REWARD = 25
-DAILY_LUCK_CARD_REWARD = 20
-WHEEL_MILESTONE_REWARD = 30
-AD_MIN_SECONDS = 3
-DAILY_EARN_CAP = 2000
-INIT_DATA_MAX_AGE_SEC = 24 * 3600
+MIN_WITHDRAW = _env_int("MIN_WITHDRAW", 250000)
+MIN_ADS_FOR_WITHDRAW = _env_int("MIN_ADS_FOR_WITHDRAW", 50)
+MIN_REFS_FOR_WITHDRAW = _env_int("MIN_REFS_FOR_WITHDRAW", 5)
+FAST_WITHDRAW_FEE_RATE = _env_float("FAST_WITHDRAW_FEE_RATE", 0.02)
+DAILY_AD_LIMIT = _env_int("DAILY_AD_LIMIT", 20)
+POINTS_PER_USDT = _env_int("POINTS_PER_USDT", 50000)
+DZD_PER_USDT = _env_int("DZD_PER_USDT", 240)
+DAILY_BOX_TAPS = _env_int("DAILY_BOX_TAPS", 100)
+DAILY_CHALLENGE_REWARD = _env_int("DAILY_CHALLENGE_REWARD", 25)
+DAILY_LUCK_CARD_REWARD = _env_int("DAILY_LUCK_CARD_REWARD", 20)
+WHEEL_MILESTONE_REWARD = _env_int("WHEEL_MILESTONE_REWARD", 30)
+AD_MIN_SECONDS = _env_int("AD_MIN_SECONDS", 3)
+DAILY_EARN_CAP = _env_int("DAILY_EARN_CAP", 2000)
+INIT_DATA_MAX_AGE_SEC = _env_int("INIT_DATA_MAX_AGE_SEC", 24 * 3600)
 
 GAME_TOPUP_PACKAGES = {
     "freefire": {
