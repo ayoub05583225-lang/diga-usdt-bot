@@ -1,7 +1,6 @@
 import hashlib
 import hmac
 import json
-import threading
 import time
 import urllib.parse
 import urllib.request
@@ -11,11 +10,10 @@ from datetime import datetime, timedelta
 from config import (
     ACHIEVEMENTS_DEF,
     AD_MIN_SECONDS,
-    ADMIN_ID,
+    ADMIN_IDS,
     ASSETS,
     BADGE_ICONS,
     BOT_TOKEN,
-    CHALLENGE_LOCK,
     CHANNEL_USERNAME,
     DAILY_AD_LIMIT,
     DAILY_EARN_CAP,
@@ -24,7 +22,6 @@ from config import (
     FEED_LOCK,
     INIT_DATA_MAX_AGE_SEC,
     MARKET_LOCK,
-    PAYOUT_BY_DURATION,
     RANKS,
     THEMES,
     WHEEL_PRIZES,
@@ -69,7 +66,8 @@ def find_user_by_id_or_username(users: dict, query: str):
 
 
 def is_admin_uid(uid):
-    return bool(ADMIN_ID and str(uid).strip() == ADMIN_ID)
+    uid_s = str(uid or "").strip()
+    return bool(uid_s and uid_s in ADMIN_IDS)
 
 
 def rate_allow(uid, path):
@@ -165,19 +163,53 @@ def stage_reward(n):
 def default_user(uid, name="لاعب", username=""):
     t = today_str()
     return {
-        "user_id": str(uid), "name": name or "لاعب", "username": norm_username(username),
-        "balance": 0, "clicks": 0, "currentStage": 1, "stageClicks": 0, "stageStep": 500,
-        "dailyBurstStreak": 0, "lastStageBurstDate": t, "lastStageBurstReward": 0,
-        "lastStageBurstDoubled": False, "pendingStageBurst": None, "dailyTaps": 0,
-        "dailyTapDate": t, "adsToday": 0, "totalAdsWatched": 0, "lastAdDate": t,
-        "freeSpinsToday": 1, "adSpinsEarnedToday": 0, "lastSpinDate": t, "dailySpinsCount": 0,
-        "wheelMilestoneSpins": 0, "wheelMilestoneReady": False, "dailyChallengeClaimedDate": "",
-        "dailyLuckCardClaimedDate": "", "boxOpenedToday": False, "boxDoubledToday": False,
-        "lastBoxCoinsReward": 0, "lastBoxDate": t, "adSpinCap": 3, "refCount": 0,
-        "refEarn": 0, "referredBy": "", "checkinStreak": 0, "lastCheckinDate": "",
-        "claimed": {}, "claimedAchievements": {}, "turboUntil": 0, "pendingTrades": [],
-        "tradeHistory": [], "tradesWon": 0, "tradesLost": 0, "weekKey": "",
-        "weekStartBalance": 0, "ownedThemes": ["holo"], "theme": "holo",
+        "user_id": str(uid),
+        "name": name or "لاعب",
+        "username": norm_username(username),
+        "balance": 0,
+        "clicks": 0,
+        "currentStage": 1,
+        "stageClicks": 0,
+        "stageStep": 500,
+        "dailyBurstStreak": 0,
+        "lastStageBurstDate": t,
+        "lastStageBurstReward": 0,
+        "lastStageBurstDoubled": False,
+        "pendingStageBurst": None,
+        "dailyTaps": 0,
+        "dailyTapDate": t,
+        "adsToday": 0,
+        "totalAdsWatched": 0,
+        "lastAdDate": t,
+        "freeSpinsToday": 1,
+        "adSpinsEarnedToday": 0,
+        "lastSpinDate": t,
+        "dailySpinsCount": 0,
+        "wheelMilestoneSpins": 0,
+        "wheelMilestoneReady": False,
+        "dailyChallengeClaimedDate": "",
+        "dailyLuckCardClaimedDate": "",
+        "boxOpenedToday": False,
+        "boxDoubledToday": False,
+        "lastBoxCoinsReward": 0,
+        "lastBoxDate": t,
+        "adSpinCap": 3,
+        "refCount": 0,
+        "refEarn": 0,
+        "referredBy": "",
+        "checkinStreak": 0,
+        "lastCheckinDate": "",
+        "claimed": {},
+        "claimedAchievements": {},
+        "turboUntil": 0,
+        "pendingTrades": [],
+        "tradeHistory": [],
+        "tradesWon": 0,
+        "tradesLost": 0,
+        "weekKey": "",
+        "weekStartBalance": 0,
+        "ownedThemes": ["holo"],
+        "theme": "holo",
     }
 
 
@@ -216,7 +248,14 @@ def normalize(u, name=None, username=None):
     if u.get("lastAdDate") != t:
         u.update(lastAdDate=t, adsToday=0)
     if u.get("lastSpinDate") != t:
-        u.update(lastSpinDate=t, freeSpinsToday=1, adSpinsEarnedToday=0, dailySpinsCount=0, wheelGrantsToday=1, lastWheelGrant=int(time.time()))
+        u.update(
+            lastSpinDate=t,
+            freeSpinsToday=1,
+            adSpinsEarnedToday=0,
+            dailySpinsCount=0,
+            wheelGrantsToday=1,
+            lastWheelGrant=int(time.time()),
+        )
     if u.get("lastBoxDate") != t:
         u.update(lastBoxDate=t, boxOpenedToday=False, boxDoubledToday=False, lastBoxCoinsReward=0)
     if u.get("lastCheckinDate") and u.get("lastCheckinDate") not in (t, yesterday_str()):
@@ -250,7 +289,13 @@ def rank_info(b):
 
 def next_checkin(u):
     t, y = today_str(), yesterday_str()
-    streak = max(1, int(u.get("checkinStreak") or 1)) if u.get("lastCheckinDate") == t else int(u.get("checkinStreak") or 0) + 1 if u.get("lastCheckinDate") == y else 1
+    streak = (
+        max(1, int(u.get("checkinStreak") or 1))
+        if u.get("lastCheckinDate") == t
+        else int(u.get("checkinStreak") or 0) + 1
+        if u.get("lastCheckinDate") == y
+        else 1
+    )
     return min(70, 25 + (streak - 1) * 5)
 
 
@@ -291,7 +336,13 @@ def box_info(u):
 def challenge_info(u):
     taps = int(u.get("dailyTaps") or 0)
     spins = int(u.get("dailySpinsCount") or 0)
-    return {"tapsToday": taps, "spinsToday": spins, "reward": 25, "completed": taps >= 100 and spins >= 1, "claimed": u.get("dailyChallengeClaimedDate") == today_str()}
+    return {
+        "tapsToday": taps,
+        "spinsToday": spins,
+        "reward": 25,
+        "completed": taps >= 100 and spins >= 1,
+        "claimed": u.get("dailyChallengeClaimedDate") == today_str(),
+    }
 
 
 def achievements(u):
@@ -304,7 +355,12 @@ def achievements(u):
 
 
 def level_info(u):
-    xp = int(u.get("clicks") or 0) // 10 + int(u.get("totalAdsWatched") or 0) * 20 + int(u.get("refCount") or 0) * 100 + (int(u.get("tradesWon") or 0) + int(u.get("tradesLost") or 0)) * 15
+    xp = (
+        int(u.get("clicks") or 0) // 10
+        + int(u.get("totalAdsWatched") or 0) * 20
+        + int(u.get("refCount") or 0) * 100
+        + (int(u.get("tradesWon") or 0) + int(u.get("tradesLost") or 0)) * 15
+    )
     level = 1
     need = 200
     while xp >= need and level < 50:
@@ -331,7 +387,11 @@ def league_info(u):
 
 def themes_info(u):
     owned = u.get("ownedThemes") or ["holo"]
-    return {"current": u.get("theme") or "holo", "owned": owned, "catalog": [{"id": k, "name": v["name"], "price": v["price"], "owned": k in owned} for k, v in THEMES.items()]}
+    return {
+        "current": u.get("theme") or "holo",
+        "owned": owned,
+        "catalog": [{"id": k, "name": v["name"], "price": v["price"], "owned": k in owned} for k, v in THEMES.items()],
+    }
 
 
 def verify(init_data):
@@ -348,8 +408,8 @@ def verify(init_data):
     except Exception:
         return None
     check = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
-    secret = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
-    if not hmac.compare_digest(hmac.new(secret, check.encode(), hashlib.sha256).hexdigest(), h):
+    secret = hmac.new(b"WebAppData", BOT_TOKEN.encode("utf-8"), hashlib.sha256).digest()
+    if not hmac.compare_digest(hmac.new(secret, check.encode("utf-8"), hashlib.sha256).hexdigest(), h):
         return None
     try:
         user = json.loads(parsed.get("user") or "{}")
@@ -370,7 +430,7 @@ def channel_member(uid):
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id={urllib.parse.quote(chat)}&user_id={urllib.parse.quote(str(uid))}"
     try:
         with urllib.request.urlopen(url, timeout=6) as r:
-            p = json.loads(r.read().decode())
+            p = json.loads(r.read().decode("utf-8"))
         return bool(p.get("ok")) and (p.get("result") or {}).get("status") in ("creator", "administrator", "member")
     except Exception:
         return False
@@ -431,12 +491,12 @@ def market_tick(asset):
             m["last"] = now
             return m
         steps = min(max(0, now - m["last"]), 300)
-        for i in range(steps):
+        for _ in range(steps):
             drift = rng.gauss(0, cfg["vol"]) + (cfg["price"] - m["price"]) * 0.002
             m["price"] = max(m["price"] + drift, cfg["vol"])
-            m["hist"].append([m["last"] + i + 1, round(m["price"], cfg["dec"] + 2)])
+            m["hist"].append([m["last"] + 1, round(m["price"], cfg["dec"] + 2)])
+            m["last"] += 1
         if steps:
-            m["last"] = now
             m["hist"] = m["hist"][-9000:]
         return m
 
@@ -509,7 +569,17 @@ def top_trades(users, me):
             for uid, x in users.items():
                 for t in (x.get("tradeHistory") or [])[:3]:
                     if t.get("result") == "win":
-                        data.append({"uid": str(uid), "name": x.get("name") or "لاعب", "asset": t["asset"], "direction": t["direction"], "amount": t["amount"], "payout": t["payout"], "closedAt": t.get("closedAt", 0)})
+                        data.append(
+                            {
+                                "uid": str(uid),
+                                "name": x.get("name") or "لاعب",
+                                "asset": t["asset"],
+                                "direction": t["direction"],
+                                "amount": t["amount"],
+                                "payout": t["payout"],
+                                "closedAt": t.get("closedAt", 0),
+                            }
+                        )
             data = sorted(data, key=lambda t: -t["closedAt"])[:20]
         _top_cache["at"] = now
         _top_cache["data"] = data
@@ -590,7 +660,7 @@ def title_of(u):
 
 
 def surprise_info(u):
-    hour = 8 + int(hashlib.md5((str(u.get("user_id")) + today_str()).encode()).hexdigest()[:4], 16) % 12
+    hour = 8 + int(hashlib.md5((str(u.get("user_id")) + today_str()).encode("utf-8")).hexdigest()[:4], 16) % 12
     now = datetime.now(DZ)
     return {"available": now.hour == hour and u.get("surpriseDate") != today_str(), "hour": hour}
 
@@ -611,7 +681,7 @@ def tg_send(chat, text, reply_markup=None):
         payload = {"chat_id": chat, "text": text}
         if reply_markup:
             payload["reply_markup"] = reply_markup
-        data = json.dumps(payload).encode()
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         urllib.request.urlopen(
             urllib.request.Request(
                 f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
