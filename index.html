@@ -860,6 +860,13 @@ const init = () => tg?.initData || '';
 const myTgId = () => String(tg?.initDataUnsafe?.user?.id || S.user_id || '');  
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));  
 const todayDZ = () => new Date(Date.now()+3600000).toISOString().slice(0,10);  
+const isValidUserTarget = v => /^@?[a-zA-Z0-9_]{3,32}$/.test(v) || /^\d{5,15}$/.test(v);  
+const isSelfTarget = v => {  
+ const clean = String(v||'').replace(/^@/, '').toLowerCase();  
+ const meId = myTgId().toLowerCase();  
+ const meUser = String(S.username || '').replace(/^@/, '').toLowerCase();  
+ return Boolean(clean && ((meId && clean === meId) || (meUser && clean === meUser)));  
+};  
   
 function playTone(kind='ok'){  
  if (!soundOn || document.body.classList.contains('lite')) return;  
@@ -1763,9 +1770,23 @@ function support(){ tg?.openTelegramLink('https://t.me/'+(bot||'DiGaBot')); }
 function chan2(){ if(window._chan2) tg?.openTelegramLink('https://t.me/'+window._chan2); setTimeout(()=>post('/api/channel2/claim'),2500); }  
   
 function challengeCreate(){  
- openModal('⚔️ إنشاء تحدي',`<input id="mTo" placeholder="ID الصديق (اختياري)"/><input id="mAmt" type="number" value="100" placeholder="المبلغ 50-1000"/>`,async()=>{  
- const to=$('mTo').value.trim(), amount=+$('mAmt').value; closeModal();  
- const d=await api('/api/challenge/create', to?{to,amount}:{});  
+ openModal('⚔️ إنشاء تحدي',`  
+ <input id="mTo" placeholder="ID الصديق أو @username (اختياري)"/>  
+ <input id="mAmt" type="number" value="100" min="50" max="1000" placeholder="المبلغ 50-1000"/>  
+ <div class="muted" style="margin-top:6px">رصيدك الحالي: ${(S.balance||0).toLocaleString()}</div>  
+ `,async()=>{  
+ const rawTo = ($('mTo').value || '').trim();  
+ const amount = Math.floor(+($('mAmt').value || 0));  
+ if (amount < 50 || amount > 1000) return toast('مبلغ التحدي يجب أن يكون بين 50 و 1000','err');  
+ if (amount > (S.balance || 0)) return toast('رصيدك غير كافٍ لإنشاء التحدي','err');  
+ let to = '';  
+ if (rawTo){  
+ if (!isValidUserTarget(rawTo)) return toast('أدخل ID صحيحاً أو @username صالحاً','err');  
+ if (isSelfTarget(rawTo)) return toast('لا يمكنك تحدي نفسك','err');  
+ to = rawTo.startsWith('@') || /^\d+$/.test(rawTo) ? rawTo : '@' + rawTo;  
+ }  
+ closeModal();  
+ const d=await api('/api/challenge/create', to ? {to,amount} : {amount});  
  apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');  
  });  
 }  
@@ -1787,11 +1808,30 @@ function acceptChallenge(){
  });  
 }  
 function gift(){  
- openModal('🎁 إرسال هدية',`<input id="mTo" placeholder="ID الصديق أو @username"/><input id="mAmt" type="number" value="50" min="10" placeholder="عدد النقاط"/>`,async()=>{  
- const to=$('mTo').value.trim(), amount=+$('mAmt').value; closeModal();  
- if(!to || amount < 10) return toast('أدخل ID أو @username ومبلغاً 10 فأكثر','err');  
- const d=await api('/api/gift',{to,amount});  
+ openModal('🎁 إرسال هدية',`  
+ <input id="mTo" placeholder="ID الصديق أو @username"/>  
+ <input id="mAmt" type="number" value="50" min="10" placeholder="عدد النقاط"/>  
+ <div id="giftHint" class="muted" style="margin-top:6px">الحد الأدنى 10 نقاط · رصيدك الحالي: ${(S.balance||0).toLocaleString()}</div>  
+ `,async()=>{  
+ const rawTo = ($('mTo').value || '').trim();  
+ const amount = Math.floor(+($('mAmt').value || 0));  
+ if (!rawTo || !isValidUserTarget(rawTo)) return toast('أدخل ID صحيحاً أو @username صالحاً','err');  
+ if (amount < 10) return toast('الحد الأدنى للهدية 10 نقاط','err');  
+ if (amount > (S.balance || 0)) return toast('رصيدك غير كافٍ لإرسال هذه الهدية','err');  
+ if (isSelfTarget(rawTo)) return toast('لا يمكنك إرسال هدية لنفسك','err');  
+ const displayTo = rawTo.startsWith('@') || /^\d+$/.test(rawTo) ? rawTo : '@' + rawTo;  
+ closeModal();  
+ openModal('تأكيد إرسال الهدية',`  
+ <p class="muted">  
+ المستلم: <b>${esc(displayTo)}</b><br/>  
+ المبلغ: <b>${amount.toLocaleString()}</b> نقطة<br/>  
+ الرصيد بعد الإرسال: <b>${Math.max(0, (S.balance||0) - amount).toLocaleString()}</b>  
+ </p>  
+ `,async()=>{  
+ closeModal();  
+ const d=await api('/api/gift',{to:displayTo,amount});  
  apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');  
+ });  
  });  
 }  
 function broadcast(){  
@@ -1818,8 +1858,11 @@ async function maintToggle(){
  toast(d.message||errMsg(d), d.ok?'ok':'err');  
 }  
 function banUser(){  
- openModal('🚫 حظر / رفع حظر',`<input id="mUid" placeholder="ID المستخدم"/>`,async()=>{  
- const to=$('mUid').value.trim(); closeModal();  
+ openModal('🚫 حظر / رفع حظر',`<input id="mUid" placeholder="ID المستخدم أو @username"/>`,async()=>{  
+ const rawTo = ($('mUid').value || '').trim();  
+ if (!rawTo || !isValidUserTarget(rawTo)) return toast('أدخل ID صحيحاً أو @username صالحاً','err');  
+ const to = rawTo.startsWith('@') || /^\d+$/.test(rawTo) ? rawTo : '@' + rawTo;  
+ closeModal();  
  const d=await api('/api/admin/ban',{to});  
  toast(d.message||errMsg(d), d.ok?'ok':'err');  
  });  
