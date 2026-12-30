@@ -3,7 +3,7 @@ services:
     name: diga-usdt-bot
     runtime: python
     buildCommand: pip install -r requirements.txt
-    startCommand: python diga_server_2127.py
+    startCommand: python server.py
     healthCheckPath: /healthz
     envVars:
       - key: BOT_TOKEN
@@ -31,4 +31,6 @@ services:
       - key: SUPABASE_DUO_TABLE
         value: diga_duo
       - key: WEBHOOK_URL
+        sync: false
+      - key: RENDER_EXTERNAL_URL
         sync: false
