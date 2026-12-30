@@ -82,14 +82,17 @@ WITHDRAW_LOCK = threading.RLock()
 MARKET_LOCK = threading.RLock()
 DUO_LOCK = threading.RLock()
 FEED_LOCK = threading.RLock()
+CHALLENGE_LOCK = threading.RLock()
 
 DUO_CHESTS = None
+CHALLENGES = {}
 _USERS_CACHE = None
 _USERS_CACHE_AT = 0.0
 _USER_LOCKS = {}
 _RATE_BUCKETS = {}
 _IDEMPOTENCY = {}
 _SEEN_UPDATES = {}
+_SEEN_PAYMENTS = {}
 AD_TOKENS = {}
 DZ = timezone(timedelta(hours=1))
 _rng = _random.SystemRandom()
@@ -97,6 +100,30 @@ _rng = _random.SystemRandom()
 _GLOBAL_WIN_TRADES = []
 _top_cache = {"at": 0.0, "data": []}
 _events_cache = {"at": 0.0, "data": []}
+
+
+def norm_username(raw) -> str:
+    return str(raw or "").strip().lstrip("@").lower()
+
+
+def display_user(u: dict, uid: str) -> str:
+    uname = norm_username((u or {}).get("username"))
+    name = str((u or {}).get("name") or uid).strip()
+    return f"{name} (@{uname})" if uname else f"{name} [{uid}]"
+
+
+def find_user_by_id_or_username(users: dict, query: str):
+    q = str(query or "").strip()
+    if not q:
+        return None, None
+    if q in users:
+        return q, users[q]
+    uname = norm_username(q)
+    if uname:
+        for k, v in users.items():
+            if norm_username((v or {}).get("username")) == uname:
+                return k, v
+    return None, None
 
 
 def is_admin_uid(uid):
@@ -140,6 +167,20 @@ def seen_update(update_id):
         if uid_s in _SEEN_UPDATES:
             return True
         _SEEN_UPDATES[uid_s] = now
+        return False
+
+
+def seen_payment(charge_id):
+    cid = str(charge_id or "").strip()
+    if not cid:
+        return False
+    now = time.time()
+    with DB_LOCK:
+        for k in [k for k, v in _SEEN_PAYMENTS.items() if now - v > 86400 * 7]:
+            _SEEN_PAYMENTS.pop(k, None)
+        if cid in _SEEN_PAYMENTS:
+            return True
+        _SEEN_PAYMENTS[cid] = now
         return False
 
 
@@ -232,7 +273,6 @@ def supa_rpc(fn_name, payload):
     if isinstance(data, list) and data:
         first = data[0]
         if isinstance(first, dict):
-            # بعض دوال RPC ترجع jsonb مباشرة كعنصر أول
             if "ok" in first:
                 return True, first
             for v in first.values():
@@ -511,16 +551,16 @@ def duo_serialize(uid, ch):
     }
 
 
-def default_user(uid, name="لاعب"):
+def default_user(uid, name="لاعب", username=""):
     t = today_str()
     return {
-        "user_id": str(uid), "name": name or "لاعب", "balance": 0, "clicks": 0,
-        "currentStage": 1, "stageClicks": 0, "stageStep": 500, "dailyBurstStreak": 0,
-        "lastStageBurstDate": t, "lastStageBurstReward": 0, "lastStageBurstDoubled": False,
-        "pendingStageBurst": None, "dailyTaps": 0, "dailyTapDate": t, "adsToday": 0,
-        "totalAdsWatched": 0, "lastAdDate": t, "freeSpinsToday": 1, "adSpinsEarnedToday": 0,
-        "lastSpinDate": t, "dailySpinsCount": 0, "wheelMilestoneSpins": 0,
-        "wheelMilestoneReady": False, "dailyChallengeClaimedDate": "",
+        "user_id": str(uid), "name": name or "لاعب", "username": norm_username(username),
+        "balance": 0, "clicks": 0, "currentStage": 1, "stageClicks": 0, "stageStep": 500,
+        "dailyBurstStreak": 0, "lastStageBurstDate": t, "lastStageBurstReward": 0,
+        "lastStageBurstDoubled": False, "pendingStageBurst": None, "dailyTaps": 0,
+        "dailyTapDate": t, "adsToday": 0, "totalAdsWatched": 0, "lastAdDate": t,
+        "freeSpinsToday": 1, "adSpinsEarnedToday": 0, "lastSpinDate": t, "dailySpinsCount": 0,
+        "wheelMilestoneSpins": 0, "wheelMilestoneReady": False, "dailyChallengeClaimedDate": "",
         "dailyLuckCardClaimedDate": "", "boxOpenedToday": False, "boxDoubledToday": False,
         "lastBoxCoinsReward": 0, "lastBoxDate": t, "adSpinCap": 3, "refCount": 0,
         "refEarn": 0, "referredBy": "", "checkinStreak": 0, "lastCheckinDate": "",
@@ -545,12 +585,15 @@ def touch_week(u):
     return u
 
 
-def normalize(u, name=None):
-    base = default_user(u.get("user_id"), name or u.get("name") or "لاعب")
+def normalize(u, name=None, username=None):
+    base = default_user(u.get("user_id"), name or u.get("name") or "لاعب", username or u.get("username") or "")
     for k, v in base.items():
         u.setdefault(k, v)
     if name and (not u.get("name") or u.get("name") == "لاعب"):
         u["name"] = str(name)[:64]
+    uname = norm_username(username)
+    if uname:
+        u["username"] = uname
     t = today_str()
     u["stageStep"] = max(400, min(500, int(u.get("stageStep") or 500)))
     u["currentStage"] = max(1, int(u.get("currentStage") or 1))
@@ -578,7 +621,7 @@ def normalize(u, name=None):
     return touch_week(u)
 
 
-def get_user(users, uid, name="لاعب", create=True):
+def get_user(users, uid, name="لاعب", create=True, username=""):
     uid = str(uid)
     cloud = None if uid in users else load_cloud_user(uid)
     if cloud:
@@ -587,8 +630,8 @@ def get_user(users, uid, name="لاعب", create=True):
     if uid not in users:
         if not create:
             return None
-        users[uid] = default_user(uid, name)
-    return normalize(users[uid], name)
+        users[uid] = default_user(uid, name, username)
+    return normalize(users[uid], name, username)
 
 
 def rank_info(b):
@@ -676,7 +719,7 @@ def verify(init_data):
         if not user.get("id"):
             return None
         name = ((user.get("first_name") or "") + " " + (user.get("last_name") or "")).strip() or user.get("username") or "لاعب"
-        return {"id": str(user["id"]), "name": name}
+        return {"id": str(user["id"]), "name": name, "username": norm_username(user.get("username"))}
     except Exception:
         return None
 
@@ -1091,7 +1134,8 @@ class Handler(BaseHTTPRequestHandler):
                 "weekly": weekly,
                 "leaderboard": [
                     {
-                        "name": u.get("name") or "لاعب",
+                        "name": display_user(u, str(u.get("user_id") or "")),
+                        "username": norm_username(u.get("username")),
                         "balance": score(u),
                         "rank": rank_info(int(u.get("balance") or 0))["name"],
                         "league": league_info(normalize(dict(u))),
@@ -1126,6 +1170,17 @@ class Handler(BaseHTTPRequestHandler):
             msg = upd.get("message") or {}
             txt = str(msg.get("text") or "").strip()
             chat_id = (msg.get("chat") or {}).get("id")
+            from_u = msg.get("from") or {}
+            if chat_id:
+                users = load_all_users()
+                existing = users.get(str(chat_id))
+                uname = norm_username(from_u.get("username"))
+                if existing and uname and existing.get("username") != uname:
+                    with user_lock(chat_id):
+                        u_cur = get_user(users, str(chat_id), from_u.get("first_name") or "لاعب", create=False, username=uname)
+                        if u_cur:
+                            u_cur["username"] = uname
+                            save_user(u_cur, users)
             if chat_id and txt.startswith("/start"):
                 base = (os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
                 kb = {"inline_keyboard": [[{"text": "🚀 فتح DiGa Coin", "web_app": {"url": base + "/"}}]]} if base else None
@@ -1146,7 +1201,8 @@ class Handler(BaseHTTPRequestHandler):
                     pass
             pay = msg.get("successful_payment") or {}
             payload = str(pay.get("invoice_payload") or "")
-            if payload.startswith("points:"):
+            charge_id = pay.get("telegram_payment_charge_id")
+            if payload.startswith("points:") and not seen_payment(charge_id):
                 try:
                     _, uid2, pts = payload.split(":")
                     pts = int(pts)
@@ -1158,7 +1214,7 @@ class Handler(BaseHTTPRequestHandler):
                                 buyer["balance"] = int(buyer.get("balance") or 0) + pts
                                 log_move(buyer, pts, "شراء بالنجوم")
                                 save_user(buyer, users)
-                                audit(uid2, "stars_paid", {"pts": pts})
+                                audit(uid2, "stars_paid", {"pts": pts, "charge_id": charge_id})
                         tg_send(uid2, f"⭐ وصلتك {pts} نقطة، شكرا!")
                 except Exception:
                     pass
@@ -1191,7 +1247,10 @@ class Handler(BaseHTTPRequestHandler):
 
         with user_lock(tg["id"]):
             users = load_all_users()
-            u = get_user(users, tg["id"], tg["name"])
+            u = get_user(users, tg["id"], tg["name"], username=tg.get("username") or "")
+            if tg.get("username") and u.get("username") != tg.get("username"):
+                u["username"] = tg.get("username")
+                save_user(u, users)
             st = load_settings()
             if u.get("banned") and not is_admin_uid(tg["id"]):
                 self.send_json(200, {"ok": False, "error": "banned", "message": "🚫 الحساب محظور"})
@@ -1224,7 +1283,7 @@ class Handler(BaseHTTPRequestHandler):
             "league": league_info(u),
             "badges": badges_info(u),
             "themes": themes_info(u),
-            "friends": [{"name": x.get("name") or "لاعب", "balance": int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "") == str(u.get("user_id"))][:30],
+            "friends": [{"name": display_user(x, str(x.get("user_id") or "")), "balance": int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "") == str(u.get("user_id"))][:30],
         }
         if extra:
             p.update(extra)
@@ -1249,8 +1308,52 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self, path, body, tg, users, u, idem_key=""):
         uid = tg["id"]
 
+        if path == "/api/challenge/create":
+            to_raw = str(body.get("to") or "").strip()
+            to_uid, _ = find_user_by_id_or_username(users, to_raw) if to_raw else ("", None)
+            try:
+                amount = int(body.get("amount") or 100)
+            except Exception:
+                amount = 100
+            amount = max(50, min(1000, amount))
+            code = uuid.uuid4().hex[:6].upper()
+            with CHALLENGE_LOCK:
+                CHALLENGES[code] = {"from": uid, "to": to_uid or "", "amount": amount, "accepted_by": "", "created_at": int(time.time())}
+            self.reply(u, users, {"code": code, "message": f"تم إنشاء التحدي · الكود: {code}"}, save=False)
+            return
+
+        if path == "/api/challenge/accept":
+            code = str(body.get("code") or "").strip().upper()
+            from_raw = str(body.get("from") or "").strip()
+            from_uid, _ = find_user_by_id_or_username(users, from_raw) if from_raw else ("", None)
+            with CHALLENGE_LOCK:
+                ch = CHALLENGES.get(code) if code else None
+                if not ch and from_uid:
+                    ch = next((v for v in CHALLENGES.values() if v.get("from") == from_uid and not v.get("accepted_by")), None)
+                if not ch or ch.get("from") == uid:
+                    self.fail(u, "challenge_not_found")
+                    return
+                if ch.get("to") and ch.get("to") != uid:
+                    self.fail(u, "forbidden")
+                    return
+                ch["accepted_by"] = uid
+            self.reply(u, users, {"message": "تم قبول التحدي ✅"}, save=False)
+            return
+
+        if path == "/api/challenge/settle":
+            with CHALLENGE_LOCK:
+                ch = next((k for k, v in CHALLENGES.items() if uid in (v.get("from"), v.get("accepted_by")) and v.get("accepted_by")), None)
+                if not ch:
+                    self.fail(u, "not_ready")
+                    return
+                data = CHALLENGES.pop(ch)
+            got = earn(u, min(100, int(data.get("amount") or 50) // 2), "نتيجة تحدي")
+            self.reply(u, users, {"reward": got, "message": f"⚔️ +{got} نتيجة التحدي"})
+            return
+
         if path == "/api/duo/create":
-            partner_id = str(body.get("partner_id") or "").strip()
+            partner_raw = str(body.get("partner_id") or "").strip()
+            partner_id, _ = find_user_by_id_or_username(users, partner_raw)
             if not partner_id or partner_id == uid:
                 self.fail(u, "invalid_partner_id")
                 return
@@ -1360,7 +1463,7 @@ class Handler(BaseHTTPRequestHandler):
             is_admin = is_admin_uid(uid)
             self.send_json(200, {
                 "ok": True,
-                "friends": [{"name": x.get("name") or "لاعب", "balance": int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "") == str(uid)][:30],
+                "friends": [{"name": display_user(x, str(x.get("user_id") or "")), "balance": int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "") == str(uid)][:30],
                 "user": u,
                 "balance": int(u.get("balance") or 0),
                 "botUsername": BOT_USERNAME,
@@ -1383,7 +1486,7 @@ class Handler(BaseHTTPRequestHandler):
                 "isAdmin": is_admin,
                 "admin": admin_stats(users) if is_admin else None,
                 "ledger": (u.get("ledger") or [])[:20],
-                "tournament": sorted([{"name": x.get("name") or "لاعب", "profit": int(x.get("weekTradeProfit") or 0)} for x in users.values() if int(x.get("weekTradeProfit") or 0) > 0], key=lambda z: -z["profit"])[:5],
+                "tournament": sorted([{"name": display_user(x, str(x.get("user_id") or "")), "profit": int(x.get("weekTradeProfit") or 0)} for x in users.values() if int(x.get("weekTradeProfit") or 0) > 0], key=lambda z: -z["profit"])[:5],
                 "winsToday": int(u.get("winsToday") or 0) if u.get("winsDate") == today_str() else 0,
                 "title": title_of(u),
                 "surprise": surprise_info(u),
@@ -1702,6 +1805,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             used_rpc = False
+            rpc_data = {}
             owner_id = ""
             amount_val = 0
             if supa_on():
@@ -1711,16 +1815,17 @@ class Handler(BaseHTTPRequestHandler):
                     "p_decision": decision,
                     "p_reason": reason,
                 })
+                rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
                 if ok_rpc:
                     used_rpc = True
-                    if not rpc_res.get("ok"):
-                        tg_send(ADMIN_ID, f"⚠️ رفض/خطأ RPC قرار سحب: {wid} | {rpc_res.get('error')}")
-                        self.fail(u, rpc_res.get("error") or "rpc_rejected")
+                    if not rpc_data.get("ok"):
+                        err_msg = rpc_data.get("error") or "rpc_rejected"
+                        tg_send(ADMIN_ID, f"⚠️ رفض/خطأ RPC قرار سحب: {wid} | {err_msg}")
+                        self.fail(u, err_msg)
                         return
-                    amount_val = int(rpc_res.get("amount") or 0)
+                    amount_val = int(rpc_data.get("amount") or 0)
                 else:
                     tg_send(ADMIN_ID, f"⚠️ فشل اتصال RPC قرار سحب: {wid}")
-
 
             with WITHDRAW_LOCK:
                 items = load_withdraws()
@@ -1736,8 +1841,9 @@ class Handler(BaseHTTPRequestHandler):
                     save_withdraw(item, items)
                 elif item:
                     item["status"] = decision
-                    write_json(WITHDRAWS_FILE, [x for x in items if str(x.get("id")) != wid] + [item])
-                owner_id = str((item or {}).get("user_id") or "")
+                    items_sorted = [item] + [x for x in items if str(x.get("id")) != wid]
+                    write_json(WITHDRAWS_FILE, items_sorted[:2000])
+                owner_id = str((item or {}).get("user_id") or rpc_data.get("user_id") or "")
                 if not amount_val:
                     amount_val = int((item or {}).get("amount") or 0)
 
@@ -1746,17 +1852,24 @@ class Handler(BaseHTTPRequestHandler):
                 with user_lock(owner_id):
                     owner = get_user(users, owner_id, create=False)
                     if owner:
+                        prev_bal = int(owner.get("balance") or 0)
                         if not used_rpc:
-                            owner["balance"] = int(owner.get("balance") or 0) + amount_val
+                            owner["balance"] = prev_bal + amount_val
+                            log_move(owner, amount_val, "استرجاع سحب مرفوض")
                         else:
-                            cloud_owner = load_cloud_user(owner_id)
-                            if cloud_owner:
-                                owner["balance"] = int(cloud_owner.get("balance") or owner.get("balance") or 0)
+                            cloud_bal = rpc_data.get("balance")
+                            if cloud_bal is None:
+                                cloud_owner = load_cloud_user(owner_id)
+                                cloud_bal = cloud_owner.get("balance") if isinstance(cloud_owner, dict) else None
+                            if cloud_bal is not None:
+                                new_bal = int(cloud_bal)
+                                if new_bal != prev_bal:
+                                    log_move(owner, new_bal - prev_bal, "مزامنة استرجاع سحب")
+                                owner["balance"] = new_bal
                             else:
-                                owner["balance"] = int(owner.get("balance") or 0) + amount_val
-                        log_move(owner, amount_val, "استرجاع سحب مرفوض")
-                        users[owner_id] = owner
-                        write_json(DB_FILE, users)
+                                owner["balance"] = prev_bal + amount_val
+                                log_move(owner, amount_val, "استرجاع سحب مرفوض")
+                        save_user(owner, users)
                 tg_send(owner_id, f"❌ تم رفض طلب السحب ({amount_val} نقطة) وإرجاع الرصيد إلى حسابك.")
             elif decision == "approved" and owner_id:
                 tg_send(owner_id, f"✅ تمت الموافقة على طلب السحب ({amount_val} نقطة).")
@@ -1805,7 +1918,8 @@ class Handler(BaseHTTPRequestHandler):
             item = {
                 "id": withdraw_id,
                 "user_id": uid,
-                "user_name": u.get("name"),
+                "user_name": display_user(u, str(uid)),
+                "username": u.get("username") or "",
                 "method": method,
                 "wallet": wallet,
                 "amount": amount,
@@ -1839,7 +1953,6 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     u["balance"] = max(0, int(u["balance"]) - amount)
                 log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
-                # حفظ الميتاداتا الإضافية (fee, fast, usdt_amount, dzd_amount, user_name) محلياً وفي Supabase
                 save_withdraw(item)
             else:
                 prev_bal = int(u["balance"])
@@ -1857,13 +1970,12 @@ class Handler(BaseHTTPRequestHandler):
             if ADMIN_ID and BOT_TOKEN:
                 threading.Thread(
                     target=tg_send,
-                    args=(ADMIN_ID, f"💸 طلب سحب جديد\n{u.get('name')} · {amount} نقطة · {method}" + (" ⚡سريع" if fee else "")),
+                    args=(ADMIN_ID, f"💸 طلب سحب جديد\n{display_user(u, str(uid))} · {amount} نقطة · {method}" + (" ⚡سريع" if fee else "")),
                     daemon=True,
                 ).start()
             self.reply(u, users, {"withdraw": item, "message": "تم إرسال السحب ✅"}, idem_key=idem_key)
             return
 
-        # بقية المسارات (مهام، إحالات، ثيمات، تحديات، إنجازات، ترقيات، إدارة)
         if path == "/api/weekly-mission/claim":
             if int(u.get("weekAds") or 0) < 30 or u.get("weeklyClaimedWeek") == week_key():
                 self.fail(u, "not_ready")
@@ -1933,23 +2045,33 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(u, users, {"message": "🧊 تم تفعيل تجميد السلسلة"})
             return
         if path == "/api/gift":
-            to = str(body.get("to") or "").strip()
+            to_raw = str(body.get("to") or "").strip()
             try:
                 amount = int(body.get("amount") or 0)
             except Exception:
                 amount = 0
-            target = get_user(users, to, create=False) if to else None
-            if not target or to == str(uid) or amount < 10 or u["balance"] < amount:
+            to_uid, target = find_user_by_id_or_username(users, to_raw)
+            if not target or not to_uid or to_uid == str(uid) or amount < 10 or u["balance"] < amount:
                 self.fail(u, "invalid_gift")
                 return
-            u["balance"] -= amount
-            target["balance"] = int(target.get("balance") or 0) + amount
-            log_move(u, -amount, "هدية")
-            log_move(target, amount, "هدية من صديق")
-            save_user(target, users)
-            audit(uid, "gift", {"to": to, "amount": amount})
-            tg_send(to, f"🎁 وصلتك هدية {amount} نقطة من {u.get('name')}")
-            self.reply(u, users, {"message": "🎁 تم إرسال الهدية"}, idem_key=idem_key)
+            prev_sender_bal = int(u["balance"])
+            prev_target_bal = int(target.get("balance") or 0)
+            u["balance"] = prev_sender_bal - amount
+            target["balance"] = prev_target_bal + amount
+            log_move(u, -amount, f"هدية إلى {display_user(target, to_uid)}")
+            log_move(target, amount, f"هدية من {display_user(u, str(uid))}")
+            if not save_user(target, users):
+                u["balance"] = prev_sender_bal
+                target["balance"] = prev_target_bal
+                if u.get("ledger"):
+                    u["ledger"].pop(0)
+                if target.get("ledger"):
+                    target["ledger"].pop(0)
+                self.fail(u, "gift_save_failed")
+                return
+            audit(uid, "gift", {"to": to_uid, "to_username": target.get("username"), "amount": amount})
+            tg_send(to_uid, f"🎁 وصلتك هدية {amount} نقطة من {display_user(u, str(uid))}")
+            self.reply(u, users, {"message": f"🎁 تم إرسال الهدية إلى {display_user(target, to_uid)}"}, idem_key=idem_key)
             return
         if path == "/api/admin/settings":
             if not is_admin_uid(uid):
@@ -1968,20 +2090,20 @@ class Handler(BaseHTTPRequestHandler):
             if not is_admin_uid(uid):
                 self.fail(u, "forbidden")
                 return
-            self.send_json(200, {"ok": True, "backup": {k: {"name": v.get("name"), "balance": v.get("balance")} for k, v in users.items()}})
+            self.send_json(200, {"ok": True, "backup": {k: {"name": v.get("name"), "username": v.get("username"), "balance": v.get("balance")} for k, v in users.items()}})
             return
         if path == "/api/admin/ban":
             if not is_admin_uid(uid):
                 self.fail(u, "forbidden")
                 return
-            target = get_user(users, str(body.get("to") or ""), create=False)
-            if not target:
+            to_uid, target = find_user_by_id_or_username(users, str(body.get("to") or ""))
+            if not target or not to_uid:
                 self.fail(u, "not_found")
                 return
             target["banned"] = not target.get("banned")
             save_user(target, users)
-            audit(uid, "ban", {"to": body.get("to"), "banned": target["banned"]})
-            self.reply(u, users, {"message": ("🚫 حظر " if target["banned"] else "✅ رفع الحظر عن ") + str(target.get("name"))})
+            audit(uid, "ban", {"to": to_uid, "banned": target["banned"]})
+            self.reply(u, users, {"message": ("🚫 حظر " if target["banned"] else "✅ رفع الحظر عن ") + display_user(target, to_uid)})
             return
         if path == "/api/goal/claim":
             today_earn = sum(x["amount"] for x in (u.get("ledger") or []) if x["amount"] > 0 and datetime.fromtimestamp(x["at"], tz=DZ).strftime("%Y-%m-%d") == today_str())
