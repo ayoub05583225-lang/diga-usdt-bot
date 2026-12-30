@@ -8,6 +8,7 @@ import uuid
 
 from config import (
     ADMIN_ID,
+    ADMIN_IDS,
     BOT_TOKEN,
     DZD_PER_USDT,
     MIN_ADS_FOR_WITHDRAW,
@@ -19,6 +20,7 @@ from config import (
     WITHDRAWS_FILE,
 )
 from db import (
+    load_all_users,
     load_cloud_user,
     load_settings,
     load_withdraws,
@@ -45,6 +47,14 @@ from services import (
 )
 
 
+def _notify_admins(text):
+    targets = set(ADMIN_IDS or ())
+    if ADMIN_ID:
+        targets.add(str(ADMIN_ID))
+    for aid in targets:
+        tg_send(aid, text)
+
+
 def handle_webhook(h, headers, raw_body):
     if WEBHOOK_SECRET:
         hdr = headers.get("X-Telegram-Bot-Api-Secret-Token", "")
@@ -52,7 +62,7 @@ def handle_webhook(h, headers, raw_body):
             h.send_json(403, {"ok": False, "error": "forbidden"})
             return
     try:
-        upd = json.loads(raw_body.decode() or "{}") if raw_body else {}
+        upd = json.loads(raw_body.decode("utf-8") or "{}") if raw_body else {}
     except Exception:
         upd = {}
     if seen_update(upd.get("update_id")):
@@ -63,7 +73,6 @@ def handle_webhook(h, headers, raw_body):
     chat_id = (msg.get("chat") or {}).get("id")
     from_u = msg.get("from") or {}
     if chat_id:
-        from db import load_all_users
         users = load_all_users()
         existing = users.get(str(chat_id))
         uname = norm_username(from_u.get("username"))
@@ -80,7 +89,7 @@ def handle_webhook(h, headers, raw_body):
     pc = upd.get("pre_checkout_query")
     if pc and BOT_TOKEN:
         try:
-            data = json.dumps({"pre_checkout_query_id": pc["id"], "ok": True}).encode()
+            data = json.dumps({"pre_checkout_query_id": pc["id"], "ok": True}).encode("utf-8")
             urllib.request.urlopen(
                 urllib.request.Request(
                     f"https://api.telegram.org/bot{BOT_TOKEN}/answerPreCheckoutQuery",
@@ -100,7 +109,6 @@ def handle_webhook(h, headers, raw_body):
             pts = int(pts)
             if 0 < pts <= 1000000:
                 with user_lock(uid2):
-                    from db import load_all_users
                     users = load_all_users()
                     buyer = get_user(users, uid2, create=False)
                     if buyer:
@@ -115,16 +123,16 @@ def handle_webhook(h, headers, raw_body):
 
 
 def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
-    uid = tg["id"]
+    uid = str(tg["id"])
 
     if path == "/api/admin/withdraw-decide":
         if not is_admin_uid(uid):
             h.fail(u, "forbidden")
             return True
-        wid = str(body.get("id") or "")
-        decision = str(body.get("decision") or "")
-        reason = str(body.get("reason") or "")
-        if decision not in ("approved", "rejected"):
+        wid = str(body.get("id") or "").strip()
+        decision = str(body.get("decision") or "").strip()
+        reason = str(body.get("reason") or body.get("note") or "").strip()[:200]
+        if decision not in ("approved", "rejected") or not wid:
             h.fail(u, "invalid_decision")
             return True
 
@@ -132,28 +140,35 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
         rpc_data = {}
         owner_id = ""
         amount_val = 0
-        if supa_on():
-            ok_rpc, rpc_res = supa_rpc("decide_withdraw_rpc", {
-                "p_withdraw_id": wid,
-                "p_admin_id": str(uid),
-                "p_decision": decision,
-                "p_reason": reason,
-            })
-            rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
-            if ok_rpc:
-                used_rpc = True
-                if not rpc_data.get("ok"):
-                    err_msg = rpc_data.get("error") or "rpc_rejected"
-                    tg_send(ADMIN_ID, f"⚠️ رفض/خطأ RPC قرار سحب: {wid} | {err_msg}")
-                    h.fail(u, err_msg)
-                    return True
-                amount_val = int(rpc_data.get("amount") or 0)
-            else:
-                tg_send(ADMIN_ID, f"⚠️ فشل اتصال RPC قرار سحب: {wid}")
+        is_game_order = False
+        game_desc = ""
 
         with WITHDRAW_LOCK:
             items = load_withdraws()
             item = next((w for w in items if str(w.get("id")) == wid), None)
+            is_game_order = bool((item or {}).get("game_name") or (item or {}).get("kind") == "game_topup")
+            if is_game_order:
+                game_desc = f"{item.get('game_name')} - {item.get('package_label') or ''}"
+
+            if supa_on() and not is_game_order:
+                ok_rpc, rpc_res = supa_rpc("decide_withdraw_rpc", {
+                    "p_withdraw_id": wid,
+                    "p_admin_id": uid,
+                    "p_decision": decision,
+                    "p_reason": reason,
+                })
+                rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
+                if ok_rpc:
+                    used_rpc = True
+                    if not rpc_data.get("ok"):
+                        err_msg = rpc_data.get("error") or "rpc_rejected"
+                        _notify_admins(f"⚠️ رفض/خطأ RPC قرار سحب: {wid} | {err_msg}")
+                        h.fail(u, err_msg)
+                        return True
+                    amount_val = int(rpc_data.get("amount") or 0)
+                else:
+                    _notify_admins(f"⚠️ فشل اتصال RPC قرار سحب: {wid}")
+
             if not used_rpc:
                 if not item:
                     h.fail(u, "not_found")
@@ -162,16 +177,21 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                     h.fail(u, "already_decided")
                     return True
                 item["status"] = decision
+                if reason:
+                    item["note"] = reason
                 save_withdraw(item, items)
             elif item:
                 item["status"] = decision
+                if reason:
+                    item["note"] = reason
                 items_sorted = [item] + [x for x in items if str(x.get("id")) != wid]
                 write_json(WITHDRAWS_FILE, items_sorted[:2000])
+
             owner_id = str((item or {}).get("user_id") or rpc_data.get("user_id") or "")
             if not amount_val:
                 amount_val = int((item or {}).get("amount") or 0)
 
-        audit(uid, "withdraw_decide", {"id": wid, "decision": decision, "rpc": used_rpc})
+        audit(uid, "withdraw_decide", {"id": wid, "decision": decision, "rpc": used_rpc, "game": is_game_order})
         if decision == "rejected" and owner_id:
             with user_lock(owner_id):
                 owner = get_user(users, owner_id, create=False)
@@ -179,7 +199,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                     prev_bal = int(owner.get("balance") or 0)
                     if not used_rpc:
                         owner["balance"] = prev_bal + amount_val
-                        log_move(owner, amount_val, "استرجاع سحب مرفوض")
+                        log_move(owner, amount_val, "استرجاع شحن مرفوض" if is_game_order else "استرجاع سحب مرفوض")
                     else:
                         cloud_bal = rpc_data.get("balance")
                         if cloud_bal is None:
@@ -194,9 +214,16 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                             owner["balance"] = prev_bal + amount_val
                             log_move(owner, amount_val, "استرجاع سحب مرفوض")
                     save_user(owner, users)
-            tg_send(owner_id, f"❌ تم رفض طلب السحب ({amount_val} نقطة) وإرجاع الرصيد إلى حسابك.")
+            note_txt = f"\nالسبب: {reason}" if reason else ""
+            if is_game_order:
+                tg_send(owner_id, f"❌ تم رفض طلب شحن {game_desc} ({amount_val:,} نقطة) وإرجاع الرصيد إلى حسابك.{note_txt}")
+            else:
+                tg_send(owner_id, f"❌ تم رفض طلب السحب ({amount_val:,} نقطة) وإرجاع الرصيد إلى حسابك.{note_txt}")
         elif decision == "approved" and owner_id:
-            tg_send(owner_id, f"✅ تمت الموافقة على طلب السحب ({amount_val} نقطة).")
+            if is_game_order:
+                tg_send(owner_id, f"✅ تمت الموافقة وتنفيذ شحن {game_desc} ({amount_val:,} نقطة).")
+            else:
+                tg_send(owner_id, f"✅ تمت الموافقة على طلب السحب ({amount_val:,} نقطة).")
         h.reply(u, users, {"message": "تم: " + decision, "admin": admin_stats(users)})
         return True
 
@@ -239,7 +266,10 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
         if not is_admin_uid(uid):
             h.fail(u, "forbidden")
             return True
-        h.send_json(200, {"ok": True, "backup": {k: {"name": v.get("name"), "username": v.get("username"), "balance": v.get("balance")} for k, v in users.items()}})
+        h.send_json(200, {
+            "ok": True,
+            "backup": {k: {"name": v.get("name"), "username": v.get("username"), "balance": v.get("balance")} for k, v in users.items()},
+        })
         return True
 
     if path == "/api/admin/ban":
@@ -263,7 +293,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
             amount = int(body.get("amount") or 0)
         except Exception:
             amount = 0
-        if method not in ("binance", "ccp") or len(wallet) < 4 or amount < MIN_WITHDRAW or u["balance"] < amount:
+        if method not in ("binance", "ccp") or len(wallet) < 4 or amount < MIN_WITHDRAW or int(u.get("balance") or 0) < amount:
             h.fail(u, "invalid_amount_or_balance")
             return True
         if int(u.get("totalAdsWatched") or 0) < MIN_ADS_FOR_WITHDRAW:
@@ -279,7 +309,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
         item = {
             "id": withdraw_id,
             "user_id": uid,
-            "user_name": display_user(u, str(uid)),
+            "user_name": display_user(u, uid),
             "username": u.get("username") or "",
             "method": method,
             "wallet": wallet,
@@ -295,7 +325,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
         if supa_on():
             ok_rpc, rpc_res = supa_rpc("request_withdraw_rpc", {
                 "p_withdraw_id": withdraw_id,
-                "p_user_id": str(uid),
+                "p_user_id": uid,
                 "p_amount": int(amount),
                 "p_method": method,
                 "p_address": wallet,
@@ -304,7 +334,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
             rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
             if not ok_rpc or not rpc_data.get("ok"):
                 err_msg = rpc_data.get("error") or "withdraw_rpc_failed"
-                tg_send(ADMIN_ID, f"withdraw RPC failed: {withdraw_id} | {err_msg}")
+                _notify_admins(f"withdraw RPC failed: {withdraw_id} | {err_msg}")
                 h.fail(u, err_msg)
                 return True
 
@@ -328,10 +358,10 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                 return True
 
         audit(uid, "withdraw_request", {"id": item["id"], "amount": amount, "method": method})
-        if ADMIN_ID and BOT_TOKEN:
+        if BOT_TOKEN:
             threading.Thread(
-                target=tg_send,
-                args=(ADMIN_ID, f"💸 طلب سحب جديد\n{display_user(u, str(uid))} · {amount} نقطة · {method}" + (" ⚡سريع" if fee else "")),
+                target=_notify_admins,
+                args=(f"💸 طلب سحب جديد\n{display_user(u, uid)} · {amount} نقطة · {method}" + (" ⚡سريع" if fee else ""),),
                 daemon=True,
             ).start()
         h.reply(u, users, {"withdraw": item, "message": "تم إرسال السحب ✅"}, idem_key=idem_key)
