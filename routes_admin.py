@@ -1,3 +1,4 @@
+import copy
 import hmac
 import json
 import os
@@ -73,13 +74,17 @@ def handle_webhook(h, headers, raw_body):
         upd = json.loads(raw_body.decode("utf-8") or "{}") if raw_body else {}
     except Exception:
         upd = {}
+    if not isinstance(upd, dict):
+        upd = {}
     if seen_update(upd.get("update_id")):
         h.send_json(200, {"ok": True, "dedup": True})
         return
+
     msg = upd.get("message") or {}
     txt = str(msg.get("text") or "").strip()
     chat_id = (msg.get("chat") or {}).get("id")
     from_u = msg.get("from") or {}
+
     if chat_id:
         users = load_all_users()
         existing = users.get(str(chat_id))
@@ -90,10 +95,12 @@ def handle_webhook(h, headers, raw_body):
                 if u_cur:
                     u_cur["username"] = uname
                     save_user(u_cur, users)
+
     if chat_id and txt.startswith("/start"):
         base = (os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
         kb = {"inline_keyboard": [[{"text": "🚀 فتح DiGa Coin", "web_app": {"url": base + "/"}}]]} if base else None
         tg_send(chat_id, "مرحباً بك في DiGa Coin 👋\nبوت مهام ونقاط وتجربة تداول مصغّرة على تيليغرام.", kb)
+
     pc = upd.get("pre_checkout_query")
     if pc and BOT_TOKEN:
         try:
@@ -108,30 +115,35 @@ def handle_webhook(h, headers, raw_body):
             )
         except Exception:
             pass
+
     pay = msg.get("successful_payment") or {}
     payload = str(pay.get("invoice_payload") or "")
-    charge_id = pay.get("telegram_payment_charge_id")
-    if payload.startswith("points:") and not seen_payment(charge_id):
+    charge_id = str(pay.get("telegram_payment_charge_id") or "").strip()
+    if payload.startswith("points:") and charge_id and not seen_payment(charge_id):
         try:
-            _, uid2, pts = payload.split(":")
-            pts_val = _safe_int(pts)
-            if 0 < pts_val <= 1000000:
-                with user_lock(uid2):
-                    users = load_all_users()
-                    buyer = get_user(users, uid2, create=False)
-                    if buyer:
-                        buyer["balance"] = _safe_int(buyer.get("balance")) + pts_val
-                        log_move(buyer, pts_val, "شراء بالنجوم")
-                        save_user(buyer, users)
-                        audit(uid2, "stars_paid", {"pts": pts_val, "charge_id": charge_id})
-                tg_send(uid2, f"⭐ وصلتك {pts_val} نقطة، شكرا!")
+            parts = payload.split(":")
+            if len(parts) == 3:
+                _, uid2, pts = parts
+                pts_val = _safe_int(pts)
+                if 0 < pts_val <= 1000000:
+                    with user_lock(uid2):
+                        users = load_all_users()
+                        buyer = get_user(users, uid2, create=False)
+                        if buyer:
+                            buyer["balance"] = _safe_int(buyer.get("balance")) + pts_val
+                            log_move(buyer, pts_val, "شراء بالنجوم")
+                            save_user(buyer, users)
+                            audit(uid2, "stars_paid", {"pts": pts_val, "charge_id": charge_id})
+                    tg_send(uid2, f"⭐ وصلتك {pts_val} نقطة، شكرا!")
         except Exception as e:
             print(f"[Webhook] stars payment error: {e}")
+
     h.send_json(200, {"ok": True})
 
 
 def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
     uid = str(tg["id"])
+    now_ts = int(time.time())
 
     if path == "/api/admin/withdraw-decide":
         if not is_admin_uid(uid):
@@ -185,11 +197,15 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                     h.fail(u, "already_decided")
                     return True
                 item["status"] = decision
+                item["decided_by"] = uid
+                item["decided_at"] = now_ts
                 if reason:
                     item["note"] = reason
                 save_withdraw(item, items)
             elif item:
                 item["status"] = decision
+                item["decided_by"] = uid
+                item["decided_at"] = now_ts
                 if reason:
                     item["note"] = reason
                 items_sorted = [item] + [x for x in items if str(x.get("id")) != wid]
@@ -232,7 +248,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                 tg_send(owner_id, f"✅ تمت الموافقة وتنفيذ شحن {game_desc} ({amount_val:,} نقطة).")
             else:
                 tg_send(owner_id, f"✅ تمت الموافقة على طلب السحب ({amount_val:,} نقطة).")
-        h.reply(u, users, {"message": "تم: " + decision, "admin": admin_stats(users)})
+        h.reply(u, users, {"message": "تم: " + decision, "admin": admin_stats(users)}, idem_key=idem_key)
         return True
 
     if path == "/api/admin/broadcast":
@@ -253,7 +269,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
 
         threading.Thread(target=_send_all, daemon=True).start()
         audit(uid, "broadcast", {"queued": len(targets)})
-        h.reply(u, users, {"message": f"تمت جدولة الإرسال لـ {len(targets)} مستخدم 📣"})
+        h.reply(u, users, {"message": f"تمت جدولة الإرسال لـ {len(targets)} مستخدم 📣"}, idem_key=idem_key)
         return True
 
     if path == "/api/admin/settings":
@@ -267,7 +283,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
             st["maintenance"] = bool(body.get("maintenance"))
         save_settings(st)
         audit(uid, "settings", st)
-        h.reply(u, users, {"message": "تم الحفظ ✅", "announcement": st.get("announcement", "")})
+        h.reply(u, users, {"message": "تم الحفظ ✅", "announcement": st.get("announcement", "")}, idem_key=idem_key)
         return True
 
     if path == "/api/admin/backup":
@@ -276,7 +292,16 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
             return True
         h.send_json(200, {
             "ok": True,
-            "backup": {k: {"name": v.get("name"), "username": v.get("username"), "balance": v.get("balance")} for k, v in users.items()},
+            "exportedAt": now_ts,
+            "backup": {
+                k: {
+                    "name": v.get("name"),
+                    "username": v.get("username"),
+                    "balance": _safe_int(v.get("balance")),
+                    "banned": bool(v.get("banned")),
+                }
+                for k, v in users.items()
+            },
         })
         return True
 
@@ -288,11 +313,22 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
         if not target or not to_uid:
             h.fail(u, "not_found")
             return True
+        reason = str(body.get("reason") or "").strip()[:160]
         with user_lock(to_uid):
             target["banned"] = not bool(target.get("banned"))
+            target["bannedAt"] = now_ts if target["banned"] else 0
+            if target["banned"] and reason:
+                target["banReason"] = reason
+            elif not target["banned"]:
+                target.pop("banReason", None)
             save_user(target, users)
-        audit(uid, "ban", {"to": to_uid, "banned": target["banned"]})
-        h.reply(u, users, {"message": ("🚫 حظر " if target["banned"] else "✅ رفع الحظر عن ") + display_user(target, to_uid)})
+        audit(uid, "ban", {"to": to_uid, "banned": target["banned"], "reason": reason})
+        h.reply(
+            u,
+            users,
+            {"message": ("🚫 حظر " if target["banned"] else "✅ رفع الحظر عن ") + display_user(target, to_uid)},
+            idem_key=idem_key,
+        )
         return True
 
     if path == "/api/withdraw":
@@ -312,10 +348,11 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
         if _safe_int(u.get("refCount")) < MIN_REFS_FOR_WITHDRAW:
             h.fail(u, "refs_requirement_not_met")
             return True
+
         fee = int(amount * FAST_WITHDRAW_FEE_RATE) if body.get("fast") else 0
         net_amount = max(0, amount - fee)
         withdraw_id = f"wd_{uuid.uuid4().hex}"
-        idem_rpc = idem_key or f"{uid}:{method}:{wallet}:{amount}:{int(time.time()) // 30}"
+        idem_rpc = idem_key or f"{uid}:{method}:{wallet}:{amount}:{now_ts // 30}"
         item = {
             "id": withdraw_id,
             "user_id": uid,
@@ -329,45 +366,45 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
             "usdt_amount": round(net_amount / POINTS_PER_USDT, 3),
             "dzd_amount": round(net_amount / POINTS_PER_USDT * DZD_PER_USDT) if method == "ccp" else None,
             "status": "pending",
-            "created_at": int(time.time()),
+            "created_at": now_ts,
         }
 
-        with user_lock(uid):
-            prev_bal = _safe_int(u.get("balance"))
-            if prev_bal < amount:
-                h.fail(u, "invalid_amount_or_balance")
+        prev_bal = _safe_int(u.get("balance"))
+        if prev_bal < amount:
+            h.fail(u, "invalid_amount_or_balance")
+            return True
+
+        prev_ledger = copy.deepcopy(u.get("ledger") or [])
+
+        if supa_on():
+            ok_rpc, rpc_res = supa_rpc("request_withdraw_rpc", {
+                "p_withdraw_id": withdraw_id,
+                "p_user_id": uid,
+                "p_amount": int(amount),
+                "p_method": method,
+                "p_address": wallet,
+                "p_idempotency_key": str(idem_rpc),
+            })
+            rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
+            if not ok_rpc or not rpc_data.get("ok"):
+                err_msg = rpc_data.get("error") or "withdraw_rpc_failed"
+                _notify_admins(f"withdraw RPC failed: {withdraw_id} | {err_msg}")
+                h.fail(u, err_msg)
                 return True
 
-            if supa_on():
-                ok_rpc, rpc_res = supa_rpc("request_withdraw_rpc", {
-                    "p_withdraw_id": withdraw_id,
-                    "p_user_id": uid,
-                    "p_amount": int(amount),
-                    "p_method": method,
-                    "p_address": wallet,
-                    "p_idempotency_key": str(idem_rpc),
-                })
-                rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
-                if not ok_rpc or not rpc_data.get("ok"):
-                    err_msg = rpc_data.get("error") or "withdraw_rpc_failed"
-                    _notify_admins(f"withdraw RPC failed: {withdraw_id} | {err_msg}")
-                    h.fail(u, err_msg)
-                    return True
-
-                new_bal = rpc_data.get("balance")
-                u["balance"] = _safe_int(new_bal, max(0, prev_bal - amount))
-                log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
-                save_withdraw(item)
-            else:
-                u["balance"] = prev_bal - amount
-                log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
-                if not save_withdraw(item):
-                    u["balance"] = prev_bal
-                    if u.get("ledger"):
-                        u["ledger"].pop(0)
-                    save_user(u, users)
-                    h.fail(u, "withdraw_save_failed")
-                    return True
+            new_bal = rpc_data.get("balance")
+            u["balance"] = _safe_int(new_bal, max(0, prev_bal - amount))
+            log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+            save_withdraw(item)
+        else:
+            u["balance"] = prev_bal - amount
+            log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+            if not save_withdraw(item):
+                u["balance"] = prev_bal
+                u["ledger"] = prev_ledger
+                save_user(u, users)
+                h.fail(u, "withdraw_save_failed")
+                return True
 
         audit(uid, "withdraw_request", {"id": item["id"], "amount": amount, "method": method})
         if BOT_TOKEN:
