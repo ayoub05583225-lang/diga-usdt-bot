@@ -27,7 +27,7 @@ from config import (
     WHEEL_PRIZES,
     rng,
 )
-from db import load_cloud_user, load_withdraws, merge_user_dict, save_user
+from db import audit, load_cloud_user, load_withdraws, merge_user_dict, save_user, user_lock
 
 CHALLENGES = {}
 _RATE_BUCKETS = {}
@@ -39,6 +39,13 @@ _market = {k: {"price": v["price"], "hist": [], "last": 0} for k, v in ASSETS.it
 _GLOBAL_WIN_TRADES = []
 _top_cache = {"at": 0.0, "data": []}
 _events_cache = {"at": 0.0, "data": []}
+
+
+def _safe_int(val, default=0):
+    try:
+        return int(val)
+    except Exception:
+        return default
 
 
 def norm_username(raw) -> str:
@@ -76,6 +83,10 @@ def rate_allow(uid, path):
     now = time.time()
     key = f"{uid}:{path}"
     with DB_LOCK:
+        # تنظيف دوري لحاويات قديمة لمنع تضخم الذاكرة
+        stale_keys = [k for k, vals in _RATE_BUCKETS.items() if not vals or now - vals[-1] > 180]
+        for k in stale_keys[:200]:
+            _RATE_BUCKETS.pop(k, None)
         b = [t for t in _RATE_BUCKETS.get(key, []) if now - t < 60]
         if len(b) >= 45:
             _RATE_BUCKETS[key] = b
@@ -217,7 +228,7 @@ def touch_week(u):
     wk = week_key()
     if u.get("weekKey") != wk:
         u["weekKey"] = wk
-        u["weekStartBalance"] = int(u.get("balance") or 0)
+        u["weekStartBalance"] = _safe_int(u.get("balance"))
         u["weekAds"] = 0
         u["weekTradeProfit"] = 0
     return u
@@ -233,10 +244,10 @@ def normalize(u, name=None, username=None):
     if uname:
         u["username"] = uname
     t = today_str()
-    u["stageStep"] = max(400, min(500, int(u.get("stageStep") or 500)))
-    u["currentStage"] = max(1, int(u.get("currentStage") or 1))
-    u["stageClicks"] = max(0, int(u.get("stageClicks") or 0))
-    u["adSpinCap"] = max(3, min(7, int(u.get("adSpinCap") or 3)))
+    u["stageStep"] = max(400, min(500, _safe_int(u.get("stageStep"), 500)))
+    u["currentStage"] = max(1, _safe_int(u.get("currentStage"), 1))
+    u["stageClicks"] = max(0, _safe_int(u.get("stageClicks")))
+    u["adSpinCap"] = max(3, min(7, _safe_int(u.get("adSpinCap"), 3)))
     if not isinstance(u.get("claimed"), dict):
         u["claimed"] = {}
     if not isinstance(u.get("claimedAchievements"), dict):
@@ -260,7 +271,7 @@ def normalize(u, name=None, username=None):
         u.update(lastBoxDate=t, boxOpenedToday=False, boxDoubledToday=False, lastBoxCoinsReward=0)
     if u.get("lastCheckinDate") and u.get("lastCheckinDate") not in (t, yesterday_str()):
         u["checkinStreak"] = 0
-    u["balance"] = max(0, int(u.get("balance") or 0))
+    u["balance"] = max(0, _safe_int(u.get("balance")))
     if not isinstance(u.get("pendingTrades"), list):
         u["pendingTrades"] = []
     return touch_week(u)
@@ -290,9 +301,9 @@ def rank_info(b):
 def next_checkin(u):
     t, y = today_str(), yesterday_str()
     streak = (
-        max(1, int(u.get("checkinStreak") or 1))
+        max(1, _safe_int(u.get("checkinStreak"), 1))
         if u.get("lastCheckinDate") == t
-        else int(u.get("checkinStreak") or 0) + 1
+        else _safe_int(u.get("checkinStreak")) + 1
         if u.get("lastCheckinDate") == y
         else 1
     )
@@ -301,19 +312,19 @@ def next_checkin(u):
 
 def upgrade_costs(u):
     return {
-        "ad_spin_cap": 500 + max(0, int(u["adSpinCap"]) - 3) * 250,
-        "stage_step": 600 + max(0, (500 - int(u["stageStep"])) // 50) * 300,
+        "ad_spin_cap": 500 + max(0, _safe_int(u.get("adSpinCap"), 3) - 3) * 250,
+        "stage_step": 600 + max(0, (500 - _safe_int(u.get("stageStep"), 500)) // 50) * 300,
     }
 
 
 def spin_info(u):
     now = int(time.time())
-    nxt = max(0, 4 * 3600 - (now - int(u.get("lastWheelGrant") or now))) if int(u.get("freeSpinsToday") or 0) <= 0 else 0
-    prog = max(0, min(5, int(u.get("wheelMilestoneSpins") or 0)))
+    nxt = max(0, 4 * 3600 - (now - _safe_int(u.get("lastWheelGrant"), now))) if _safe_int(u.get("freeSpinsToday")) <= 0 else 0
+    prog = max(0, min(5, _safe_int(u.get("wheelMilestoneSpins"))))
     return {
-        "totalLeft": max(0, int(u.get("freeSpinsToday") or 0)),
-        "adSpinsEarnedToday": int(u.get("adSpinsEarnedToday") or 0),
-        "adSpinsLimit": int(u["adSpinCap"]),
+        "totalLeft": max(0, _safe_int(u.get("freeSpinsToday"))),
+        "adSpinsEarnedToday": _safe_int(u.get("adSpinsEarnedToday")),
+        "adSpinsLimit": _safe_int(u.get("adSpinCap"), 3),
         "milestoneProgress": prog,
         "milestoneReady": bool(u.get("wheelMilestoneReady")) or prog >= 5,
         "milestoneReward": 30,
@@ -323,19 +334,19 @@ def spin_info(u):
 
 def box_info(u):
     opened = bool(u.get("boxOpenedToday"))
-    last = int(u.get("lastBoxCoinsReward") or 0)
+    last = _safe_int(u.get("lastBoxCoinsReward"))
     return {
         "requiredTaps": 100,
-        "dailyTaps": int(u.get("dailyTaps") or 0),
-        "ready": (not opened and int(u.get("dailyTaps") or 0) >= 100),
+        "dailyTaps": _safe_int(u.get("dailyTaps")),
+        "ready": (not opened and _safe_int(u.get("dailyTaps")) >= 100),
         "openedToday": opened,
         "canDoubleWithAd": bool(opened and not u.get("boxDoubledToday") and last > 0),
     }
 
 
 def challenge_info(u):
-    taps = int(u.get("dailyTaps") or 0)
-    spins = int(u.get("dailySpinsCount") or 0)
+    taps = _safe_int(u.get("dailyTaps"))
+    spins = _safe_int(u.get("dailySpinsCount"))
     return {
         "tapsToday": taps,
         "spinsToday": spins,
@@ -347,19 +358,20 @@ def challenge_info(u):
 
 def achievements(u):
     out = []
+    claimed_map = u.get("claimedAchievements") if isinstance(u.get("claimedAchievements"), dict) else {}
     for a in ACHIEVEMENTS_DEF:
-        claimed = bool(u["claimedAchievements"].get(a["id"]))
-        cur = int(u.get(a["metric"]) or 0)
+        claimed = bool(claimed_map.get(a["id"]))
+        cur = _safe_int(u.get(a["metric"]))
         out.append({**a, "current": cur, "unlocked": claimed or cur >= a["target"], "claimed": claimed})
     return out
 
 
 def level_info(u):
     xp = (
-        int(u.get("clicks") or 0) // 10
-        + int(u.get("totalAdsWatched") or 0) * 20
-        + int(u.get("refCount") or 0) * 100
-        + (int(u.get("tradesWon") or 0) + int(u.get("tradesLost") or 0)) * 15
+        _safe_int(u.get("clicks")) // 10
+        + _safe_int(u.get("totalAdsWatched")) * 20
+        + _safe_int(u.get("refCount")) * 100
+        + (_safe_int(u.get("tradesWon")) + _safe_int(u.get("tradesLost"))) * 15
     )
     level = 1
     need = 200
@@ -378,7 +390,7 @@ def badges_info(u):
 
 
 def league_info(u):
-    score = int(u.get("balance") or 0) - int(u.get("weekStartBalance") or 0)
+    score = _safe_int(u.get("balance")) - _safe_int(u.get("weekStartBalance"))
     for name, icon, need in [("أسطوري", "👑", 3000), ("ماسي", "💎", 1000), ("بلاتيني", "🔷", 400), ("فضي", "🥈", 100), ("برونزي", "🥉", 0)]:
         if score >= need:
             return {"name": name, "icon": icon, "score": score}
@@ -464,13 +476,13 @@ def consume_ad(token, uid, purpose):
 
 
 def count_ad(u):
-    u["weekAds"] = int(u.get("weekAds") or 0) + 1
-    u["adsToday"] = int(u.get("adsToday") or 0) + 1
-    u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
+    u["weekAds"] = _safe_int(u.get("weekAds")) + 1
+    u["adsToday"] = _safe_int(u.get("adsToday")) + 1
+    u["totalAdsWatched"] = _safe_int(u.get("totalAdsWatched")) + 1
 
 
 def ad_ok(u, body, uid, purpose):
-    return int(u.get("adsToday") or 0) < DAILY_AD_LIMIT and consume_ad(body.get("adToken"), uid, purpose)
+    return _safe_int(u.get("adsToday")) < DAILY_AD_LIMIT and consume_ad((body or {}).get("adToken"), uid, purpose)
 
 
 def user_withdraws(items, uid):
@@ -482,18 +494,19 @@ def market_tick(asset):
         m = _market[asset]
         cfg = ASSETS[asset]
         now = int(time.time())
+        floor_v = max(1e-6, float(cfg.get("vol") or 1e-4))
         if not m["hist"]:
-            p = cfg["price"]
+            p = max(floor_v, float(cfg.get("price") or 1.0))
             for t in range(now - 9000, now + 1):
-                p = max(p + rng.gauss(0, cfg["vol"]), cfg["vol"])
+                p = max(p + rng.gauss(0, floor_v), floor_v)
                 m["hist"].append([t, round(p, cfg["dec"] + 2)])
             m["price"] = m["hist"][-1][1]
             m["last"] = now
             return m
         steps = min(max(0, now - m["last"]), 300)
         for _ in range(steps):
-            drift = rng.gauss(0, cfg["vol"]) + (cfg["price"] - m["price"]) * 0.002
-            m["price"] = max(m["price"] + drift, cfg["vol"])
+            drift = rng.gauss(0, floor_v) + (float(cfg["price"]) - m["price"]) * 0.002
+            m["price"] = max(m["price"] + drift, floor_v)
             m["hist"].append([m["last"] + 1, round(m["price"], cfg["dec"] + 2)])
             m["last"] += 1
         if steps:
@@ -513,7 +526,7 @@ def trade_state_payload(asset=None, tf=15):
         rng_val = (max(x[1] for x in hh) - min(x[1] for x in hh)) / (price_now or 1) if hh else 0
         candles = []
         if k == asset:
-            step = max(1, int(tf or 15))
+            step = max(1, _safe_int(tf, 15))
             start = (now // step - 27) * step
             buckets = {}
             for t, val in hist_copy:
@@ -541,7 +554,7 @@ def trade_state_payload(asset=None, tf=15):
 
 
 def record_win_feed(uid, name, tr):
-    profit = max(0, int(tr.get("payout") or 0) - int(tr.get("amount") or 0))
+    profit = max(0, _safe_int(tr.get("payout")) - _safe_int(tr.get("amount")))
     entry = {
         "uid": str(uid),
         "name": name or "لاعب",
@@ -550,7 +563,7 @@ def record_win_feed(uid, name, tr):
         "amount": tr["amount"],
         "payout": tr["payout"],
         "profit": profit,
-        "closedAt": int(tr.get("closedAt") or time.time()),
+        "closedAt": _safe_int(tr.get("closedAt"), int(time.time())),
     }
     with FEED_LOCK:
         _GLOBAL_WIN_TRADES.insert(0, entry)
@@ -577,7 +590,7 @@ def top_trades(users, me):
                                 "direction": t["direction"],
                                 "amount": t["amount"],
                                 "payout": t["payout"],
-                                "closedAt": t.get("closedAt", 0),
+                                "closedAt": _safe_int(t.get("closedAt")),
                             }
                         )
             data = sorted(data, key=lambda t: -t["closedAt"])[:20]
@@ -598,7 +611,7 @@ def live_events(users):
             for x in users.values():
                 for t in (x.get("tradeHistory") or [])[:2]:
                     if t.get("result") == "win":
-                        out.append({"text": f"{x.get('name') or 'لاعب'} ربح {t['payout'] - t['amount']} في {t['asset']}", "at": t.get("closedAt", 0)})
+                        out.append({"text": f"{x.get('name') or 'لاعب'} ربح {t['payout'] - t['amount']} في {t['asset']}", "at": _safe_int(t.get("closedAt"))})
             res = sorted(out, key=lambda e: -e["at"])[:6]
         _events_cache["at"] = now
         _events_cache["data"] = res
@@ -621,24 +634,28 @@ def earn(u, amount, reason="مكافأة", apply_weekend=True):
     if u.get("earnedDate") != t:
         u["earnedDate"] = t
         u["earnedToday"] = 0
+    amt = _safe_int(amount)
     if apply_weekend and is_weekend():
-        amount *= 2
-    allowed = max(0, min(int(amount), DAILY_EARN_CAP - int(u.get("earnedToday") or 0)))
-    u["earnedToday"] = int(u.get("earnedToday") or 0) + allowed
-    u["balance"] = int(u.get("balance") or 0) + allowed
+        amt *= 2
+    allowed = max(0, min(amt, DAILY_EARN_CAP - _safe_int(u.get("earnedToday"))))
+    u["earnedToday"] = _safe_int(u.get("earnedToday")) + allowed
+    u["balance"] = _safe_int(u.get("balance")) + allowed
     log_move(u, allowed, reason)
     return allowed
 
 
 def pay_referrer(u, users, amount):
-    ref = u.get("referredBy")
-    if not ref or amount <= 0:
+    ref = str((u or {}).get("referredBy") or "").strip()
+    amt = _safe_int(amount)
+    if not ref or amt <= 0:
         return
-    r = get_user(users, str(ref), create=False)
-    if r:
-        cut = max(1, int(amount * (0.15 if int(r.get("refCount") or 0) >= 10 else 0.10)))
-        r["balance"] = int(r.get("balance") or 0) + cut
-        r["refEarn"] = int(r.get("refEarn") or 0) + cut
+    with user_lock(ref):
+        r = get_user(users, ref, create=False)
+        if not r:
+            return
+        cut = max(1, int(amt * (0.15 if _safe_int(r.get("refCount")) >= 10 else 0.10)))
+        r["balance"] = _safe_int(r.get("balance")) + cut
+        r["refEarn"] = _safe_int(r.get("refEarn")) + cut
         log_move(r, cut, "عمولة إحالة")
         save_user(r, users)
 
@@ -647,8 +664,8 @@ def admin_stats(users):
     ws = load_withdraws()
     return {
         "users": len(users),
-        "adsToday": sum(int(x.get("adsToday") or 0) for x in users.values()),
-        "balances": sum(int(x.get("balance") or 0) for x in users.values()),
+        "adsToday": sum(_safe_int(x.get("adsToday")) for x in users.values()),
+        "balances": sum(_safe_int(x.get("balance")) for x in users.values()),
         "pendingWithdraws": len([w for w in ws if w.get("status") in (None, "pending", "قيد المراجعة")]),
         "recentWithdraws": ws[:10],
     }
@@ -667,11 +684,11 @@ def surprise_info(u):
 
 def wheel_refill(u):
     now = int(time.time())
-    if int(u.get("wheelGrantsToday") or 0) < 3 and now - int(u.get("lastWheelGrant") or 0) >= 4 * 3600 and int(u.get("freeSpinsToday") or 0) <= 0:
+    if _safe_int(u.get("wheelGrantsToday")) < 3 and now - _safe_int(u.get("lastWheelGrant")) >= 4 * 3600 and _safe_int(u.get("freeSpinsToday")) <= 0:
         u["freeSpinsToday"] = 1
-        u["wheelGrantsToday"] = int(u.get("wheelGrantsToday") or 0) + 1
+        u["wheelGrantsToday"] = _safe_int(u.get("wheelGrantsToday")) + 1
         u["lastWheelGrant"] = now
-    return max(0, 4 * 3600 - (now - int(u.get("lastWheelGrant") or now))) if int(u.get("freeSpinsToday") or 0) <= 0 else 0
+    return max(0, 4 * 3600 - (now - _safe_int(u.get("lastWheelGrant"), now))) if _safe_int(u.get("freeSpinsToday")) <= 0 else 0
 
 
 def tg_send(chat, text, reply_markup=None):
@@ -692,4 +709,3 @@ def tg_send(chat, text, reply_markup=None):
         )
     except Exception:
         pass
-from db import audit
