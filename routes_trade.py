@@ -14,10 +14,20 @@ from config import (
     TRADE_MAX,
     TRADE_MIN,
 )
-from db import duo_key, duo_serialize, duo_track_progress, load_duo_chests, save_duo_chest, save_user, user_lock
+from db import (
+    duo_key,
+    duo_serialize,
+    duo_track_progress,
+    load_duo_chests,
+    save_duo_chest,
+    save_user,
+    user_lock,
+)
 from services import (
     CHALLENGES,
+    ad_ok,
     audit,
+    count_ad,
     display_user,
     earn,
     find_user_by_id_or_username,
@@ -33,17 +43,30 @@ from services import (
 )
 
 
+def _safe_int(val, default=0):
+    try:
+        return int(val)
+    except Exception:
+        return default
+
+
+def _safe_float(val, default=0.0):
+    try:
+        return float(val)
+    except Exception:
+        return default
+
+
 def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
     uid = str(tg["id"])
 
     if path == "/api/challenge/create":
         to_raw = str(body.get("to") or "").strip()
         to_uid, _ = find_user_by_id_or_username(users, to_raw) if to_raw else ("", None)
-        try:
-            amount = int(body.get("amount") or 100)
-        except Exception:
-            amount = 100
-        amount = max(50, min(1000, amount))
+        amount = max(50, min(1000, _safe_int(body.get("amount"), 100)))
+        if _safe_int(u.get("balance")) < amount:
+            h.fail(u, "insufficient_balance")
+            return True
         code = uuid.uuid4().hex[:6].upper()
         with CHALLENGE_LOCK:
             CHALLENGES[code] = {
@@ -63,12 +86,18 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         with CHALLENGE_LOCK:
             ch = CHALLENGES.get(code) if code else None
             if not ch and from_uid:
-                ch = next((v for v in CHALLENGES.values() if str(v.get("from")) == str(from_uid) and not v.get("accepted_by")), None)
+                ch = next(
+                    (v for v in CHALLENGES.values() if str(v.get("from")) == str(from_uid) and not v.get("accepted_by")),
+                    None,
+                )
             if not ch or str(ch.get("from")) == uid:
                 h.fail(u, "challenge_not_found")
                 return True
             if ch.get("to") and str(ch.get("to")) != uid:
                 h.fail(u, "forbidden")
+                return True
+            if _safe_int(u.get("balance")) < _safe_int(ch.get("amount"), 100):
+                h.fail(u, "insufficient_balance")
                 return True
             ch["accepted_by"] = uid
         h.reply(u, users, {"message": "تم قبول التحدي ✅"}, save=False)
@@ -84,7 +113,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
                 h.fail(u, "not_ready")
                 return True
             data = CHALLENGES.pop(ch_key)
-        got = earn(u, min(100, int(data.get("amount") or 50) // 2), "نتيجة تحدي")
+        got = earn(u, min(100, _safe_int(data.get("amount"), 50) // 2), "نتيجة تحدي")
         h.reply(u, users, {"reward": got, "message": f"⚔️ +{got} نتيجة التحدي"})
         return True
 
@@ -100,7 +129,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         with DUO_LOCK:
             chests = load_duo_chests()
             existing = chests.get(key)
-            if existing and existing.get("status") in ("pending", "active", "ready") and now <= int(existing.get("expires_at") or 0):
+            if existing and existing.get("status") in ("pending", "active", "ready") and now <= _safe_int(existing.get("expires_at")):
                 h.reply(u, users, duo_serialize(uid, existing), save=False)
                 return True
             ch = {
@@ -140,7 +169,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             if uid != str(target.get("b_id")):
                 h.fail(u, "only_partner_can_accept")
                 return True
-            if now > int(target.get("expires_at") or 0):
+            if now > _safe_int(target.get("expires_at")):
                 target["status"] = "expired"
                 save_duo_chest(target_key, target)
                 h.fail(u, "duo_expired")
@@ -168,7 +197,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             if uid not in (str(target.get("a_id")), str(target.get("b_id"))):
                 h.fail(u, "not_member")
                 return True
-            if now > int(target.get("expires_at") or 0):
+            if now > _safe_int(target.get("expires_at")):
                 target["status"] = "expired"
                 save_duo_chest(target_key, target)
                 h.fail(u, "duo_expired")
@@ -181,7 +210,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
                 h.reply(u, users, {"already_claimed": True, **duo_serialize(uid, target)}, save=False, idem_key=idem_key)
                 return True
             claimed.append(uid)
-            reward = int(target.get("reward_pts") or DUO_CHEST_REWARD_PTS)
+            reward = _safe_int(target.get("reward_pts"), DUO_CHEST_REWARD_PTS)
             got = earn(u, reward, f"صندوق الثنائي ({target['id']})")
             target["claimed_by"] = claimed
             if len(claimed) >= 2:
@@ -189,68 +218,77 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             save_duo_chest(target_key, target)
             snap = dict(target)
         audit(uid, "duo_claim", {"chest_id": snap["id"], "reward": got})
-        h.reply(u, users, {"reward": got, "message": f"+{got} صندوق الثنائي 🎉", **duo_serialize(uid, snap)}, save=True, idem_key=idem_key)
+        h.reply(
+            u,
+            users,
+            {"reward": got, "message": f"+{got} صندوق الثنائي 🎉", **duo_serialize(uid, snap)},
+            save=True,
+            idem_key=idem_key,
+        )
         return True
 
     if path == "/api/trade/state":
+        asset = str(body.get("asset") or "EURUSD")
+        tf = _safe_int(body.get("tf"), 15)
         lo = u.get("limitOrder")
-        if lo and lo.get("asset") in ASSETS and int(lo.get("duration") or 0) in PAYOUT_BY_DURATION:
-            price = market_tick(lo["asset"])["price"]
-            hit = price >= lo["target"] if lo.get("above") else price <= lo["target"]
-            if hit and int(u.get("balance") or 0) >= int(lo["amount"]) and len(u.get("pendingTrades") or []) < MAX_OPEN_TRADES:
-                u["balance"] = int(u.get("balance") or 0) - int(lo["amount"])
-                log_move(u, -int(lo["amount"]), "أمر معلق")
+        if lo and lo.get("asset") in ASSETS and _safe_int(lo.get("duration")) in PAYOUT_BY_DURATION:
+            price = _safe_float(market_tick(lo["asset"]).get("price"))
+            target_p = _safe_float(lo.get("target"))
+            amt = _safe_int(lo.get("amount"))
+            hit = price >= target_p if lo.get("above") else price <= target_p
+            if hit and amt > 0 and _safe_int(u.get("balance")) >= amt and len(u.get("pendingTrades") or []) < MAX_OPEN_TRADES:
+                u["balance"] = _safe_int(u.get("balance")) - amt
+                log_move(u, -amt, "أمر معلق")
                 u["limitOrder"] = None
                 now_ts = int(time.time())
+                dur = _safe_int(lo.get("duration"), 30)
                 u.setdefault("pendingTrades", []).append({
                     "id": uuid.uuid4().hex,
                     "asset": lo["asset"],
                     "direction": lo["direction"],
-                    "amount": int(lo["amount"]),
+                    "amount": amt,
                     "entryPrice": price,
                     "openedAt": now_ts,
-                    "expiresAt": now_ts + int(lo["duration"]),
-                    "duration": int(lo["duration"]),
-                    "payoutRate": PAYOUT_BY_DURATION[int(lo["duration"])],
+                    "expiresAt": now_ts + dur,
+                    "duration": dur,
+                    "payoutRate": PAYOUT_BY_DURATION[dur],
                 })
                 save_user(u, users)
-        won = int(u.get("tradesWon") or 0)
-        lost = int(u.get("tradesLost") or 0)
+        won = _safe_int(u.get("tradesWon"))
+        lost = _safe_int(u.get("tradesLost"))
         h.send_json(200, {
             "ok": True,
-            "assets": trade_state_payload(body.get("asset") or "EURUSD", body.get("tf") or 15),
+            "assets": trade_state_payload(asset, tf),
             "payouts": PAYOUT_BY_DURATION,
             "maxOpen": MAX_OPEN_TRADES,
             "pendingTrades": u.get("pendingTrades") or [],
             "tradeHistory": (u.get("tradeHistory") or [])[:10],
             "topTrades": top_trades(users, u.get("user_id")),
-            "stats": {"won": won, "lost": lost, "winRate": round(won * 100 / (won + lost)) if won + lost else 0},
+            "stats": {"won": won, "lost": lost, "winRate": round(won * 100 / (won + lost)) if (won + lost) else 0},
             "user": u,
-            "balance": int(u.get("balance") or 0),
+            "balance": _safe_int(u.get("balance")),
         })
         return True
 
     if path == "/api/trade/open":
         asset = str(body.get("asset") or "EURUSD")
         direction = str(body.get("direction") or "")
-        try:
-            amount = int(body.get("amount") or 0)
-            duration = int(body.get("duration") or 30)
-        except Exception:
-            amount, duration = 0, 30
+        amount = _safe_int(body.get("amount"), 0)
+        duration = _safe_int(body.get("duration"), 30)
+        tf = _safe_int(body.get("tf"), 15)
         if len(u.get("pendingTrades") or []) >= MAX_OPEN_TRADES:
             h.fail(u, "max_trades_open")
             return True
-        if asset not in ASSETS or direction not in ("up", "down") or duration not in PAYOUT_BY_DURATION or amount < TRADE_MIN or amount > TRADE_MAX or int(u.get("balance") or 0) < amount:
+        bal = _safe_int(u.get("balance"))
+        if asset not in ASSETS or direction not in ("up", "down") or duration not in PAYOUT_BY_DURATION or amount < TRADE_MIN or amount > TRADE_MAX or bal < amount:
             h.fail(u, "invalid_trade")
             return True
-        price = market_tick(asset)["price"]
+        price = _safe_float(market_tick(asset).get("price"))
         now_ts = int(time.time())
-        pre_bal = int(u["balance"])
-        u["balance"] = pre_bal - amount
+        u["balance"] = bal - amount
         log_move(u, -amount, "فتح صفقة")
         boost_bonus = 0.05 if u.pop("tradeBoost", False) else 0.0
-        vip_bonus = 0.02 if pre_bal >= 25000 else (0.01 if pre_bal >= 10000 else 0.0)
+        vip_bonus = 0.02 if bal >= 25000 else (0.01 if bal >= 10000 else 0.0)
         tr = {
             "id": uuid.uuid4().hex[:8],
             "asset": asset,
@@ -264,42 +302,49 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         }
         u["pendingTrades"] = (u.get("pendingTrades") or []) + [tr]
         duo_track_progress(uid, trades_inc=1)
-        h.reply(u, users, {"message": "تم فتح الصفقة", "pendingTrades": u["pendingTrades"], "assets": trade_state_payload(asset)}, idem_key=idem_key)
+        h.reply(
+            u,
+            users,
+            {"message": "تم فتح الصفقة", "pendingTrades": u["pendingTrades"], "assets": trade_state_payload(asset, tf)},
+            idem_key=idem_key,
+        )
         return True
 
     if path == "/api/trade/settle":
+        asset = str(body.get("asset") or "EURUSD")
+        tf = _safe_int(body.get("tf"), 15)
         open_trades = list(u.get("pendingTrades") or [])
         now = time.time()
-        expired = [t for t in open_trades if now >= float(t.get("expiresAt") or 0)]
-        still = [t for t in open_trades if now < float(t.get("expiresAt") or 0)]
+        expired = [t for t in open_trades if now >= _safe_float(t.get("expiresAt"))]
+        still = [t for t in open_trades if now < _safe_float(t.get("expiresAt"))]
         if not expired:
             h.send_json(200, {
                 "ok": False,
                 "error": "not_expired",
                 "pendingTrades": still,
-                "assets": trade_state_payload(body.get("asset") or "EURUSD", body.get("tf") or 15),
+                "assets": trade_state_payload(asset, tf),
                 "user": u,
-                "balance": int(u.get("balance") or 0),
+                "balance": _safe_int(u.get("balance")),
             })
             return True
         results = []
         for tr in expired:
-            exit_price = market_tick(tr["asset"])["price"]
-            entry = tr["entryPrice"]
-            rate = float(tr.get("payoutRate") or 0.8)
-            amt = max(0, int(tr.get("amount") or 0))
+            exit_price = _safe_float(market_tick(tr["asset"]).get("price"))
+            entry = _safe_float(tr.get("entryPrice"))
+            rate = _safe_float(tr.get("payoutRate"), 0.8)
+            amt = max(0, _safe_int(tr.get("amount")))
             if exit_price == entry:
                 result, payout = "draw", amt
-            elif (exit_price > entry) == (tr["direction"] == "up"):
+            elif (exit_price > entry) == (tr.get("direction") == "up"):
                 result = "win"
                 payout = int(amt * (1 + rate))
-                u["tradesWon"] = int(u.get("tradesWon") or 0) + 1
+                u["tradesWon"] = _safe_int(u.get("tradesWon")) + 1
             else:
                 result, payout = "lose", 0
-                u["tradesLost"] = int(u.get("tradesLost") or 0) + 1
-                if int(u.get("tradesWon") or 0) + int(u.get("tradesLost") or 0) <= 3:
+                u["tradesLost"] = _safe_int(u.get("tradesLost")) + 1
+                if _safe_int(u.get("tradesWon")) + _safe_int(u.get("tradesLost")) <= 3:
                     payout, result = amt, "protected"
-            u["balance"] = int(u.get("balance") or 0) + payout
+            u["balance"] = _safe_int(u.get("balance")) + payout
             if payout > 0:
                 log_move(u, payout, "تسوية صفقة")
             closed_item = {**tr, "exitPrice": exit_price, "result": result, "payout": payout, "closedAt": int(now)}
@@ -311,17 +356,17 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
                 record_win_feed(uid, u.get("name"), closed_item)
         u["pendingTrades"] = still
         u["tradeHistory"] = (results + (u.get("tradeHistory") or []))[:20]
-        net = sum(int(r.get("payout") or 0) - int(r.get("amount") or 0) for r in results)
+        net = sum(_safe_int(r.get("payout")) - _safe_int(r.get("amount")) for r in results)
         if u.get("winsDate") != today_str():
             u["winsDate"] = today_str()
             u["winsToday"] = 0
-        u["winsToday"] = int(u.get("winsToday") or 0) + len([r for r in results if r["result"] == "win"])
-        u["weekTradeProfit"] = int(u.get("weekTradeProfit") or 0) + net
+        u["winsToday"] = _safe_int(u.get("winsToday")) + len([r for r in results if r["result"] == "win"])
+        u["weekTradeProfit"] = _safe_int(u.get("weekTradeProfit")) + net
         h.reply(u, users, {
             "message": ("ربحت +" if net > 0 else "النتيجة ") + str(net) + " نقطة",
             "tradeResults": results,
             "pendingTrades": still,
-            "assets": trade_state_payload(body.get("asset") or "EURUSD", body.get("tf") or 15),
+            "assets": trade_state_payload(asset, tf),
         })
         return True
 
@@ -331,26 +376,33 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             h.fail(u, "no_trade")
             return True
         tr = pend.pop(0)
-        price = market_tick(tr["asset"])["price"]
-        winning = (price > tr["entryPrice"]) == (tr["direction"] == "up") and price != tr["entryPrice"]
-        total = max(1, int(tr["expiresAt"]) - int(tr.get("openedAt") or (int(tr["expiresAt"]) - 30)))
-        left = max(0.0, float(tr["expiresAt"]) - time.time())
-        frac = 1.0 - left / total
-        amt = max(0, int(tr.get("amount") or 0))
-        payout = max(0, int(amt * (1 + float(tr.get("payoutRate") or 0.8) * frac)) if winning else int(amt * (1 - frac) * 0.5))
-        u["balance"] = int(u.get("balance") or 0) + payout
+        now = time.time()
+        price = _safe_float(market_tick(tr["asset"]).get("price"))
+        entry = _safe_float(tr.get("entryPrice"))
+        winning = (price > entry) == (tr.get("direction") == "up") and price != entry
+        total = max(1, _safe_int(tr.get("expiresAt")) - _safe_int(tr.get("openedAt"), _safe_int(tr.get("expiresAt")) - 30))
+        left = max(0.0, _safe_float(tr.get("expiresAt")) - now)
+        frac = min(1.0, max(0.0, 1.0 - left / total))
+        amt = max(0, _safe_int(tr.get("amount")))
+        rate = _safe_float(tr.get("payoutRate"), 0.8)
+        payout = max(0, int(amt * (1 + rate * frac)) if winning else int(amt * (1 - frac) * 0.5))
+        u["balance"] = _safe_int(u.get("balance")) + payout
         log_move(u, payout, "إغلاق مبكر")
         u["pendingTrades"] = pend
         if winning:
-            u["tradesWon"] = int(u.get("tradesWon") or 0) + 1
+            u["tradesWon"] = _safe_int(u.get("tradesWon")) + 1
+            result = "win"
         else:
-            u["tradesLost"] = int(u.get("tradesLost") or 0) + 1
-        u["weekTradeProfit"] = int(u.get("weekTradeProfit") or 0) + (payout - amt)
-        h.reply(u, users, {"message": f"إغلاق مبكر: +{payout}", "payout": payout})
+            u["tradesLost"] = _safe_int(u.get("tradesLost")) + 1
+            result = "lose"
+        u["weekTradeProfit"] = _safe_int(u.get("weekTradeProfit")) + (payout - amt)
+        closed_item = {**tr, "exitPrice": price, "result": result, "payout": payout, "closedAt": int(now)}
+        u["tradeHistory"] = ([closed_item] + (u.get("tradeHistory") or []))[:20]
+        h.reply(u, users, {"message": f"إغلاق مبكر: +{payout}", "payout": payout, "pendingTrades": pend})
         return True
 
     if path == "/api/trade-mission/claim":
-        if u.get("winsDate") != today_str() or int(u.get("winsToday") or 0) < 3 or u.get("tradeMissionDate") == today_str():
+        if u.get("winsDate") != today_str() or _safe_int(u.get("winsToday")) < 3 or u.get("tradeMissionDate") == today_str():
             h.fail(u, "not_ready")
             return True
         u["tradeMissionDate"] = today_str()
@@ -360,26 +412,20 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
 
     if path == "/api/price-alert":
         asset = str(body.get("asset") or "")
-        try:
-            target = float(body.get("target") or 0)
-        except Exception:
-            target = 0
+        target = _safe_float(body.get("target"), 0.0)
         if asset not in ASSETS or target <= 0:
             h.fail(u, "invalid_alert")
             return True
-        u["priceAlert"] = {"asset": asset, "target": target, "above": target >= market_tick(asset)["price"]}
+        u["priceAlert"] = {"asset": asset, "target": target, "above": target >= _safe_float(market_tick(asset).get("price"))}
         h.reply(u, users, {"message": "🔔 تم ضبط التنبيه لـ " + ASSETS[asset]["name"]})
         return True
 
     if path == "/api/trade/limit":
         asset = str(body.get("asset") or "")
         direction = str(body.get("direction") or "")
-        try:
-            amount = int(body.get("amount") or 0)
-            target = float(body.get("target") or 0)
-            duration = int(body.get("duration") or 30)
-        except Exception:
-            amount, target, duration = 0, 0, 30
+        amount = _safe_int(body.get("amount"), 0)
+        target = _safe_float(body.get("target"), 0.0)
+        duration = _safe_int(body.get("duration"), 30)
         if asset not in ASSETS or direction not in ("up", "down") or amount < TRADE_MIN or amount > TRADE_MAX or target <= 0 or duration not in PAYOUT_BY_DURATION:
             h.fail(u, "invalid_limit")
             return True
@@ -389,27 +435,24 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             "amount": amount,
             "target": target,
             "duration": duration,
-            "above": target >= market_tick(asset)["price"],
+            "above": target >= _safe_float(market_tick(asset).get("price")),
         }
         h.reply(u, users, {"message": "📌 تم حفظ الأمر المعلق"})
         return True
 
     if path == "/api/gift":
         to_raw = str(body.get("to") or "").strip()
-        try:
-            amount = int(body.get("amount") or 0)
-        except Exception:
-            amount = 0
+        amount = _safe_int(body.get("amount"), 0)
         to_uid, target = find_user_by_id_or_username(users, to_raw)
         to_uid = str(to_uid or "")
-        if not target or not to_uid or to_uid == uid or amount < 10 or int(u.get("balance") or 0) < amount:
+        if not target or not to_uid or to_uid == uid or amount < 10 or _safe_int(u.get("balance")) < amount:
             h.fail(u, "invalid_gift")
             return True
         first_id, second_id = sorted([uid, to_uid])
         with user_lock(first_id):
             with user_lock(second_id):
-                prev_sender_bal = int(u.get("balance") or 0)
-                prev_target_bal = int(target.get("balance") or 0)
+                prev_sender_bal = _safe_int(u.get("balance"))
+                prev_target_bal = _safe_int(target.get("balance"))
                 if prev_sender_bal < amount:
                     h.fail(u, "invalid_gift")
                     return True
@@ -417,22 +460,23 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
                 target["balance"] = prev_target_bal + amount
                 log_move(u, -amount, f"هدية إلى {display_user(target, to_uid)}")
                 log_move(target, amount, f"هدية من {display_user(u, uid)}")
-                if not save_user(target, users):
+                if not save_user(target, users) or not save_user(u, users):
                     u["balance"] = prev_sender_bal
                     target["balance"] = prev_target_bal
                     if u.get("ledger"):
                         u["ledger"].pop(0)
                     if target.get("ledger"):
                         target["ledger"].pop(0)
+                    save_user(target, users)
                     h.fail(u, "gift_save_failed")
                     return True
         audit(uid, "gift", {"to": to_uid, "to_username": target.get("username"), "amount": amount})
         tg_send(to_uid, f"🎁 وصلتك هدية {amount} نقطة من {display_user(u, uid)}")
-        h.reply(u, users, {"message": f"🎁 تم إرسال الهدية إلى {display_user(target, to_uid)}"}, idem_key=idem_key)
+        h.reply(u, users, {"message": f"🎁 تم إرسال الهدية إلى {display_user(target, to_uid)}"}, save=False, idem_key=idem_key)
         return True
 
     if path == "/api/copy-info":
-        ranked = sorted(users.values(), key=lambda x: int(x.get("tradesWon") or 0), reverse=True)
+        ranked = sorted(users.values(), key=lambda x: _safe_int(x.get("tradesWon")), reverse=True)
         top = ranked[0] if ranked else {}
         hist = (top.get("tradeHistory") or [])[:5]
         h.reply(u, users, {"copyName": top.get("name") or "المتصدر", "copyTrades": hist}, save=False)
@@ -443,7 +487,11 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         if u.get("tournamentWeek") == wk:
             h.fail(u, "already")
             return True
-        ranked = sorted(users.values(), key=lambda x: int(x.get("balance") or 0) - int(x.get("weekStartBalance") or 0), reverse=True)
+        ranked = sorted(
+            users.values(),
+            key=lambda x: _safe_int(x.get("balance")) - _safe_int(x.get("weekStartBalance")),
+            reverse=True,
+        )
         ids = [str(x.get("user_id")) for x in ranked]
         pos = ids.index(uid) if uid in ids else 99
         prize = [500, 300, 150][pos] if pos < 3 else 0
@@ -468,8 +516,8 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         if u.get("doubleDate") == today_str():
             h.fail(u, "already")
             return True
-        profit = int(u.get("lastWinProfit") or 0)
-        if profit <= 0 or int(time.time()) - int(u.get("lastWinAt") or 0) > 3600:
+        profit = _safe_int(u.get("lastWinProfit"))
+        if profit <= 0 or int(time.time()) - _safe_int(u.get("lastWinAt")) > 3600:
             h.fail(u, "not_ready")
             return True
         if not ad_ok(u, body, uid, "double_win"):
