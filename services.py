@@ -1,0 +1,624 @@
+import hashlib
+import hmac
+import json
+import threading
+import time
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import datetime, timedelta
+
+from config import (
+    ACHIEVEMENTS_DEF,
+    AD_MIN_SECONDS,
+    ADMIN_ID,
+    ASSETS,
+    BADGE_ICONS,
+    BOT_TOKEN,
+    CHALLENGE_LOCK,
+    CHANNEL_USERNAME,
+    DAILY_AD_LIMIT,
+    DAILY_EARN_CAP,
+    DB_LOCK,
+    DZ,
+    FEED_LOCK,
+    INIT_DATA_MAX_AGE_SEC,
+    MARKET_LOCK,
+    PAYOUT_BY_DURATION,
+    RANKS,
+    THEMES,
+    WHEEL_PRIZES,
+    rng,
+)
+from db import load_cloud_user, load_withdraws, merge_user_dict, save_user
+
+CHALLENGES = {}
+_RATE_BUCKETS = {}
+_IDEMPOTENCY = {}
+_SEEN_UPDATES = {}
+_SEEN_PAYMENTS = {}
+AD_TOKENS = {}
+_market = {k: {"price": v["price"], "hist": [], "last": 0} for k, v in ASSETS.items()}
+_GLOBAL_WIN_TRADES = []
+_top_cache = {"at": 0.0, "data": []}
+_events_cache = {"at": 0.0, "data": []}
+
+
+def norm_username(raw) -> str:
+    return str(raw or "").strip().lstrip("@").lower()
+
+
+def display_user(u: dict, uid: str) -> str:
+    uname = norm_username((u or {}).get("username"))
+    name = str((u or {}).get("name") or uid).strip()
+    return f"{name} (@{uname})" if uname else f"{name} [{uid}]"
+
+
+def find_user_by_id_or_username(users: dict, query: str):
+    q = str(query or "").strip()
+    if not q:
+        return None, None
+    if q in users:
+        return q, users[q]
+    uname = norm_username(q)
+    if uname:
+        for k, v in users.items():
+            if norm_username((v or {}).get("username")) == uname:
+                return k, v
+    return None, None
+
+
+def is_admin_uid(uid):
+    return bool(ADMIN_ID and str(uid).strip() == ADMIN_ID)
+
+
+def rate_allow(uid, path):
+    if path in ("/api/tap", "/api/trade/state"):
+        return True
+    now = time.time()
+    key = f"{uid}:{path}"
+    with DB_LOCK:
+        b = [t for t in _RATE_BUCKETS.get(key, []) if now - t < 60]
+        if len(b) >= 45:
+            _RATE_BUCKETS[key] = b
+            return False
+        b.append(now)
+        _RATE_BUCKETS[key] = b
+        return True
+
+
+def seen_update(update_id):
+    if update_id is None:
+        return False
+    uid_s = str(update_id)
+    now = time.time()
+    with DB_LOCK:
+        for k in [k for k, v in _SEEN_UPDATES.items() if now - v > 600]:
+            _SEEN_UPDATES.pop(k, None)
+        if uid_s in _SEEN_UPDATES:
+            return True
+        _SEEN_UPDATES[uid_s] = now
+        return False
+
+
+def seen_payment(charge_id):
+    cid = str(charge_id or "").strip()
+    if not cid:
+        return False
+    now = time.time()
+    with DB_LOCK:
+        for k in [k for k, v in _SEEN_PAYMENTS.items() if now - v > 86400 * 7]:
+            _SEEN_PAYMENTS.pop(k, None)
+        if cid in _SEEN_PAYMENTS:
+            return True
+        _SEEN_PAYMENTS[cid] = now
+        return False
+
+
+def idem_get(key):
+    if not key:
+        return None
+    with DB_LOCK:
+        e = _IDEMPOTENCY.get(key)
+        if not e:
+            return None
+        if time.time() - e["at"] > 600:
+            _IDEMPOTENCY.pop(key, None)
+            return None
+        return e["payload"]
+
+
+def idem_set(key, payload):
+    if not key:
+        return
+    now = time.time()
+    with DB_LOCK:
+        for k in [k for k, v in _IDEMPOTENCY.items() if now - v["at"] > 600]:
+            _IDEMPOTENCY.pop(k, None)
+        _IDEMPOTENCY[key] = {"at": now, "payload": payload}
+
+
+def today_str():
+    return datetime.now(DZ).strftime("%Y-%m-%d")
+
+
+def yesterday_str():
+    return (datetime.now(DZ) - timedelta(days=1)).strftime("%Y-%m-%d")
+
+
+def week_key():
+    d = datetime.now(DZ)
+    return f"{d.isocalendar()[0]}-W{d.isocalendar()[1]:02d}"
+
+
+def surprise(chance=10, lo=3, hi=10):
+    if rng.randrange(100) >= chance:
+        return 0, ""
+    b = rng.randint(lo, hi)
+    return b, f"مفاجأة: +{b}"
+
+
+def stage_reward(n):
+    return n * 20 + rng.randint(0, 60)
+
+
+def default_user(uid, name="لاعب", username=""):
+    t = today_str()
+    return {
+        "user_id": str(uid), "name": name or "لاعب", "username": norm_username(username),
+        "balance": 0, "clicks": 0, "currentStage": 1, "stageClicks": 0, "stageStep": 500,
+        "dailyBurstStreak": 0, "lastStageBurstDate": t, "lastStageBurstReward": 0,
+        "lastStageBurstDoubled": False, "pendingStageBurst": None, "dailyTaps": 0,
+        "dailyTapDate": t, "adsToday": 0, "totalAdsWatched": 0, "lastAdDate": t,
+        "freeSpinsToday": 1, "adSpinsEarnedToday": 0, "lastSpinDate": t, "dailySpinsCount": 0,
+        "wheelMilestoneSpins": 0, "wheelMilestoneReady": False, "dailyChallengeClaimedDate": "",
+        "dailyLuckCardClaimedDate": "", "boxOpenedToday": False, "boxDoubledToday": False,
+        "lastBoxCoinsReward": 0, "lastBoxDate": t, "adSpinCap": 3, "refCount": 0,
+        "refEarn": 0, "referredBy": "", "checkinStreak": 0, "lastCheckinDate": "",
+        "claimed": {}, "claimedAchievements": {}, "turboUntil": 0, "pendingTrades": [],
+        "tradeHistory": [], "tradesWon": 0, "tradesLost": 0, "weekKey": "",
+        "weekStartBalance": 0, "ownedThemes": ["holo"], "theme": "holo",
+    }
+
+
+def touch_week(u):
+    wk = week_key()
+    if u.get("weekKey") != wk:
+        u["weekKey"] = wk
+        u["weekStartBalance"] = int(u.get("balance") or 0)
+        u["weekAds"] = 0
+        u["weekTradeProfit"] = 0
+    return u
+
+
+def normalize(u, name=None, username=None):
+    base = default_user(u.get("user_id"), name or u.get("name") or "لاعب", username or u.get("username") or "")
+    for k, v in base.items():
+        u.setdefault(k, v)
+    if name and (not u.get("name") or u.get("name") == "لاعب"):
+        u["name"] = str(name)[:64]
+    uname = norm_username(username)
+    if uname:
+        u["username"] = uname
+    t = today_str()
+    u["stageStep"] = max(400, min(500, int(u.get("stageStep") or 500)))
+    u["currentStage"] = max(1, int(u.get("currentStage") or 1))
+    u["stageClicks"] = max(0, int(u.get("stageClicks") or 0))
+    u["adSpinCap"] = max(3, min(7, int(u.get("adSpinCap") or 3)))
+    if not isinstance(u.get("claimed"), dict):
+        u["claimed"] = {}
+    if not isinstance(u.get("claimedAchievements"), dict):
+        u["claimedAchievements"] = {}
+    if u.get("dailyTapDate") != t:
+        u.update(dailyTapDate=t, dailyTaps=0)
+    if u.get("lastStageBurstDate") != t:
+        u.update(lastStageBurstDate=t, dailyBurstStreak=0, lastStageBurstReward=0, lastStageBurstDoubled=False)
+    if u.get("lastAdDate") != t:
+        u.update(lastAdDate=t, adsToday=0)
+    if u.get("lastSpinDate") != t:
+        u.update(lastSpinDate=t, freeSpinsToday=1, adSpinsEarnedToday=0, dailySpinsCount=0, wheelGrantsToday=1, lastWheelGrant=int(time.time()))
+    if u.get("lastBoxDate") != t:
+        u.update(lastBoxDate=t, boxOpenedToday=False, boxDoubledToday=False, lastBoxCoinsReward=0)
+    if u.get("lastCheckinDate") and u.get("lastCheckinDate") not in (t, yesterday_str()):
+        u["checkinStreak"] = 0
+    u["balance"] = max(0, int(u.get("balance") or 0))
+    if not isinstance(u.get("pendingTrades"), list):
+        u["pendingTrades"] = []
+    return touch_week(u)
+
+
+def get_user(users, uid, name="لاعب", create=True, username=""):
+    uid = str(uid)
+    cloud = None if uid in users else load_cloud_user(uid)
+    if cloud:
+        old = dict(users.get(uid) or {})
+        users[uid] = merge_user_dict(old, cloud)
+    if uid not in users:
+        if not create:
+            return None
+        users[uid] = default_user(uid, name, username)
+    return normalize(users[uid], name, username)
+
+
+def rank_info(b):
+    name = RANKS[0][1]
+    for th, n in RANKS:
+        if b >= th:
+            name = n
+    return {"name": name}
+
+
+def next_checkin(u):
+    t, y = today_str(), yesterday_str()
+    streak = max(1, int(u.get("checkinStreak") or 1)) if u.get("lastCheckinDate") == t else int(u.get("checkinStreak") or 0) + 1 if u.get("lastCheckinDate") == y else 1
+    return min(70, 25 + (streak - 1) * 5)
+
+
+def upgrade_costs(u):
+    return {
+        "ad_spin_cap": 500 + max(0, int(u["adSpinCap"]) - 3) * 250,
+        "stage_step": 600 + max(0, (500 - int(u["stageStep"])) // 50) * 300,
+    }
+
+
+def spin_info(u):
+    now = int(time.time())
+    nxt = max(0, 4 * 3600 - (now - int(u.get("lastWheelGrant") or now))) if int(u.get("freeSpinsToday") or 0) <= 0 else 0
+    prog = max(0, min(5, int(u.get("wheelMilestoneSpins") or 0)))
+    return {
+        "totalLeft": max(0, int(u.get("freeSpinsToday") or 0)),
+        "adSpinsEarnedToday": int(u.get("adSpinsEarnedToday") or 0),
+        "adSpinsLimit": int(u["adSpinCap"]),
+        "milestoneProgress": prog,
+        "milestoneReady": bool(u.get("wheelMilestoneReady")) or prog >= 5,
+        "milestoneReward": 30,
+        "nextFreeIn": nxt,
+    }
+
+
+def box_info(u):
+    opened = bool(u.get("boxOpenedToday"))
+    last = int(u.get("lastBoxCoinsReward") or 0)
+    return {
+        "requiredTaps": 100,
+        "dailyTaps": int(u.get("dailyTaps") or 0),
+        "ready": (not opened and int(u.get("dailyTaps") or 0) >= 100),
+        "openedToday": opened,
+        "canDoubleWithAd": bool(opened and not u.get("boxDoubledToday") and last > 0),
+    }
+
+
+def challenge_info(u):
+    taps = int(u.get("dailyTaps") or 0)
+    spins = int(u.get("dailySpinsCount") or 0)
+    return {"tapsToday": taps, "spinsToday": spins, "reward": 25, "completed": taps >= 100 and spins >= 1, "claimed": u.get("dailyChallengeClaimedDate") == today_str()}
+
+
+def achievements(u):
+    out = []
+    for a in ACHIEVEMENTS_DEF:
+        claimed = bool(u["claimedAchievements"].get(a["id"]))
+        cur = int(u.get(a["metric"]) or 0)
+        out.append({**a, "current": cur, "unlocked": claimed or cur >= a["target"], "claimed": claimed})
+    return out
+
+
+def level_info(u):
+    xp = int(u.get("clicks") or 0) // 10 + int(u.get("totalAdsWatched") or 0) * 20 + int(u.get("refCount") or 0) * 100 + (int(u.get("tradesWon") or 0) + int(u.get("tradesLost") or 0)) * 15
+    level = 1
+    need = 200
+    while xp >= need and level < 50:
+        xp -= need
+        level += 1
+        need = 200 + (level - 1) * 150
+    return {"level": level, "xp": xp, "xpNeed": need}
+
+
+def badges_info(u):
+    out = []
+    for aid in list(u.get("claimedAchievements") or {}):
+        out.append(BADGE_ICONS.get(str(aid).split("_")[0], "🏅"))
+    return out[:5]
+
+
+def league_info(u):
+    score = int(u.get("balance") or 0) - int(u.get("weekStartBalance") or 0)
+    for name, icon, need in [("أسطوري", "👑", 3000), ("ماسي", "💎", 1000), ("بلاتيني", "🔷", 400), ("فضي", "🥈", 100), ("برونزي", "🥉", 0)]:
+        if score >= need:
+            return {"name": name, "icon": icon, "score": score}
+    return {"name": "برونزي", "icon": "🥉", "score": score}
+
+
+def themes_info(u):
+    owned = u.get("ownedThemes") or ["holo"]
+    return {"current": u.get("theme") or "holo", "owned": owned, "catalog": [{"id": k, "name": v["name"], "price": v["price"], "owned": k in owned} for k, v in THEMES.items()]}
+
+
+def verify(init_data):
+    if not init_data or not BOT_TOKEN:
+        return None
+    parsed = dict(urllib.parse.parse_qsl(init_data, keep_blank_values=True))
+    h = parsed.pop("hash", "")
+    if not h:
+        return None
+    try:
+        auth_date = int(parsed.get("auth_date") or "0")
+        if auth_date <= 0 or (time.time() - auth_date) > INIT_DATA_MAX_AGE_SEC:
+            return None
+    except Exception:
+        return None
+    check = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
+    secret = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+    if not hmac.compare_digest(hmac.new(secret, check.encode(), hashlib.sha256).hexdigest(), h):
+        return None
+    try:
+        user = json.loads(parsed.get("user") or "{}")
+        if not user.get("id"):
+            return None
+        name = ((user.get("first_name") or "") + " " + (user.get("last_name") or "")).strip() or user.get("username") or "لاعب"
+        return {"id": str(user["id"]), "name": name, "username": norm_username(user.get("username"))}
+    except Exception:
+        return None
+
+
+def channel_member(uid):
+    if not CHANNEL_USERNAME:
+        return True
+    if not BOT_TOKEN:
+        return False
+    chat = CHANNEL_USERNAME if CHANNEL_USERNAME.startswith("@") else "@" + CHANNEL_USERNAME
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id={urllib.parse.quote(chat)}&user_id={urllib.parse.quote(str(uid))}"
+    try:
+        with urllib.request.urlopen(url, timeout=6) as r:
+            p = json.loads(r.read().decode())
+        return bool(p.get("ok")) and (p.get("result") or {}).get("status") in ("creator", "administrator", "member")
+    except Exception:
+        return False
+
+
+def pick_wheel():
+    total = sum(p["weight"] for p in WHEEL_PRIZES)
+    r = rng.randrange(total)
+    acc = 0
+    for i, p in enumerate(WHEEL_PRIZES):
+        acc += p["weight"]
+        if r < acc:
+            return i, p
+    return 0, WHEEL_PRIZES[0]
+
+
+def issue_ad(uid, purpose):
+    now = time.time()
+    with DB_LOCK:
+        for k in [k for k, v in AD_TOKENS.items() if now - v["at"] > 300]:
+            AD_TOKENS.pop(k, None)
+        token = "ad_" + uuid.uuid4().hex
+        AD_TOKENS[token] = {"uid": str(uid), "purpose": str(purpose), "at": now}
+        return token
+
+
+def consume_ad(token, uid, purpose):
+    with DB_LOCK:
+        e = AD_TOKENS.pop(str(token or ""), None)
+    return bool(e and e["uid"] == str(uid) and e["purpose"] == str(purpose) and AD_MIN_SECONDS <= time.time() - e["at"] <= 300)
+
+
+def count_ad(u):
+    u["weekAds"] = int(u.get("weekAds") or 0) + 1
+    u["adsToday"] = int(u.get("adsToday") or 0) + 1
+    u["totalAdsWatched"] = int(u.get("totalAdsWatched") or 0) + 1
+
+
+def ad_ok(u, body, uid, purpose):
+    return int(u.get("adsToday") or 0) < DAILY_AD_LIMIT and consume_ad(body.get("adToken"), uid, purpose)
+
+
+def user_withdraws(items, uid):
+    return [w for w in items if str(w.get("user_id")) == str(uid)][:15]
+
+
+def market_tick(asset):
+    with MARKET_LOCK:
+        m = _market[asset]
+        cfg = ASSETS[asset]
+        now = int(time.time())
+        if not m["hist"]:
+            p = cfg["price"]
+            for t in range(now - 9000, now + 1):
+                p = max(p + rng.gauss(0, cfg["vol"]), cfg["vol"])
+                m["hist"].append([t, round(p, cfg["dec"] + 2)])
+            m["price"] = m["hist"][-1][1]
+            m["last"] = now
+            return m
+        steps = min(max(0, now - m["last"]), 300)
+        for i in range(steps):
+            drift = rng.gauss(0, cfg["vol"]) + (cfg["price"] - m["price"]) * 0.002
+            m["price"] = max(m["price"] + drift, cfg["vol"])
+            m["hist"].append([m["last"] + i + 1, round(m["price"], cfg["dec"] + 2)])
+        if steps:
+            m["last"] = now
+            m["hist"] = m["hist"][-9000:]
+        return m
+
+
+def trade_state_payload(asset=None, tf=15):
+    out = {}
+    now = int(time.time())
+    for k, v in ASSETS.items():
+        m = market_tick(k)
+        with MARKET_LOCK:
+            hist_copy = list(m["hist"])
+            price_now = m["price"]
+        hh = hist_copy[-60:]
+        rng_val = (max(x[1] for x in hh) - min(x[1] for x in hh)) / (price_now or 1) if hh else 0
+        candles = []
+        if k == asset:
+            step = max(1, int(tf or 15))
+            start = (now // step - 27) * step
+            buckets = {}
+            for t, val in hist_copy:
+                b = (t // step) * step
+                if b < start:
+                    continue
+                c = buckets.get(b)
+                if c:
+                    c["c"] = val
+                    c["h"] = max(c["h"], c["o"], val)
+                    c["l"] = min(c["l"], c["o"], val)
+                else:
+                    buckets[b] = {"t": b, "o": val, "c": val, "h": val, "l": val}
+            candles = [buckets[b] for b in sorted(buckets)][-28:]
+        out[k] = {
+            "name": v["name"],
+            "price": price_now,
+            "dec": v["dec"],
+            "hot": rng_val > 0.0015,
+            "candles": candles,
+            "hist": hist_copy[-120:] if k == asset else [],
+            "serverTime": now,
+        }
+    return out
+
+
+def record_win_feed(uid, name, tr):
+    profit = max(0, int(tr.get("payout") or 0) - int(tr.get("amount") or 0))
+    entry = {
+        "uid": str(uid),
+        "name": name or "لاعب",
+        "asset": tr["asset"],
+        "direction": tr["direction"],
+        "amount": tr["amount"],
+        "payout": tr["payout"],
+        "profit": profit,
+        "closedAt": int(tr.get("closedAt") or time.time()),
+    }
+    with FEED_LOCK:
+        _GLOBAL_WIN_TRADES.insert(0, entry)
+        del _GLOBAL_WIN_TRADES[50:]
+
+
+def top_trades(users, me):
+    now = time.time()
+    with FEED_LOCK:
+        if now - _top_cache["at"] < 15 and _top_cache["data"]:
+            return [x for x in _top_cache["data"] if str(x.get("uid")) != str(me)][:8]
+        if _GLOBAL_WIN_TRADES:
+            data = list(_GLOBAL_WIN_TRADES[:20])
+        else:
+            data = []
+            for uid, x in users.items():
+                for t in (x.get("tradeHistory") or [])[:3]:
+                    if t.get("result") == "win":
+                        data.append({"uid": str(uid), "name": x.get("name") or "لاعب", "asset": t["asset"], "direction": t["direction"], "amount": t["amount"], "payout": t["payout"], "closedAt": t.get("closedAt", 0)})
+            data = sorted(data, key=lambda t: -t["closedAt"])[:20]
+        _top_cache["at"] = now
+        _top_cache["data"] = data
+    return [x for x in data if str(x.get("uid")) != str(me)][:8]
+
+
+def live_events(users):
+    now = time.time()
+    with FEED_LOCK:
+        if now - _events_cache["at"] < 15 and _events_cache["data"]:
+            return list(_events_cache["data"])
+        if _GLOBAL_WIN_TRADES:
+            res = [{"text": f"{x['name']} ربح {x['payout'] - x['amount']} في {x['asset']}", "at": x["closedAt"]} for x in _GLOBAL_WIN_TRADES[:6]]
+        else:
+            out = []
+            for x in users.values():
+                for t in (x.get("tradeHistory") or [])[:2]:
+                    if t.get("result") == "win":
+                        out.append({"text": f"{x.get('name') or 'لاعب'} ربح {t['payout'] - t['amount']} في {t['asset']}", "at": t.get("closedAt", 0)})
+            res = sorted(out, key=lambda e: -e["at"])[:6]
+        _events_cache["at"] = now
+        _events_cache["data"] = res
+        return list(res)
+
+
+def log_move(u, amount, reason):
+    if not amount:
+        return
+    u.setdefault("ledger", []).insert(0, {"amount": int(amount), "reason": reason, "at": int(time.time())})
+    u["ledger"] = u["ledger"][:50]
+
+
+def is_weekend():
+    return datetime.now(DZ).weekday() >= 5
+
+
+def earn(u, amount, reason="مكافأة", apply_weekend=True):
+    t = today_str()
+    if u.get("earnedDate") != t:
+        u["earnedDate"] = t
+        u["earnedToday"] = 0
+    if apply_weekend and is_weekend():
+        amount *= 2
+    allowed = max(0, min(int(amount), DAILY_EARN_CAP - int(u.get("earnedToday") or 0)))
+    u["earnedToday"] = int(u.get("earnedToday") or 0) + allowed
+    u["balance"] = int(u.get("balance") or 0) + allowed
+    log_move(u, allowed, reason)
+    return allowed
+
+
+def pay_referrer(u, users, amount):
+    ref = u.get("referredBy")
+    if not ref or amount <= 0:
+        return
+    r = get_user(users, str(ref), create=False)
+    if r:
+        cut = max(1, int(amount * (0.15 if int(r.get("refCount") or 0) >= 10 else 0.10)))
+        r["balance"] = int(r.get("balance") or 0) + cut
+        r["refEarn"] = int(r.get("refEarn") or 0) + cut
+        log_move(r, cut, "عمولة إحالة")
+        save_user(r, users)
+
+
+def admin_stats(users):
+    ws = load_withdraws()
+    return {
+        "users": len(users),
+        "adsToday": sum(int(x.get("adsToday") or 0) for x in users.values()),
+        "balances": sum(int(x.get("balance") or 0) for x in users.values()),
+        "pendingWithdraws": len([w for w in ws if w.get("status") in (None, "pending", "قيد المراجعة")]),
+        "recentWithdraws": ws[:10],
+    }
+
+
+def title_of(u):
+    n = len(u.get("claimedAchievements") or {})
+    return "👑 أسطورة" if n >= 10 else "🎯 قناص" if n >= 6 else "🏹 صياد" if n >= 3 else "🌱 مبتدئ"
+
+
+def surprise_info(u):
+    hour = 8 + int(hashlib.md5((str(u.get("user_id")) + today_str()).encode()).hexdigest()[:4], 16) % 12
+    now = datetime.now(DZ)
+    return {"available": now.hour == hour and u.get("surpriseDate") != today_str(), "hour": hour}
+
+
+def wheel_refill(u):
+    now = int(time.time())
+    if int(u.get("wheelGrantsToday") or 0) < 3 and now - int(u.get("lastWheelGrant") or 0) >= 4 * 3600 and int(u.get("freeSpinsToday") or 0) <= 0:
+        u["freeSpinsToday"] = 1
+        u["wheelGrantsToday"] = int(u.get("wheelGrantsToday") or 0) + 1
+        u["lastWheelGrant"] = now
+    return max(0, 4 * 3600 - (now - int(u.get("lastWheelGrant") or now))) if int(u.get("freeSpinsToday") or 0) <= 0 else 0
+
+
+def tg_send(chat, text, reply_markup=None):
+    if not BOT_TOKEN or not chat:
+        return
+    try:
+        payload = {"chat_id": chat, "text": text}
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        data = json.dumps(payload).encode()
+        urllib.request.urlopen(
+            urllib.request.Request(
+                f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+                data=data,
+                headers={"Content-Type": "application/json"},
+            ),
+            timeout=4,
+        )
+    except Exception:
+        pass
