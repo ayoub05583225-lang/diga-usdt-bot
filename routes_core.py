@@ -180,7 +180,11 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             h.fail(u, "ad_limit_reached")
             return True
         purpose = str(body.get("purpose") or "general")[:40]
-        h.send_json(200, {"ok": True, "adToken": issue_ad(uid, purpose)})
+        h.send_json(200, {
+            "ok": True,
+            "requestId": getattr(h, "req_id", ""),
+            "adToken": issue_ad(uid, purpose),
+        })
         return True
 
     if path == "/api/tap":
@@ -420,7 +424,10 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
 
     if path == "/api/daily-challenge/claim":
         ch = challenge_info(u)
-        if ch["claimed"] or not ch["completed"]:
+        if ch["claimed"]:
+            h.fail(u, "already_claimed")
+            return True
+        if not ch["completed"]:
             h.fail(u, "challenge_not_ready")
             return True
         bonus, _ = surprise(15, 3, 10)
@@ -442,8 +449,11 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/weekly-mission/claim":
-        if _safe_int(u.get("weekAds")) < 30 or u.get("weeklyClaimedWeek") == week_key():
-            h.fail(u, "not_ready")
+        if u.get("weeklyClaimedWeek") == week_key():
+            h.fail(u, "already_claimed")
+            return True
+        if _safe_int(u.get("weekAds")) < 30:
+            h.fail(u, "not_ready", {"current": _safe_int(u.get("weekAds")), "target": 30})
             return True
         u["weeklyClaimedWeek"] = week_key()
         got = earn(u, 300, "مهمة أسبوعية")
@@ -470,9 +480,12 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
 
     if path == "/api/goal/claim":
         t_str = today_str()
+        if u.get("goalDate") == t_str:
+            h.fail(u, "already_claimed")
+            return True
         today_earn = _today_earned_from_ledger(u, t_str)
-        if today_earn < 500 or u.get("goalDate") == t_str:
-            h.fail(u, "not_ready")
+        if today_earn < 500:
+            h.fail(u, "goal_not_reached", {"current": today_earn, "target": 500})
             return True
         u["goalDate"] = t_str
         got = earn(u, 100, "هدف يومي")
@@ -482,7 +495,10 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
     if path == "/api/quest/claim":
         stage = _safe_int(u.get("questStage"))
         needs = [3, 10, 25, 50, 100]
-        if stage >= len(needs) or _safe_int(u.get("totalAdsWatched")) + _safe_int(u.get("tradesWon")) < needs[stage]:
+        if stage >= len(needs):
+            h.fail(u, "already_claimed")
+            return True
+        if _safe_int(u.get("totalAdsWatched")) + _safe_int(u.get("tradesWon")) < needs[stage]:
             h.fail(u, "not_ready")
             return True
         prize = 50 * (stage + 1)
@@ -503,7 +519,10 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/challenge7/claim":
-        if _safe_int(u.get("checkinStreak")) < 7 or u.get("challenge7Date") == today_str():
+        if u.get("challenge7Date") == today_str():
+            h.fail(u, "already_claimed")
+            return True
+        if _safe_int(u.get("checkinStreak")) < 7:
             h.fail(u, "not_ready")
             return True
         u["challenge7Date"] = today_str()
@@ -549,8 +568,11 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
     if path == "/api/partner/claim":
         st = load_settings()
         chan = str(st.get("partnerChannel") or "").strip().lstrip("@")
-        if not chan or not BOT_TOKEN or u.get("partnerDone") == chan:
-            h.fail(u, "not_ready")
+        if not chan or not BOT_TOKEN:
+            h.fail(u, "not_available")
+            return True
+        if u.get("partnerDone") == chan:
+            h.fail(u, "already_claimed")
             return True
         ok = False
         try:
@@ -600,7 +622,13 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         aid = str(body.get("achievementId") or "")
         a = next((x for x in ACHIEVEMENTS_DEF if x["id"] == aid), None)
         claimed_map = dict(u.get("claimedAchievements") or {}) if isinstance(u.get("claimedAchievements"), dict) else {}
-        if not a or claimed_map.get(aid) or _safe_int(u.get(a["metric"])) < _safe_int(a["target"]):
+        if not a:
+            h.fail(u, "not_unlocked")
+            return True
+        if claimed_map.get(aid):
+            h.fail(u, "already_claimed")
+            return True
+        if _safe_int(u.get(a["metric"])) < _safe_int(a["target"]):
             h.fail(u, "not_unlocked")
             return True
         claimed_map[aid] = True
