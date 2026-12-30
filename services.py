@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import hmac
 import json
@@ -40,12 +41,28 @@ _GLOBAL_WIN_TRADES = []
 _top_cache = {"at": 0.0, "data": []}
 _events_cache = {"at": 0.0, "data": []}
 
+_MAX_IDEM_ENTRIES = 5000
+_MAX_AD_TOKENS = 5000
+_MAX_SEEN_UPDATES = 5000
+_MAX_SEEN_PAYMENTS = 10000
+
 
 def _safe_int(val, default=0):
     try:
         return int(val)
     except Exception:
         return default
+
+
+def _prune_dict_by_age(d: dict, ttl_sec: int, now: float, max_entries: int):
+    expired = [k for k, v in d.items() if now - float((v or {}).get("at", v) or 0) > ttl_sec]
+    for k in expired:
+        d.pop(k, None)
+    if len(d) > max_entries:
+        # إزالة الأقدم تقريباً
+        ordered = sorted(d.items(), key=lambda kv: float((kv[1] or {}).get("at", kv[1]) or 0))
+        for k, _ in ordered[: len(d) - max_entries]:
+            d.pop(k, None)
 
 
 def norm_username(raw) -> str:
@@ -83,7 +100,6 @@ def rate_allow(uid, path):
     now = time.time()
     key = f"{uid}:{path}"
     with DB_LOCK:
-        # تنظيف دوري لحاويات قديمة لمنع تضخم الذاكرة
         stale_keys = [k for k, vals in _RATE_BUCKETS.items() if not vals or now - vals[-1] > 180]
         for k in stale_keys[:200]:
             _RATE_BUCKETS.pop(k, None)
@@ -102,8 +118,7 @@ def seen_update(update_id):
     uid_s = str(update_id)
     now = time.time()
     with DB_LOCK:
-        for k in [k for k, v in _SEEN_UPDATES.items() if now - v > 600]:
-            _SEEN_UPDATES.pop(k, None)
+        _prune_dict_by_age(_SEEN_UPDATES, 600, now, _MAX_SEEN_UPDATES)
         if uid_s in _SEEN_UPDATES:
             return True
         _SEEN_UPDATES[uid_s] = now
@@ -116,8 +131,7 @@ def seen_payment(charge_id):
         return False
     now = time.time()
     with DB_LOCK:
-        for k in [k for k, v in _SEEN_PAYMENTS.items() if now - v > 86400 * 7]:
-            _SEEN_PAYMENTS.pop(k, None)
+        _prune_dict_by_age(_SEEN_PAYMENTS, 86400 * 7, now, _MAX_SEEN_PAYMENTS)
         if cid in _SEEN_PAYMENTS:
             return True
         _SEEN_PAYMENTS[cid] = now
@@ -127,14 +141,13 @@ def seen_payment(charge_id):
 def idem_get(key):
     if not key:
         return None
+    now = time.time()
     with DB_LOCK:
+        _prune_dict_by_age(_IDEMPOTENCY, 600, now, _MAX_IDEM_ENTRIES)
         e = _IDEMPOTENCY.get(key)
         if not e:
             return None
-        if time.time() - e["at"] > 600:
-            _IDEMPOTENCY.pop(key, None)
-            return None
-        return e["payload"]
+        return copy.deepcopy(e["payload"])
 
 
 def idem_set(key, payload):
@@ -142,9 +155,8 @@ def idem_set(key, payload):
         return
     now = time.time()
     with DB_LOCK:
-        for k in [k for k, v in _IDEMPOTENCY.items() if now - v["at"] > 600]:
-            _IDEMPOTENCY.pop(k, None)
-        _IDEMPOTENCY[key] = {"at": now, "payload": payload}
+        _prune_dict_by_age(_IDEMPOTENCY, 600, now, _MAX_IDEM_ENTRIES)
+        _IDEMPOTENCY[key] = {"at": now, "payload": copy.deepcopy(payload)}
 
 
 def today_str():
@@ -415,7 +427,7 @@ def verify(init_data):
         return None
     try:
         auth_date = int(parsed.get("auth_date") or "0")
-        if auth_date <= 0 or (time.time() - auth_date) > INIT_DATA_MAX_AGE_SEC:
+        if auth_date <= 0 or (time.time() - auth_date) > INIT_DATA_MAX_AGE_SEC or (auth_date - time.time()) > 30:
             return None
     except Exception:
         return None
@@ -462,8 +474,7 @@ def pick_wheel():
 def issue_ad(uid, purpose):
     now = time.time()
     with DB_LOCK:
-        for k in [k for k, v in AD_TOKENS.items() if now - v["at"] > 300]:
-            AD_TOKENS.pop(k, None)
+        _prune_dict_by_age(AD_TOKENS, 300, now, _MAX_AD_TOKENS)
         token = "ad_" + uuid.uuid4().hex
         AD_TOKENS[token] = {"uid": str(uid), "purpose": str(purpose), "at": now}
         return token
@@ -634,20 +645,21 @@ def earn(u, amount, reason="مكافأة", apply_weekend=True):
     if u.get("earnedDate") != t:
         u["earnedDate"] = t
         u["earnedToday"] = 0
-    amt = _safe_int(amount)
+    amt = max(0, _safe_int(amount))
     if apply_weekend and is_weekend():
         amt *= 2
     allowed = max(0, min(amt, DAILY_EARN_CAP - _safe_int(u.get("earnedToday"))))
     u["earnedToday"] = _safe_int(u.get("earnedToday")) + allowed
-    u["balance"] = _safe_int(u.get("balance")) + allowed
+    u["balance"] = max(0, _safe_int(u.get("balance")) + allowed)
     log_move(u, allowed, reason)
     return allowed
 
 
 def pay_referrer(u, users, amount):
     ref = str((u or {}).get("referredBy") or "").strip()
+    uid = str((u or {}).get("user_id") or "").strip()
     amt = _safe_int(amount)
-    if not ref or amt <= 0:
+    if not ref or ref == uid or amt <= 0:
         return
     with user_lock(ref):
         r = get_user(users, ref, create=False)
