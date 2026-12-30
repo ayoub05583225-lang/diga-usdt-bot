@@ -36,7 +36,14 @@ def supa_on():
     return bool(SUPABASE_URL and SUPABASE_KEY)
 
 
-def supa(method, path, payload=None, params=None, prefer="resolution=merge-duplicates,return=representation", retries=2):
+def supa(
+    method,
+    path,
+    payload=None,
+    params=None,
+    prefer="resolution=merge-duplicates,return=representation",
+    retries=2,
+):
     if not supa_on():
         return False, None
     q = "?" + urllib.parse.urlencode(params) if params else ""
@@ -45,9 +52,9 @@ def supa(method, path, payload=None, params=None, prefer="resolution=merge-dupli
         "Authorization": f"Bearer {SUPABASE_KEY}",
         "Content-Type": "application/json",
     }
-    if method in ("POST", "PATCH"):
+    if method in ("POST", "PATCH") and prefer:
         headers["Prefer"] = prefer
-    body_bytes = json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None
+    body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
     for attempt in range(retries + 1):
         req = urllib.request.Request(
             f"{SUPABASE_URL}/rest/v1/{path}{q}",
@@ -57,7 +64,7 @@ def supa(method, path, payload=None, params=None, prefer="resolution=merge-dupli
         )
         try:
             with urllib.request.urlopen(req, timeout=8) as r:
-                raw = r.read().decode()
+                raw = r.read().decode("utf-8")
                 return True, json.loads(raw) if raw else None
         except urllib.error.HTTPError as e:
             print(f"[Supabase] HTTP {e.code} on {method} {path}")
@@ -73,7 +80,7 @@ def supa(method, path, payload=None, params=None, prefer="resolution=merge-dupli
 def supa_rpc(fn_name, payload):
     if not supa_on():
         return False, {"ok": False, "error": "supabase_disabled"}
-    ok, data = supa("POST", f"rpc/{fn_name}", payload=payload, prefer="return=representation", retries=1)
+    ok, data = supa("POST", f"rpc/{fn_name}", payload=payload, prefer="", retries=1)
     if not ok:
         return False, {"ok": False, "error": "rpc_failed"}
     if isinstance(data, list) and data:
@@ -168,7 +175,7 @@ def load_cloud_user(uid):
         return None
     ok, rows = supa("GET", USERS_TABLE, params={"select": "user_id,data", "user_id": f"eq.{uid}", "limit": "1"})
     if ok and isinstance(rows, list) and rows and isinstance(rows[0].get("data"), dict):
-        d = rows[0]["data"]
+        d = dict(rows[0]["data"])
         d["user_id"] = str(uid)
         return d
     return None
@@ -181,12 +188,13 @@ def save_user(u, users=None):
         return False
     u["_updated_at"] = round(time.time(), 3)
     with DB_LOCK:
-        if users is None:
-            users = load_all_users()
-        users[uid] = u
-        _USERS_CACHE = users
+        base = load_all_users()
+        if isinstance(users, dict):
+            base.update(users)
+        base[uid] = u
+        _USERS_CACHE = base
         _USERS_CACHE_AT = time.time()
-        write_json(DB_FILE, users)
+        write_json(DB_FILE, base)
     if supa_on():
         ok, _ = supa("POST", USERS_TABLE, payload=[{"user_id": uid, "data": u}])
         return ok
@@ -208,6 +216,8 @@ def audit(uid, action, meta=None):
     try:
         with DB_LOCK:
             items = read_json(AUDIT_FILE, [])
+            if not isinstance(items, list):
+                items = []
             items.insert(0, entry)
             write_json(AUDIT_FILE, items[:1000])
     except Exception:
@@ -240,23 +250,26 @@ def load_withdraws():
 
 def save_withdraw(item, items=None):
     with WITHDRAW_LOCK:
-        if items is None:
-            items = read_json(WITHDRAWS_FILE, [])
-            if not isinstance(items, list):
-                items = []
-        items = [x for x in items if str(x.get("id")) != str(item.get("id"))]
-        items.insert(0, item)
-        write_json(WITHDRAWS_FILE, items[:2000])
+        base = read_json(WITHDRAWS_FILE, [])
+        if not isinstance(base, list):
+            base = []
+        if isinstance(items, list):
+            for x in items:
+                if isinstance(x, dict) and str(x.get("id")) not in {str(z.get("id")) for z in base}:
+                    base.append(x)
+        base = [x for x in base if str(x.get("id")) != str(item.get("id"))]
+        base.insert(0, item)
+        write_json(WITHDRAWS_FILE, base[:2000])
     if supa_on():
         ok, _ = supa(
             "POST",
             WITHDRAWS_TABLE,
-            payload={
+            payload=[{
                 "id": item["id"],
                 "user_id": str(item.get("user_id") or ""),
                 "data": item,
                 "created_at": datetime.fromtimestamp(int(item.get("created_at") or time.time()), tz=timezone.utc).isoformat(),
-            },
+            }],
         )
         return ok
     return True
@@ -269,20 +282,21 @@ def duo_key(a, b):
 
 def load_duo_chests():
     global DUO_CHESTS
-    if DUO_CHESTS is not None:
+    with DUO_LOCK:
+        if DUO_CHESTS is not None:
+            return DUO_CHESTS
+        local = read_json(DUO_FILE, {})
+        merged = dict(local) if isinstance(local, dict) else {}
+        if supa_on():
+            ok, rows = supa("GET", DUO_TABLE, params={"select": "duo_key,data", "limit": "2000"})
+            if ok and isinstance(rows, list):
+                for r in rows:
+                    k = str(r.get("duo_key") or "")
+                    d = r.get("data")
+                    if k and isinstance(d, dict):
+                        merged[k] = d
+        DUO_CHESTS = merged
         return DUO_CHESTS
-    local = read_json(DUO_FILE, {})
-    merged = dict(local) if isinstance(local, dict) else {}
-    if supa_on():
-        ok, rows = supa("GET", DUO_TABLE, params={"select": "duo_key,data", "limit": "2000"})
-        if ok and isinstance(rows, list):
-            for r in rows:
-                k = str(r.get("duo_key") or "")
-                d = r.get("data")
-                if k and isinstance(d, dict):
-                    merged[k] = d
-    DUO_CHESTS = merged
-    return DUO_CHESTS
 
 
 def save_duo_chest(key, ch):
@@ -336,8 +350,14 @@ def duo_track_progress(uid, taps_inc=0, trades_inc=0):
                 continue
             ch[f"{side}_taps"] = int(ch.get(f"{side}_taps") or 0) + max(0, int(taps_inc))
             ch[f"{side}_trades"] = int(ch.get(f"{side}_trades") or 0) + max(0, int(trades_inc))
-            a_done = int(ch.get("a_taps") or 0) >= int(ch.get("target_taps") or DUO_CHEST_TARGET_TAPS) and int(ch.get("a_trades") or 0) >= int(ch.get("target_trades") or DUO_CHEST_TARGET_TRADES)
-            b_done = int(ch.get("b_taps") or 0) >= int(ch.get("target_taps") or DUO_CHEST_TARGET_TAPS) and int(ch.get("b_trades") or 0) >= int(ch.get("target_trades") or DUO_CHEST_TARGET_TRADES)
+            a_done = (
+                int(ch.get("a_taps") or 0) >= int(ch.get("target_taps") or DUO_CHEST_TARGET_TAPS)
+                and int(ch.get("a_trades") or 0) >= int(ch.get("target_trades") or DUO_CHEST_TARGET_TRADES)
+            )
+            b_done = (
+                int(ch.get("b_taps") or 0) >= int(ch.get("target_taps") or DUO_CHEST_TARGET_TAPS)
+                and int(ch.get("b_trades") or 0) >= int(ch.get("target_trades") or DUO_CHEST_TARGET_TRADES)
+            )
             if a_done and b_done:
                 ch["status"] = "ready"
             save_duo_chest(key, ch)
