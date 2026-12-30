@@ -1,5 +1,6 @@
 import glob
 import gzip
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -7,6 +8,7 @@ import sys
 import threading
 import time
 import urllib.request
+import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -69,6 +71,27 @@ from services import (
 
 class ReusableThreadingHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = True
+    daemon_threads = True
+
+
+_LEADER_CACHE_LOCK = threading.Lock()
+_LEADER_CACHE = {}  # key -> (expires_at, payload)
+
+
+def _body_hash(raw_bytes: bytes) -> str:
+    return hashlib.sha256(raw_bytes or b"{}").hexdigest()[:16]
+
+
+def _idem_scope_key(uid, path: str, idem_key: str, body_digest: str = "") -> str:
+    return f"{uid}:{path}:{idem_key}:{body_digest}" if body_digest else f"{uid}:{path}:{idem_key}"
+
+
+def _build_friends(users: dict, uid: str):
+    return [
+        {"name": display_user(x, str(x.get("user_id") or "")), "balance": int(x.get("balance") or 0)}
+        for x in users.values()
+        if str(x.get("referredBy") or "") == uid
+    ][:30]
 
 
 def handle_post_route(h, path, body, tg, users, u, idem_key=""):
@@ -76,21 +99,37 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
 
     if path == "/api/session":
         now_ts = int(time.time())
+        changed = False
         if body.get("device"):
-            u["device"] = str(body["device"])[:64]
-        u["lastSeen"] = now_ts
-        save_user(u, users)
+            dev = str(body["device"])[:64]
+            if u.get("device") != dev:
+                u["device"] = dev
+                changed = True
+        if now_ts - int(u.get("lastSeen") or 0) >= 15:
+            u["lastSeen"] = now_ts
+            changed = True
+        if changed:
+            save_user(u, users)
+
         ws = load_withdraws()
         is_admin = is_admin_uid(uid)
         settings = load_settings()
+        online_count = sum(1 for x in users.values() if now_ts - int(x.get("lastSeen") or 0) < 3600)
+
+        tournament = sorted(
+            [
+                {"name": display_user(x, str(x.get("user_id") or "")), "profit": int(x.get("weekTradeProfit") or 0)}
+                for x in users.values()
+                if int(x.get("weekTradeProfit") or 0) > 0
+            ],
+            key=lambda z: -z["profit"],
+        )[:5]
 
         h.send_json(200, {
             "ok": True,
-            "friends": [
-                {"name": display_user(x, str(x.get("user_id") or "")), "balance": int(x.get("balance") or 0)}
-                for x in users.values()
-                if str(x.get("referredBy") or "") == uid
-            ][:30],
+            "requestId": getattr(h, "req_id", ""),
+            "serverTime": now_ts,
+            "friends": _build_friends(users, uid),
             "user": u,
             "balance": int(u.get("balance") or 0),
             "botUsername": BOT_USERNAME,
@@ -111,18 +150,11 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
             "badges": badges_info(u),
             "themes": themes_info(u),
             "events": live_events(users),
-            "online": len([x for x in users.values() if now_ts - int(x.get("lastSeen") or 0) < 3600]),
+            "online": online_count,
             "isAdmin": is_admin,
             "admin": admin_stats(users) if is_admin else None,
             "ledger": (u.get("ledger") or [])[:20],
-            "tournament": sorted(
-                [
-                    {"name": display_user(x, str(x.get("user_id") or "")), "profit": int(x.get("weekTradeProfit") or 0)}
-                    for x in users.values()
-                    if int(x.get("weekTradeProfit") or 0) > 0
-                ],
-                key=lambda z: -z["profit"],
-            )[:5],
+            "tournament": tournament,
             "winsToday": int(u.get("winsToday") or 0) if u.get("winsDate") == today_str() else 0,
             "title": title_of(u),
             "surprise": surprise_info(u),
@@ -153,29 +185,61 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    req_id = ""
+    _idem_cache_key = ""
 
     def log_message(self, *a):
         pass
 
+    def _ensure_req_id(self):
+        if not self.req_id:
+            incoming = (self.headers.get("X-Request-Id") or "").strip()
+            self.req_id = incoming[:40] if incoming else uuid.uuid4().hex[:12]
+        return self.req_id
+
     def send_json(self, code, payload):
+        req_id = self._ensure_req_id()
+        if isinstance(payload, dict) and "requestId" not in payload and code >= 400:
+            payload = {**payload, "requestId": req_id}
         raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Cache-Control", "no-store")
-        if len(raw) > 1024 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
-            raw = gzip.compress(raw, 6)
-            self.send_header("Content-Encoding", "gzip")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("X-Request-Id", req_id)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-store")
+            if len(raw) > 1024 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                raw = gzip.compress(raw, 6)
+                self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+
+    def _send_bytes(self, code, content_type, raw: bytes, cache_control="no-cache"):
+        req_id = self._ensure_req_id()
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("X-Request-Id", req_id)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", cache_control)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
 
     def do_GET(self):
+        self._ensure_req_id()
         path = self.path.split("?", 1)[0]
+
         if path == "/healthz":
-            self.send_json(200, {"ok": True, "service": "diga"})
+            self.send_json(200, {"ok": True, "service": "diga", "ts": int(time.time())})
             return
+
         if path == "/api/duo/status":
             tg = verify(self.headers.get("X-Telegram-Init-Data", ""))
             if not tg:
@@ -184,6 +248,7 @@ class Handler(BaseHTTPRequestHandler):
             ch = get_or_clean_duo(tg["id"])
             self.send_json(200, {"ok": True, **duo_serialize(tg["id"], ch)})
             return
+
         if path == "/landing":
             html = (
                 "<!doctype html><html lang=ar dir=rtl><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -191,13 +256,9 @@ class Handler(BaseHTTPRequestHandler):
                 "<h1 style='font-size:44px'>◈ DiGa Coin</h1><p style='color:#b8b8c8;font-size:18px'>تداول بالنقاط، شاهد إعلانات، واسحب USDT من 250,000 نقطة</p>"
                 f"<a href='https://t.me/{BOT_USERNAME}' style='display:inline-block;margin-top:24px;background:linear-gradient(135deg,#7c3aed,#06b6d4);color:#fff;padding:16px 34px;border-radius:18px;font-weight:900;text-decoration:none;font-size:18px'>افتح البوت في تيليغرام</a></body></html>"
             )
-            raw = html.encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+            self._send_bytes(200, "text/html; charset=utf-8", html.encode("utf-8"), "public, max-age=300")
             return
+
         if path in ("/", "/index.html"):
             here = os.path.dirname(os.path.abspath(__file__))
             cands = [os.path.join(here, n) for n in ("index.html", "diga_index_2127.html")] + sorted(
@@ -207,17 +268,21 @@ class Handler(BaseHTTPRequestHandler):
             if p:
                 with open(p, "rb") as f:
                     raw = f.read()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Cache-Control", "no-cache")
-                self.send_header("Content-Length", str(len(raw)))
-                self.end_headers()
-                self.wfile.write(raw)
+                self._send_bytes(200, "text/html; charset=utf-8", raw, "no-cache")
             else:
                 self.send_json(404, {"ok": False, "error": "index_not_found"})
             return
+
         if path == "/api/leaderboard":
             weekly = "type=weekly" in self.path
+            cache_key = "weekly" if weekly else "all"
+            now_m = time.monotonic()
+            with _LEADER_CACHE_LOCK:
+                cached = _LEADER_CACHE.get(cache_key)
+                if cached and cached[0] > now_m:
+                    self.send_json(200, cached[1])
+                    return
+
             users = dict(load_all_users())
 
             def score(x):
@@ -225,7 +290,7 @@ class Handler(BaseHTTPRequestHandler):
                 return int(x.get("balance") or 0) - int(x.get("weekStartBalance") or 0) if weekly else int(x.get("balance") or 0)
 
             ranked = sorted(users.values(), key=score, reverse=True)[:25]
-            self.send_json(200, {
+            payload = {
                 "ok": True,
                 "weekly": weekly,
                 "leaderboard": [
@@ -240,12 +305,18 @@ class Handler(BaseHTTPRequestHandler):
                     }
                     for u in ranked
                 ],
-            })
+            }
+            with _LEADER_CACHE_LOCK:
+                _LEADER_CACHE[cache_key] = (now_m + 6.0, payload)
+            self.send_json(200, payload)
             return
+
         self.send_json(404, {"ok": False, "error": "not_found"})
 
     def do_POST(self):
+        self._ensure_req_id()
         path = self.path.split("?", 1)[0]
+
         if path == "/api/telegram-webhook":
             try:
                 length = max(0, min(2 * 1024 * 1024, int(self.headers.get("Content-Length", "0"))))
@@ -259,47 +330,63 @@ class Handler(BaseHTTPRequestHandler):
         if not tg:
             self.send_json(401, {"ok": False, "error": "unauthorized"})
             return
+
         if not rate_allow(tg["id"], path):
             self.send_json(429, {"ok": False, "error": "rate_limited", "message": "⏳ تمهل قليلاً، حاول بعد ثوانٍ"})
             return
-        idem_key = str(self.headers.get("X-Idempotency-Key") or "").strip()
-        if idem_key:
-            cached = idem_get(f"{tg['id']}:{idem_key}")
-            if cached is not None:
-                self.send_json(200, cached)
-                return
+
         try:
             length = max(0, min(1024 * 1024, int(self.headers.get("Content-Length", "0"))))
         except Exception:
             length = 0
+        raw_body = self.rfile.read(length) if length else b""
+        digest = _body_hash(raw_body)
+
+        idem_key = str(self.headers.get("X-Idempotency-Key") or "").strip()[:80]
+        scoped_idem = ""
+        if idem_key:
+            scoped_idem = _idem_scope_key(tg["id"], path, idem_key, digest)
+            cached = idem_get(scoped_idem)
+            if cached is None:
+                cached = idem_get(_idem_scope_key(tg["id"], path, idem_key))
+            if cached is not None:
+                self.send_json(200, cached)
+                return
+        self._idem_cache_key = scoped_idem
+
         try:
-            body = json.loads(self.rfile.read(length).decode("utf-8") or "{}") if length else {}
+            body = json.loads(raw_body.decode("utf-8") or "{}") if raw_body else {}
         except Exception:
             body = {}
         if not isinstance(body, dict):
             body = {}
 
-        with user_lock(tg["id"]):
-            users = load_all_users()
-            u = get_user(users, tg["id"], tg["name"], username=tg.get("username") or "")
-            if tg.get("username") and u.get("username") != tg.get("username"):
-                u["username"] = tg.get("username")
-                save_user(u, users)
-            st = load_settings()
-            if u.get("banned") and not is_admin_uid(tg["id"]):
-                self.send_json(200, {"ok": False, "error": "banned", "message": "🚫 الحساب محظور"})
-                return
-            if st.get("maintenance") and not is_admin_uid(tg["id"]) and path not in ("/api/session",):
-                self.send_json(200, {"ok": False, "error": "maintenance", "message": "🛠️ صيانة قصيرة، ارجع بعد قليل"})
-                return
+        try:
+            with user_lock(tg["id"]):
+                users = load_all_users()
+                u = get_user(users, tg["id"], tg["name"], username=tg.get("username") or "")
+                if tg.get("username") and u.get("username") != tg.get("username"):
+                    u["username"] = tg.get("username")
+                    save_user(u, users)
+                st = load_settings()
+                if u.get("banned") and not is_admin_uid(tg["id"]):
+                    self.send_json(200, {"ok": False, "error": "banned", "message": "🚫 الحساب محظور"})
+                    return
+                if st.get("maintenance") and not is_admin_uid(tg["id"]) and path not in ("/api/session",):
+                    self.send_json(200, {"ok": False, "error": "maintenance", "message": "🛠️ صيانة قصيرة، ارجع بعد قليل"})
+                    return
 
-            if handle_post_route(self, path, body, tg, users, u, idem_key):
-                return
-            self.send_json(404, {"ok": False, "error": "not_found"})
+                if handle_post_route(self, path, body, tg, users, u, idem_key):
+                    return
+                self.send_json(404, {"ok": False, "error": "not_found"})
+        except Exception as exc:
+            print(f"[DiGa][ERR] req={self.req_id} path={path} uid={tg['id']} err={type(exc).__name__}: {exc}")
+            self.send_json(500, {"ok": False, "error": "internal_error", "message": "حدث خطأ غير متوقع، حاول مرة أخرى"})
 
     def send_and_cache(self, idem_key, uid, payload):
         if idem_key:
-            idem_set(f"{uid}:{idem_key}", payload)
+            key = self._idem_cache_key or f"{uid}:{idem_key}"
+            idem_set(key, payload)
         self.send_json(200, payload)
 
     def reply(self, u, users, extra=None, save=True, idem_key=""):
@@ -307,6 +394,7 @@ class Handler(BaseHTTPRequestHandler):
             save_user(u, users)
         p = {
             "ok": True,
+            "requestId": self._ensure_req_id(),
             "user": u,
             "balance": int(u.get("balance") or 0),
             "rank": rank_info(int(u.get("balance") or 0)),
@@ -320,11 +408,7 @@ class Handler(BaseHTTPRequestHandler):
             "league": league_info(u),
             "badges": badges_info(u),
             "themes": themes_info(u),
-            "friends": [
-                {"name": display_user(x, str(x.get("user_id") or "")), "balance": int(x.get("balance") or 0)}
-                for x in users.values()
-                if str(x.get("referredBy") or "") == str(u.get("user_id"))
-            ][:30],
+            "friends": _build_friends(users, str(u.get("user_id") or "")),
         }
         if extra:
             p.update(extra)
@@ -334,6 +418,7 @@ class Handler(BaseHTTPRequestHandler):
         p = {
             "ok": False,
             "error": error,
+            "requestId": self._ensure_req_id(),
             "user": u,
             "balance": int(u.get("balance") or 0),
             "spin": spin_info(u),
