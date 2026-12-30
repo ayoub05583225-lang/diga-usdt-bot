@@ -727,7 +727,7 @@ body.lite *{animation:none!important;transition:none!important}
  <button class="btn sec" onclick="setAmt(25)" style="min-height:36px;padding:2px">25</button>  
  <button class="btn sec" onclick="setAmt(50)" style="min-height:36px;padding:2px">50</button>  
  <button class="btn sec" onclick="setAmt(100)" style="min-height:36px;padding:2px">100</button>  
- <button class="btn sec" onclick="setAmt(S.balance||0)" style="min-height:36px;padding:2px">الكل</button>  
+ <button class="btn sec" onclick="setAmt(Math.min(S.balance||0, 5000))" style="min-height:36px;padding:2px">الكل</button>  
  </div>  
   
  <div class="row" style="margin-top:8px">  
@@ -930,6 +930,7 @@ function errMsg(d){
  not_ready:'غير جاهز بعد',  
  box_not_ready:'الصندوق غير جاهز بعد',  
  challenge_not_ready:'التحدي لم يكتمل بعد',  
+ challenge_not_found:'التحدي غير موجود أو منتهي',  
  milestone_not_ready:'المرحلة لم تكتمل بعد',  
  ads_requirement_not_met:'يجب إكمال الإعلانات المطلوبة أولاً',  
  refs_requirement_not_met:'يجب إكمال الإحالات المطلوبة أولاً',  
@@ -941,6 +942,8 @@ function errMsg(d){
  join_first:'اشترك في القناة أولاً',  
  max_trades_open:'وصلت للحد الأقصى من الصفقات المفتوحة',  
  invalid_amount_or_balance:'المبلغ أو الرصيد غير صالح',  
+ invalid_gift:'بيانات الهدية أو الرصيد غير صالحة',  
+ gift_save_failed:'تعذر حفظ الهدية، تم التراجع تلقائياً',  
  invalid_partner_id:'ID الصديق غير صالح',  
  duo_not_found:'الصندوق غير موجود',  
  only_partner_can_accept:'القبول متاح للطرف الثاني فقط',  
@@ -1286,9 +1289,9 @@ function validateWalletField(){
 }  
   
 function preview(){  
- const a = Math.max(0, +$('amount').value || 0);  
+ const a = Math.max(0, Math.floor(+$('amount').value || 0));  
  const fast = !!$('fastWd')?.checked;  
- const fee = fast ? Math.round(a * 0.02) : 0;  
+ const fee = fast ? Math.floor(a * 0.02) : 0;  
  const net = Math.max(0, a - fee);  
  const u = net / 50000;  
  const normalU = a / 50000;  
@@ -1304,7 +1307,7 @@ function withdraw(){
  if (isMaintenance) return toast('البوت في وضع صيانة حالياً','err');  
  if (!validateWalletField()) return toast('أدخل بيانات محفظة أو CCP صحيحة','err');  
  if (amount < 250000) return toast('الحد الأدنى للسحب 250,000 نقطة','err');  
- const fee=fast?Math.round(amount*.02):0, net=Math.max(0,amount-fee);  
+ const fee=fast?Math.floor(amount*.02):0, net=Math.max(0,amount-fee);  
  openModal('تأكيد طلب السحب',`<p class="muted">الطريقة: <b>${esc(method.toUpperCase())}</b><br/>الرسوم: <b>${fee.toLocaleString()}</b><br/>الصافي: <b>${(net/50000).toFixed(3)} USDT</b></p>`,async()=>{  
  closeModal();  
  const d = await post('/api/withdraw',{method,wallet,amount,fast});  
@@ -1784,8 +1787,9 @@ function acceptChallenge(){
  });  
 }  
 function gift(){  
- openModal('🎁 إرسال هدية',`<input id="mTo" placeholder="ID الصديق"/><input id="mAmt" type="number" value="50" placeholder="عدد النقاط"/>`,async()=>{  
+ openModal('🎁 إرسال هدية',`<input id="mTo" placeholder="ID الصديق أو @username"/><input id="mAmt" type="number" value="50" min="10" placeholder="عدد النقاط"/>`,async()=>{  
  const to=$('mTo').value.trim(), amount=+$('mAmt').value; closeModal();  
+ if(!to || amount < 10) return toast('أدخل ID أو @username ومبلغاً 10 فأكثر','err');  
  const d=await api('/api/gift',{to,amount});  
  apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');  
  });  
@@ -1988,7 +1992,10 @@ function renderHome(d){
  $('adminCard').style.display='block';  
  if ($('maintBtn')) $('maintBtn').textContent = isMaintenance ? '🛠️ إيقاف الصيانة' : '🛠️ وضع صيانة';  
  $('adminTxt').textContent = `مستخدمون ${d.admin.users} · إعلانات اليوم ${d.admin.adsToday} · سحب معلق ${d.admin.pendingWithdraws}`;  
- $('adminWds').innerHTML = (d.admin.recentWithdraws||[]).filter(w=>w.status==='pending').map(w=>`<div class="task"><span>${esc(w.user_name||'')} ${w.amount}</span><span><button class="btn" style="width:auto;min-height:36px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','approved')">قبول</button> <button class="btn sec" style="width:auto;min-height:36px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','rejected')">رفض</button></span></div>`).join('');  
+ $('adminWds').innerHTML = (d.admin.recentWithdraws||[]).filter(w=>['pending','قيد المراجعة',null,undefined].includes(w.status)).map(w=>{  
+ const uname = w.username ? ` (@${esc(String(w.username).replace(/^@/,''))})` : '';  
+ return `<div class="task"><span>${esc(w.user_name||'')}${uname} · ${Number(w.amount||0).toLocaleString()}</span><span><button class="btn" style="width:auto;min-height:36px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','approved')">قبول</button> <button class="btn sec" style="width:auto;min-height:36px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','rejected')">رفض</button></span></div>`;  
+ }).join('');  
  }  
  const rq=$('refQr'), rv=$('ref').value;  
  if (rq && rv.startsWith('https://') && rq.dataset.v !== rv){  
