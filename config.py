@@ -8,11 +8,12 @@ BOT_USERNAME = os.environ.get("BOT_USERNAME", "").strip().lstrip("@")
 WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
 PORT = int(os.environ.get("PORT", "8080"))
 
-DB_FILE = os.environ.get("DB_FILE", "diga_db.json")
-WITHDRAWS_FILE = os.environ.get("WITHDRAWS_FILE", "withdraws.json")
-AUDIT_FILE = os.environ.get("AUDIT_FILE", "diga_audit.json")
-DUO_FILE = os.environ.get("DUO_FILE", "diga_duo.json")
-SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "diga_settings.json")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_FILE = os.environ.get("DB_FILE", os.path.join(BASE_DIR, "diga_db.json"))
+WITHDRAWS_FILE = os.environ.get("WITHDRAWS_FILE", os.path.join(BASE_DIR, "withdraws.json"))
+AUDIT_FILE = os.environ.get("AUDIT_FILE", os.path.join(BASE_DIR, "diga_audit.json"))
+DUO_FILE = os.environ.get("DUO_FILE", os.path.join(BASE_DIR, "diga_duo.json"))
+SETTINGS_FILE = os.path.join(BASE_DIR, "diga_settings.json")
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
@@ -22,12 +23,18 @@ AUDIT_TABLE = os.environ.get("SUPABASE_AUDIT_TABLE", "diga_audit").strip() or "d
 DUO_TABLE = os.environ.get("SUPABASE_DUO_TABLE", "diga_duo").strip() or "diga_duo"
 
 CHANNEL_USERNAME = os.environ.get("CHANNEL_USERNAME", "@ayoubhub").strip()
-ADMIN_ID = os.environ.get("ADMIN_ID", "").strip()
+ADMIN_IDS = {
+    x.strip()
+    for x in os.environ.get("ADMIN_ID", "").split(",")
+    if x.strip()
+}
+ADMIN_ID = next(iter(ADMIN_IDS), "")
 CHANNEL2 = os.environ.get("CHANNEL2_USERNAME", "").strip().lstrip("@")
 
 MIN_WITHDRAW = 250000
 MIN_ADS_FOR_WITHDRAW = 50
 MIN_REFS_FOR_WITHDRAW = 5
+FAST_WITHDRAW_FEE_RATE = 0.02
 DAILY_AD_LIMIT = 20
 POINTS_PER_USDT = 50000
 DZD_PER_USDT = 240
@@ -42,7 +49,9 @@ INIT_DATA_MAX_AGE_SEC = 24 * 3600
 GAME_TOPUP_PACKAGES = {
     "freefire": {
         "name": "Free Fire (جواهر)",
-        "id_label": "Player ID",
+        "id_label": "Player ID (أرقام فقط)",
+        "id_regex": r"^\d{5,15}$",
+        "popular": "ff_310",
         "packages": {
             "ff_100": {"label": "100 جوهرة", "cost": 60000},
             "ff_310": {"label": "310 جوهرة", "cost": 180000},
@@ -52,6 +61,8 @@ GAME_TOPUP_PACKAGES = {
     "pes": {
         "name": "eFootball / PES (كوينز)",
         "id_label": "Konami ID / Game ID",
+        "id_regex": r"^[a-zA-Z0-9_-]{4,32}$",
+        "popular": "pes_300",
         "packages": {
             "pes_130": {"label": "130 كوينز", "cost": 75000},
             "pes_300": {"label": "300 كوينز", "cost": 170000},
@@ -60,7 +71,9 @@ GAME_TOPUP_PACKAGES = {
     },
     "pubg": {
         "name": "PUBG Mobile (UC)",
-        "id_label": "Character ID",
+        "id_label": "Character ID (أرقام فقط)",
+        "id_regex": r"^\d{6,15}$",
+        "popular": "pubg_325",
         "packages": {
             "pubg_60": {"label": "60 UC", "cost": 65000},
             "pubg_325": {"label": "325 UC", "cost": 320000},
