@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import threading
@@ -29,7 +30,16 @@ from config import (
 DUO_CHESTS = None
 _USERS_CACHE = None
 _USERS_CACHE_AT = 0.0
+_WITHDRAWS_CACHE = None
+_WITHDRAWS_CACHE_AT = 0.0
 _USER_LOCKS = {}
+
+
+def _safe_int(val, default=0):
+    try:
+        return int(val)
+    except Exception:
+        return default
 
 
 def supa_on():
@@ -111,9 +121,17 @@ def write_json(p, d):
     if parent:
         os.makedirs(parent, exist_ok=True)
     tmp = f"{p}.{os.getpid()}.{threading.get_ident()}.tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, p)
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, p)
+    except Exception:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+        raise
 
 
 def user_lock(uid):
@@ -133,9 +151,11 @@ def merge_user_dict(old, new):
     if old_ts > new_ts:
         merged = dict(new)
         merged.update(old)
-        return merged
-    merged = dict(old)
-    merged.update(new)
+    else:
+        merged = dict(old)
+        merged.update(new)
+    if "banned" in old or "banned" in new:
+        merged["banned"] = bool(new.get("banned") if new_ts >= old_ts else old.get("banned"))
     return merged
 
 
@@ -194,7 +214,9 @@ def save_user(u, users=None):
     with DB_LOCK:
         base = dict(_load_all_users_locked())
         if isinstance(users, dict):
-            base.update(users)
+            for k, v in users.items():
+                if isinstance(v, dict):
+                    base[str(k)] = v
         base[uid] = u
         _USERS_CACHE = base
         _USERS_CACHE_AT = time.time()
@@ -214,7 +236,7 @@ def _push_audit_supabase(entry):
         "uid": str(entry["uid"]),
         "action": str(entry["action"]),
         "meta": entry.get("meta") or {},
-        "created_at": datetime.fromtimestamp(int(entry["at"]), tz=timezone.utc).isoformat(),
+        "created_at": datetime.fromtimestamp(_safe_int(entry["at"], int(time.time())), tz=timezone.utc).isoformat(),
     }
     supa("POST", AUDIT_TABLE, payload=payload, prefer="return=minimal")
 
@@ -234,16 +256,24 @@ def audit(uid, action, meta=None):
         threading.Thread(target=_push_audit_supabase, args=(entry,), daemon=True).start()
 
 
-def load_withdraws():
+def load_withdraws(force=False):
+    global _WITHDRAWS_CACHE, _WITHDRAWS_CACHE_AT
     with WITHDRAW_LOCK:
+        now = time.time()
+        if not force and _WITHDRAWS_CACHE is not None and (now - _WITHDRAWS_CACHE_AT) < 5:
+            return copy.deepcopy(_WITHDRAWS_CACHE)
         local = read_json(WITHDRAWS_FILE, [])
         if not isinstance(local, list):
             local = []
         if not supa_on():
-            return local
+            _WITHDRAWS_CACHE = local
+            _WITHDRAWS_CACHE_AT = now
+            return copy.deepcopy(local)
         ok, rows = supa("GET", WITHDRAWS_TABLE, params={"select": "id,data", "order": "created_at.desc", "limit": "500"})
         if not ok or not isinstance(rows, list):
-            return local
+            _WITHDRAWS_CACHE = local
+            _WITHDRAWS_CACHE_AT = now
+            return copy.deepcopy(local)
         out, seen = [], set()
         for r in rows:
             item = r.get("data")
@@ -253,25 +283,33 @@ def load_withdraws():
         for item in local:
             if str(item.get("id")) not in seen:
                 out.append(item)
-        return out
+        _WITHDRAWS_CACHE = out
+        _WITHDRAWS_CACHE_AT = now
+        return copy.deepcopy(out)
 
 
 def save_withdraw(item, items=None):
+    global _WITHDRAWS_CACHE, _WITHDRAWS_CACHE_AT
     with WITHDRAW_LOCK:
         base = read_json(WITHDRAWS_FILE, [])
         if not isinstance(base, list):
             base = []
         if isinstance(items, list):
+            existing_ids = {str(z.get("id")) for z in base if isinstance(z, dict)}
             for x in items:
-                if isinstance(x, dict) and str(x.get("id")) not in {str(z.get("id")) for z in base}:
+                if isinstance(x, dict) and str(x.get("id")) not in existing_ids:
                     base.append(x)
-        base = [x for x in base if str(x.get("id")) != str(item.get("id"))]
+                    existing_ids.add(str(x.get("id")))
+        base = [x for x in base if isinstance(x, dict) and str(x.get("id")) != str(item.get("id"))]
         base.insert(0, item)
+        trimmed = base[:2000]
         try:
-            write_json(WITHDRAWS_FILE, base[:2000])
+            write_json(WITHDRAWS_FILE, trimmed)
         except Exception as e:
             print(f"[DB] failed to write withdraws file: {e}")
             return False
+        _WITHDRAWS_CACHE = trimmed
+        _WITHDRAWS_CACHE_AT = time.time()
     if supa_on():
         ok, _ = supa(
             "POST",
@@ -280,7 +318,10 @@ def save_withdraw(item, items=None):
                 "id": item["id"],
                 "user_id": str(item.get("user_id") or ""),
                 "data": item,
-                "created_at": datetime.fromtimestamp(int(item.get("created_at") or time.time()), tz=timezone.utc).isoformat(),
+                "created_at": datetime.fromtimestamp(
+                    _safe_int(item.get("created_at"), int(time.time())),
+                    tz=timezone.utc,
+                ).isoformat(),
             }],
         )
         return ok
@@ -339,7 +380,7 @@ def get_or_clean_duo(uid):
         chests = _load_duo_chests_locked()
         for key, ch in chests.items():
             if uid in (str(ch.get("a_id")), str(ch.get("b_id"))):
-                if ch.get("status") == "active" and now > int(ch.get("expires_at") or 0):
+                if ch.get("status") == "active" and now > _safe_int(ch.get("expires_at")):
                     ch["status"] = "expired"
                     save_duo_chest(key, ch)
                 if ch.get("status") in ("pending", "active", "ready"):
@@ -347,7 +388,7 @@ def get_or_clean_duo(uid):
         latest = None
         for ch in chests.values():
             if uid in (str(ch.get("a_id")), str(ch.get("b_id"))):
-                if not latest or int(ch.get("created_at") or 0) > int(latest.get("created_at") or 0):
+                if not latest or _safe_int(ch.get("created_at")) > _safe_int(latest.get("created_at")):
                     latest = ch
         return dict(latest) if latest else None
 
@@ -360,23 +401,19 @@ def duo_track_progress(uid, taps_inc=0, trades_inc=0):
         for key, ch in chests.items():
             if ch.get("status") != "active":
                 continue
-            if now > int(ch.get("expires_at") or 0):
+            if now > _safe_int(ch.get("expires_at")):
                 ch["status"] = "expired"
                 save_duo_chest(key, ch)
                 continue
             side = "a" if uid == str(ch.get("a_id")) else ("b" if uid == str(ch.get("b_id")) else None)
             if not side:
                 continue
-            ch[f"{side}_taps"] = int(ch.get(f"{side}_taps") or 0) + max(0, int(taps_inc))
-            ch[f"{side}_trades"] = int(ch.get(f"{side}_trades") or 0) + max(0, int(trades_inc))
-            a_done = (
-                int(ch.get("a_taps") or 0) >= int(ch.get("target_taps") or DUO_CHEST_TARGET_TAPS)
-                and int(ch.get("a_trades") or 0) >= int(ch.get("target_trades") or DUO_CHEST_TARGET_TRADES)
-            )
-            b_done = (
-                int(ch.get("b_taps") or 0) >= int(ch.get("target_taps") or DUO_CHEST_TARGET_TAPS)
-                and int(ch.get("b_trades") or 0) >= int(ch.get("target_trades") or DUO_CHEST_TARGET_TRADES)
-            )
+            ch[f"{side}_taps"] = _safe_int(ch.get(f"{side}_taps")) + max(0, _safe_int(taps_inc))
+            ch[f"{side}_trades"] = _safe_int(ch.get(f"{side}_trades")) + max(0, _safe_int(trades_inc))
+            target_taps = _safe_int(ch.get("target_taps"), DUO_CHEST_TARGET_TAPS)
+            target_trades = _safe_int(ch.get("target_trades"), DUO_CHEST_TARGET_TRADES)
+            a_done = _safe_int(ch.get("a_taps")) >= target_taps and _safe_int(ch.get("a_trades")) >= target_trades
+            b_done = _safe_int(ch.get("b_taps")) >= target_taps and _safe_int(ch.get("b_trades")) >= target_trades
             if a_done and b_done:
                 ch["status"] = "ready"
             save_duo_chest(key, ch)
@@ -388,20 +425,27 @@ def duo_serialize(uid, ch):
     uid = str(uid)
     now = int(time.time())
     claimed_by = [str(x) for x in (ch.get("claimed_by") or [])]
+    target_taps = _safe_int(ch.get("target_taps"), DUO_CHEST_TARGET_TAPS)
+    target_trades = _safe_int(ch.get("target_trades"), DUO_CHEST_TARGET_TRADES)
+    side = "a" if uid == str(ch.get("a_id")) else ("b" if uid == str(ch.get("b_id")) else "a")
+    my_taps = _safe_int(ch.get(f"{side}_taps"))
+    my_trades = _safe_int(ch.get(f"{side}_trades"))
     return {
         "chest": {
             "id": ch["id"],
             "a_id": ch["a_id"],
             "b_id": ch["b_id"],
             "status": ch["status"],
-            "target_taps": ch["target_taps"],
-            "target_trades": ch["target_trades"],
-            "reward_pts": ch["reward_pts"],
-            "a_taps": ch["a_taps"],
-            "a_trades": ch["a_trades"],
-            "b_taps": ch["b_taps"],
-            "b_trades": ch["b_trades"],
-            "remaining_sec": max(0, int(ch["expires_at"]) - now),
+            "target_taps": target_taps,
+            "target_trades": target_trades,
+            "reward_pts": _safe_int(ch.get("reward_pts")),
+            "a_taps": _safe_int(ch.get("a_taps")),
+            "a_trades": _safe_int(ch.get("a_trades")),
+            "b_taps": _safe_int(ch.get("b_taps")),
+            "b_trades": _safe_int(ch.get("b_trades")),
+            "remaining_taps": max(0, target_taps - my_taps),
+            "remaining_trades": max(0, target_trades - my_trades),
+            "remaining_sec": max(0, _safe_int(ch.get("expires_at")) - now),
             "claimed_by": claimed_by,
             "can_claim": ch["status"] == "ready" and uid not in claimed_by,
         }
