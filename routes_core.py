@@ -1,6 +1,10 @@
+import datetime as _dt
+import json
+import re
 import time
 import urllib.parse
 import urllib.request
+import uuid
 
 from config import (
     ACHIEVEMENTS_DEF,
@@ -9,13 +13,16 @@ from config import (
     CHANNEL2,
     CHANNEL_USERNAME,
     DAILY_AD_LIMIT,
+    DZ,
+    GAME_TOPUP_PACKAGES,
+    MIN_ADS_FOR_WITHDRAW,
     MIN_WITHDRAW,
     POINTS_PER_USDT,
     THEMES,
     WHEEL_MILESTONE_REWARD,
     rng,
 )
-from db import duo_track_progress, load_settings, load_withdraws, save_user
+from db import duo_track_progress, load_settings, load_withdraws, save_user, save_withdraw, user_lock
 from services import (
     achievements,
     ad_ok,
@@ -55,7 +62,7 @@ from services import (
 
 
 def handle_core_post(h, path, body, tg, users, u, idem_key=""):
-    uid = tg["id"]
+    uid = str(tg["id"])
 
     if path == "/api/session":
         if body.get("device"):
@@ -64,15 +71,21 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         save_user(u, users)
         ws = load_withdraws()
         is_admin = is_admin_uid(uid)
+        settings = load_settings()
         h.send_json(200, {
             "ok": True,
-            "friends": [{"name": display_user(x, str(x.get("user_id") or "")), "balance": int(x.get("balance") or 0)} for x in users.values() if str(x.get("referredBy") or "") == str(uid)][:30],
+            "friends": [
+                {"name": display_user(x, str(x.get("user_id") or "")), "balance": int(x.get("balance") or 0)}
+                for x in users.values()
+                if str(x.get("referredBy") or "") == uid
+            ][:30],
             "user": u,
             "balance": int(u.get("balance") or 0),
             "botUsername": BOT_USERNAME,
             "channel": CHANNEL_USERNAME,
             "minWithdraw": MIN_WITHDRAW,
             "pointsPerUsdt": POINTS_PER_USDT,
+            "gameCatalog": GAME_TOPUP_PACKAGES,
             "nextCheckinReward": next_checkin(u),
             "spin": spin_info(u),
             "mysteryBox": box_info(u),
@@ -89,15 +102,29 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             "isAdmin": is_admin,
             "admin": admin_stats(users) if is_admin else None,
             "ledger": (u.get("ledger") or [])[:20],
-            "tournament": sorted([{"name": display_user(x, str(x.get("user_id") or "")), "profit": int(x.get("weekTradeProfit") or 0)} for x in users.values() if int(x.get("weekTradeProfit") or 0) > 0], key=lambda z: -z["profit"])[:5],
+            "tournament": sorted(
+                [
+                    {"name": display_user(x, str(x.get("user_id") or "")), "profit": int(x.get("weekTradeProfit") or 0)}
+                    for x in users.values()
+                    if int(x.get("weekTradeProfit") or 0) > 0
+                ],
+                key=lambda z: -z["profit"],
+            )[:5],
             "winsToday": int(u.get("winsToday") or 0) if u.get("winsDate") == today_str() else 0,
             "title": title_of(u),
             "surprise": surprise_info(u),
             "weekend": is_weekend(),
             "channel2": CHANNEL2,
-            "announcement": load_settings().get("announcement", ""),
-            "maintenance": bool(load_settings().get("maintenance")),
-            "publicWithdraws": [{"name": str(w.get("user_name") or w.get("name") or "لاعب")[:3] + "***", "amount": w.get("amount"), "status": w.get("status") or "قيد المراجعة"} for w in ws[:5]],
+            "announcement": settings.get("announcement", ""),
+            "maintenance": bool(settings.get("maintenance")),
+            "publicWithdraws": [
+                {
+                    "name": str(w.get("user_name") or w.get("name") or "لاعب")[:3] + "***",
+                    "amount": w.get("amount"),
+                    "status": w.get("status") or "قيد المراجعة",
+                }
+                for w in ws[:5]
+            ],
             "withdraws": user_withdraws(ws, uid),
         })
         return True
@@ -127,6 +154,87 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         h.reply(u, users, {"appliedTaps": applied})
         return True
 
+    if path == "/api/game-topup":
+        if bool(load_settings().get("maintenance")) and not is_admin_uid(uid):
+            h.fail(u, "maintenance")
+            return True
+
+        game = str(body.get("game") or "").strip().lower()
+        pkg_id = str(body.get("package_id") or "").strip()
+        player_id = str(body.get("player_id") or "").strip()
+        server = str(body.get("server") or "").strip()[:32]
+
+        g_cfg = GAME_TOPUP_PACKAGES.get(game)
+        pkg = (g_cfg or {}).get("packages", {}).get(pkg_id)
+        if not g_cfg or not pkg or not player_id:
+            h.fail(u, "invalid_game_order")
+            return True
+
+        regex = g_cfg.get("id_regex")
+        if regex and not re.match(regex, player_id):
+            h.fail(u, "invalid_player_id")
+            return True
+
+        if int(u.get("totalAdsWatched") or 0) < MIN_ADS_FOR_WITHDRAW:
+            h.fail(u, "ads_requirement_not_met", {"requiredAds": MIN_ADS_FOR_WITHDRAW})
+            return True
+
+        cost = int(pkg["cost"])
+        if int(u.get("balance") or 0) < cost:
+            h.fail(u, "insufficient_balance")
+            return True
+
+        now_ts = int(time.time())
+        order_id = "gt_" + uuid.uuid4().hex[:10]
+        order = {
+            "id": order_id,
+            "kind": "game_topup",
+            "user_id": uid,
+            "user_name": u.get("name") or "لاعب",
+            "username": u.get("username") or "",
+            "game": game,
+            "game_name": g_cfg["name"],
+            "package_id": pkg_id,
+            "package_label": pkg["label"],
+            "player_id": player_id,
+            "server": server,
+            "amount": cost,
+            "status": "pending",
+            "note": "",
+            "created_at": now_ts,
+        }
+
+        prev_balance = int(u.get("balance") or 0)
+        u["balance"] = prev_balance - cost
+        log_move(u, -cost, f"شحن {g_cfg['name']} ({pkg['label']})")
+        u.setdefault("withdraws", [])
+        if isinstance(u["withdraws"], list):
+            u["withdraws"].insert(0, order)
+            u["withdraws"] = u["withdraws"][:30]
+
+        saved = save_withdraw(order)
+        if not saved:
+            u["balance"] = prev_balance
+            if isinstance(u.get("ledger"), list) and u["ledger"]:
+                u["ledger"].pop(0)
+            if isinstance(u.get("withdraws"), list):
+                u["withdraws"] = [x for x in u["withdraws"] if x.get("id") != order_id]
+            h.fail(u, "withdraw_save_failed")
+            return True
+
+        ws = load_withdraws()
+        h.reply(
+            u,
+            users,
+            {
+                "message": f"تم إرسال طلب شحن {g_cfg['name']} ({pkg['label']}) ✅",
+                "order": order,
+                "withdraws": user_withdraws(ws, uid),
+            },
+            idem_key=idem_key,
+        )
+        return True
+
     if path == "/api/turbo/activate":
         if not ad_ok(u, body, uid, "turbo"):
             h.fail(u, "ad_not_verified")
@@ -151,7 +259,13 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         u["dailyBurstStreak"] = streak
         sb = 20 if streak == 3 else 40 if streak == 5 else 0
         total = base + boss + sb
-        u.update(pendingStageBurst=None, currentStage=stage + 1, stageClicks=0, lastStageBurstReward=base + boss, lastStageBurstDoubled=False)
+        u.update(
+            pendingStageBurst=None,
+            currentStage=stage + 1,
+            stageClicks=0,
+            lastStageBurstReward=base + boss,
+            lastStageBurstDoubled=False,
+        )
         count_ad(u)
         got = earn(u, total, "انفجار مرحلة")
         h.reply(u, users, {"reward": got, "message": f"+{got} نقطة"})
@@ -185,7 +299,16 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         idx, prize = pick_wheel()
         bonus, note = surprise()
         total = earn(u, prize["coins"] + bonus, "عجلة الحظ")
-        h.reply(u, users, {"prize": prize, "prizeIndex": idx, "reward": total, "message": f"+{total} نقطة" + (f" ({note})" if note else "")})
+        h.reply(
+            u,
+            users,
+            {
+                "prize": prize,
+                "prizeIndex": idx,
+                "reward": total,
+                "message": f"+{total} نقطة" + (f" ({note})" if note else ""),
+            },
+        )
         return True
 
     if path == "/api/spin/grant-ad":
@@ -268,7 +391,7 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             return True
         u["weeklyClaimedWeek"] = week_key()
         got = earn(u, 300, "مهمة أسبوعية")
-        h.reply(u, users, {"reward": got, "message": "+" + str(got) + " مهمة أسبوعية ✅"})
+        h.reply(u, users, {"reward": got, "message": f"+{got} مهمة أسبوعية ✅"})
         return True
 
     if path == "/api/surprise/claim":
@@ -277,7 +400,7 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             return True
         u["surpriseDate"] = today_str()
         got = earn(u, 40, "صندوق المفاجأة")
-        h.reply(u, users, {"reward": got, "message": "🎁 صندوق المفاجأة +" + str(got)})
+        h.reply(u, users, {"reward": got, "message": f"🎁 صندوق المفاجأة +{got}"})
         return True
 
     if path == "/api/channel2/claim":
@@ -286,11 +409,16 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             return True
         u["channel2Claimed"] = True
         got = earn(u, 30, "مهمة القناة الثانية")
-        h.reply(u, users, {"reward": got, "message": "+" + str(got) + " مهمة القناة الثانية"})
+        h.reply(u, users, {"reward": got, "message": f"+{got} مهمة القناة الثانية"})
         return True
 
     if path == "/api/goal/claim":
-        today_earn = sum(x["amount"] for x in (u.get("ledger") or []) if x["amount"] > 0 and __import__("datetime").datetime.fromtimestamp(x["at"], tz=__import__("config").DZ).strftime("%Y-%m-%d") == today_str())
+        today_earn = sum(
+            int(x.get("amount") or 0)
+            for x in (u.get("ledger") or [])
+            if int(x.get("amount") or 0) > 0
+            and _dt.datetime.fromtimestamp(int(x.get("at") or 0), tz=DZ).strftime("%Y-%m-%d") == today_str()
+        )
         if today_earn < 500 or u.get("goalDate") == today_str():
             h.fail(u, "not_ready")
             return True
@@ -348,9 +476,19 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             h.fail(u, "invalid")
             return True
         try:
-            data = __import__("json").dumps({"title": f"{packs[pack]} نقطة DiGa", "description": "نقاط داخل البوت", "payload": f"points:{uid}:{packs[pack]}", "currency": "XTR", "prices": [{"label": "نقاط", "amount": pack}]}).encode()
-            req = urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/createInvoiceLink", data=data, headers={"Content-Type": "application/json"})
-            res = __import__("json").loads(urllib.request.urlopen(req, timeout=8).read())
+            payload = json.dumps({
+                "title": f"{packs[pack]} نقطة DiGa",
+                "description": "نقاط داخل البوت",
+                "payload": f"points:{uid}:{packs[pack]}",
+                "currency": "XTR",
+                "prices": [{"label": "نقاط", "amount": pack}],
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                f"https://api.telegram.org/bot{BOT_TOKEN}/createInvoiceLink",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+            )
+            res = json.loads(urllib.request.urlopen(req, timeout=8).read().decode("utf-8"))
             h.reply(u, users, {"invoice": res.get("result")}, save=False, idem_key=idem_key)
         except Exception:
             h.fail(u, "invoice_failed")
@@ -364,8 +502,8 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             return True
         ok = False
         try:
-            url = f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id=@{urllib.parse.quote(chan)}&user_id={urllib.parse.quote(str(uid))}"
-            res = __import__("json").loads(urllib.request.urlopen(url, timeout=8).read())
+            url = f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMember?chat_id=@{urllib.parse.quote(chan)}&user_id={urllib.parse.quote(uid)}"
+            res = json.loads(urllib.request.urlopen(url, timeout=8).read().decode("utf-8"))
             ok = (res.get("result") or {}).get("status") in ("member", "administrator", "creator")
         except Exception:
             ok = False
@@ -378,10 +516,10 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/streak-freeze/buy":
-        if u["balance"] < 100:
+        if int(u.get("balance") or 0) < 100:
             h.fail(u, "no_balance")
             return True
-        u["balance"] -= 100
+        u["balance"] = int(u.get("balance") or 0) - 100
         log_move(u, -100, "تجميد سلسلة")
         u["streakFreeze"] = int(u.get("streakFreeze") or 0) + 1
         h.reply(u, users, {"message": "🧊 تم تفعيل تجميد السلسلة"})
@@ -392,15 +530,15 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         if tid not in THEMES:
             h.fail(u, "invalid_theme")
             return True
-        owned = u.get("ownedThemes") or ["holo"]
+        owned = list(u.get("ownedThemes") or ["holo"])
         if tid not in owned:
-            price = THEMES[tid]["price"]
-            if u["balance"] < price:
+            price = int(THEMES[tid]["price"])
+            if int(u.get("balance") or 0) < price:
                 h.fail(u, "insufficient_balance")
                 return True
-            u["balance"] -= price
+            u["balance"] = int(u.get("balance") or 0) - price
             log_move(u, -price, "شراء ثيم")
-            owned = owned + [tid]
+            owned.append(tid)
             u["ownedThemes"] = owned
         u["theme"] = tid
         h.reply(u, users, {"message": "تم تفعيل ثيم " + THEMES[tid]["name"]})
@@ -420,14 +558,14 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
     if path == "/api/upgrade":
         typ = str(body.get("type") or "")
         costs = upgrade_costs(u)
-        if typ == "ad_spin_cap" and int(u["adSpinCap"]) < 7 and u["balance"] >= costs[typ]:
-            u["balance"] -= costs[typ]
+        if typ == "ad_spin_cap" and int(u["adSpinCap"]) < 7 and int(u.get("balance") or 0) >= costs[typ]:
+            u["balance"] = int(u.get("balance") or 0) - costs[typ]
             log_move(u, -costs[typ], "ترقية عجلة")
             u["adSpinCap"] += 1
             h.reply(u, users, {"message": "تمت الترقية ✅"})
             return True
-        if typ == "stage_step" and int(u["stageStep"]) > 400 and u["balance"] >= costs[typ]:
-            u["balance"] -= costs[typ]
+        if typ == "stage_step" and int(u["stageStep"]) > 400 and int(u.get("balance") or 0) >= costs[typ]:
+            u["balance"] = int(u.get("balance") or 0) - costs[typ]
             log_move(u, -costs[typ], "ترقية مراحل")
             u["stageStep"] -= 50
             h.reply(u, users, {"message": "تمت الترقية ✅"})
@@ -480,20 +618,21 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         if not ref or ref == uid or u.get("referredBy"):
             h.fail(u, "invalid_referral")
             return True
-        ref_user = get_user(users, ref, create=False)
-        if not ref_user:
-            h.fail(u, "referrer_not_found")
-            return True
-        if u.get("device") and u.get("device") == ref_user.get("device"):
-            h.fail(u, "same_device")
-            return True
-        u["referredBy"] = ref
-        ref_user["refCount"] = int(ref_user.get("refCount") or 0) + 1
-        bonus = 50 + (ref_user["refCount"] * 20 if ref_user["refCount"] in (5, 10, 25) else 0)
-        ref_user["refEarn"] = int(ref_user.get("refEarn") or 0) + bonus
-        ref_user["balance"] += bonus
-        log_move(ref_user, bonus, "مكافأة إحالة")
-        save_user(ref_user, users)
+        with user_lock(ref):
+            ref_user = get_user(users, ref, create=False)
+            if not ref_user:
+                h.fail(u, "referrer_not_found")
+                return True
+            if u.get("device") and u.get("device") == ref_user.get("device"):
+                h.fail(u, "same_device")
+                return True
+            u["referredBy"] = ref
+            ref_user["refCount"] = int(ref_user.get("refCount") or 0) + 1
+            bonus = 50 + (ref_user["refCount"] * 20 if ref_user["refCount"] in (5, 10, 25) else 0)
+            ref_user["refEarn"] = int(ref_user.get("refEarn") or 0) + bonus
+            ref_user["balance"] = int(ref_user.get("balance") or 0) + bonus
+            log_move(ref_user, bonus, "مكافأة إحالة")
+            save_user(ref_user, users)
         h.reply(u, users, {"message": "تم ربط الإحالة ✅"})
         return True
 
