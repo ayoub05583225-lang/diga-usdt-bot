@@ -1,9 +1,11 @@
 import glob
 import gzip
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import sys
 import threading
+import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,6 +17,7 @@ from config import (
     BOT_USERNAME,
     CHANNEL2,
     CHANNEL_USERNAME,
+    GAME_TOPUP_PACKAGES,
     MIN_WITHDRAW,
     POINTS_PER_USDT,
     PORT,
@@ -62,21 +65,24 @@ from services import (
     user_withdraws,
     verify,
 )
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
 
 
 def handle_post_route(h, path, body, tg, users, u, idem_key=""):
     uid = str(tg["id"])
 
     if path == "/api/session":
+        now_ts = int(time.time())
         if body.get("device"):
             u["device"] = str(body["device"])[:64]
-        u["lastSeen"] = int(__import__("time").time())
+        u["lastSeen"] = now_ts
         save_user(u, users)
         ws = load_withdraws()
         is_admin = is_admin_uid(uid)
         settings = load_settings()
-        from config import GAME_TOPUP_PACKAGES
 
         h.send_json(200, {
             "ok": True,
@@ -91,6 +97,7 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
             "channel": CHANNEL_USERNAME,
             "minWithdraw": MIN_WITHDRAW,
             "pointsPerUsdt": POINTS_PER_USDT,
+            "gameCatalog": GAME_TOPUP_PACKAGES,
             "gameTopupCatalog": GAME_TOPUP_PACKAGES,
             "nextCheckinReward": next_checkin(u),
             "spin": spin_info(u),
@@ -104,7 +111,7 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
             "badges": badges_info(u),
             "themes": themes_info(u),
             "events": live_events(users),
-            "online": len([x for x in users.values() if int(__import__("time").time()) - int(x.get("lastSeen") or 0) < 3600]),
+            "online": len([x for x in users.values() if now_ts - int(x.get("lastSeen") or 0) < 3600]),
             "isAdmin": is_admin,
             "admin": admin_stats(users) if is_admin else None,
             "ledger": (u.get("ledger") or [])[:20],
@@ -365,4 +372,4 @@ if __name__ == "__main__":
     admins_count = len(ADMIN_IDS) or (1 if ADMIN_ID else 0)
     print(f"[DiGa] port={PORT} supabase={'ON' if supa_on() else 'OFF'} admins={admins_count}")
     threading.Thread(target=setup_webhook, daemon=True).start()
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    ReusableThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
