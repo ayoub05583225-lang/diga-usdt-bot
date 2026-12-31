@@ -180,6 +180,11 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         if _safe_int(u.get("adsToday")) >= DAILY_AD_LIMIT:
             h.fail(u, "ad_limit_reached")
             return True
+        now_ts = int(time.time())
+        if now_ts - _safe_int(u.get("lastAdChallengeAt")) < 3:
+            h.fail(u, "rate_limited")
+            return True
+        u["lastAdChallengeAt"] = now_ts
         purpose = str(body.get("purpose") or "general")[:40]
         h.send_json(200, {
             "ok": True,
@@ -254,26 +259,30 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             "created_at": now_ts,
         }
 
-        prev_balance = _safe_int(u.get("balance"))
-        if prev_balance < cost:
-            h.fail(u, "insufficient_balance")
-            return True
+        with user_lock(uid):
+            prev_balance = _safe_int(u.get("balance"))
+            if prev_balance < cost:
+                h.fail(u, "insufficient_balance")
+                return True
 
-        snapshot_ledger = copy.deepcopy(u.get("ledger") or [])
-        snapshot_withdraws = copy.deepcopy(u.get("withdraws") or [])
+            snapshot_ledger = copy.deepcopy(u.get("ledger") or [])
+            snapshot_withdraws = copy.deepcopy(u.get("withdraws") or [])
 
-        u["balance"] = prev_balance - cost
-        log_move(u, -cost, f"شحن {g_cfg['name']} ({pkg['label']})")
-        wd_list = list(snapshot_withdraws)
-        wd_list.insert(0, order)
-        u["withdraws"] = wd_list[:30]
+            u["balance"] = prev_balance - cost
+            log_move(u, -cost, f"شحن {g_cfg['name']} ({pkg['label']})")
+            wd_list = list(snapshot_withdraws)
+            wd_list.insert(0, order)
+            u["withdraws"] = wd_list[:30]
 
-        if not save_withdraw(order):
-            u["balance"] = prev_balance
-            u["ledger"] = snapshot_ledger
-            u["withdraws"] = snapshot_withdraws
-            h.fail(u, "withdraw_save_failed")
-            return True
+            if not save_withdraw(order):
+                u["balance"] = prev_balance
+                u["ledger"] = snapshot_ledger
+                u["withdraws"] = snapshot_withdraws
+                save_user(u, users)
+                h.fail(u, "withdraw_save_failed")
+                return True
+
+            save_user(u, users)
 
         h.reply(
             u,
@@ -281,7 +290,7 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             {
                 "message": f"تم إرسال طلب شحن {g_cfg['name']} ({pkg['label']}) ✅",
                 "order": order,
-                "withdraws": user_withdraws(u.get("withdraws") or [], uid),
+                "withdraws": user_withdraws(load_withdraws(), uid),
             },
             idem_key=idem_key,
         )
