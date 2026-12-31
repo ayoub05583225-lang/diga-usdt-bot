@@ -9,12 +9,15 @@ import uuid
 
 from config import (
     ACHIEVEMENTS_DEF,
+    ADSGRAM_BLOCK_ID,
     BOT_TOKEN,
     BOT_USERNAME,
     CHANNEL2,
     CHANNEL_USERNAME,
     DAILY_AD_LIMIT,
+    DZD_PER_USDT,
     DZ,
+    FAST_WITHDRAW_FEE_RATE,
     GAME_TOPUP_PACKAGES,
     MIN_ADS_FOR_WITHDRAW,
     MIN_WITHDRAW,
@@ -122,6 +125,10 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             "channel": CHANNEL_USERNAME,
             "minWithdraw": MIN_WITHDRAW,
             "pointsPerUsdt": POINTS_PER_USDT,
+            "dzdPerUsdt": DZD_PER_USDT,
+            "fastWithdrawFeeRate": FAST_WITHDRAW_FEE_RATE,
+            "dailyAdLimit": DAILY_AD_LIMIT,
+            "adBlockId": ADSGRAM_BLOCK_ID,
             "gameCatalog": GAME_TOPUP_PACKAGES,
             "gameTopupCatalog": GAME_TOPUP_PACKAGES,
             "nextCheckinReward": next_checkin(u),
@@ -195,7 +202,8 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
 
     if path == "/api/tap":
         clicks = max(1, min(40, _safe_int(body.get("taps"), 1)))
-        mult = 2 if time.time() < float(u.get("turboUntil") or 0) else 1
+        now_ts = time.time()
+        mult = 2 if now_ts < float(u.get("turboUntil") or 0) else 1
         applied = clicks * mult
         stage = max(1, _safe_int(u.get("currentStage"), 1))
         step = max(400, _safe_int(u.get("stageStep"), 500))
