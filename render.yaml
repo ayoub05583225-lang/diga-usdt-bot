@@ -6,6 +6,8 @@ services:
     startCommand: python server.py
     healthCheckPath: /healthz
     envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.10
       - key: BOT_TOKEN
         sync: false
       - key: BOT_USERNAME
