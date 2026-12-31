@@ -461,8 +461,8 @@ def save_duo_chest(key, ch):
         return False
     ok_local = True
     snap = None
-    with duo_pair_lock(key):
-        with DUO_LOCK:
+    with DUO_LOCK:
+        with duo_pair_lock(key):
             chests = _load_duo_chests_locked()
             ch_copy = copy.deepcopy(ch)
             ch_copy["updated_at"] = round(time.time(), 3)
@@ -578,5 +578,5 @@ def load_settings():
 def save_settings(d):
     try:
         write_json(SETTINGS_FILE, copy.deepcopy(d))
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"[DB] failed to write settings file: {e}")
