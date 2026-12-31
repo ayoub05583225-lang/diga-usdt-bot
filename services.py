@@ -94,9 +94,12 @@ def is_admin_uid(uid):
 
 
 def rate_allow(uid, path):
+    uid_s = str(uid or "").strip()
+    if not uid_s:
+        return False
     now = time.time()
     cap = 180 if path in ("/api/tap", "/api/trade/state") else 45
-    key = f"{uid}:{path}"
+    key = f"{uid_s}:{path}"
     with DB_LOCK:
         stale_keys = [k for k, vals in _RATE_BUCKETS.items() if not vals or now - vals[-1] > 180]
         for k in stale_keys[:500]:
@@ -234,6 +237,8 @@ def default_user(uid, name="لاعب", username=""):
         "weekStartBalance": 0,
         "weekAds": 0,
         "weekTradeProfit": 0,
+        "earnedDate": t,
+        "earnedToday": 0,
         "ledger": [],
         "ownedThemes": ["holo"],
         "theme": "holo",
@@ -276,6 +281,8 @@ def normalize(u, name=None, username=None):
         u.update(lastStageBurstDate=t, dailyBurstStreak=0, lastStageBurstReward=0, lastStageBurstDoubled=False)
     if u.get("lastAdDate") != t:
         u.update(lastAdDate=t, adsToday=0)
+    if u.get("earnedDate") != t:
+        u.update(earnedDate=t, earnedToday=0)
     if u.get("lastSpinDate") != t:
         u.update(
             lastSpinDate=t,
@@ -295,12 +302,13 @@ def normalize(u, name=None, username=None):
     return touch_week(u)
 
 
-def get_user(users, uid, name="لاعب", create=True, username=""):
+def get_user(users, uid, name="لاعب", create=True, username="", sync_cloud=True):
     uid = str(uid)
-    cloud = load_cloud_user(uid)
-    if cloud:
-        old = dict(users.get(uid) or {})
-        users[uid] = merge_user_dict(old, cloud)
+    if sync_cloud:
+        cloud = load_cloud_user(uid)
+        if cloud:
+            old = dict(users.get(uid) or {})
+            users[uid] = merge_user_dict(old, cloud)
     if uid not in users:
         if not create:
             return None
@@ -683,7 +691,7 @@ def pay_referrer(u, users, amount):
     first_id, second_id = sorted([uid, ref])
     with user_lock(first_id):
         with user_lock(second_id):
-            r = get_user(users, ref, create=False)
+            r = get_user(users, ref, create=False, sync_cloud=False)
             if not r:
                 return
             cut = max(1, int(amt * (0.15 if _safe_int(r.get("refCount")) >= 10 else 0.10)))
@@ -740,5 +748,5 @@ def tg_send(chat, text, reply_markup=None):
             ),
             timeout=4,
         )
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"[tg_send] error: {e}")
