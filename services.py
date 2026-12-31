@@ -59,7 +59,6 @@ def _prune_dict_by_age(d: dict, ttl_sec: int, now: float, max_entries: int):
     for k in expired:
         d.pop(k, None)
     if len(d) > max_entries:
-        # إزالة الأقدم تقريباً
         ordered = sorted(d.items(), key=lambda kv: float((kv[1] or {}).get("at", kv[1]) or 0))
         for k, _ in ordered[: len(d) - max_entries]:
             d.pop(k, None)
@@ -95,16 +94,15 @@ def is_admin_uid(uid):
 
 
 def rate_allow(uid, path):
-    if path in ("/api/tap", "/api/trade/state"):
-        return True
     now = time.time()
+    cap = 180 if path in ("/api/tap", "/api/trade/state") else 45
     key = f"{uid}:{path}"
     with DB_LOCK:
         stale_keys = [k for k, vals in _RATE_BUCKETS.items() if not vals or now - vals[-1] > 180]
         for k in stale_keys[:200]:
             _RATE_BUCKETS.pop(k, None)
         b = [t for t in _RATE_BUCKETS.get(key, []) if now - t < 60]
-        if len(b) >= 45:
+        if len(b) >= cap:
             _RATE_BUCKETS[key] = b
             return False
         b.append(now)
@@ -231,6 +229,9 @@ def default_user(uid, name="لاعب", username=""):
         "tradesLost": 0,
         "weekKey": "",
         "weekStartBalance": 0,
+        "weekAds": 0,
+        "weekTradeProfit": 0,
+        "ledger": [],
         "ownedThemes": ["holo"],
         "theme": "holo",
     }
@@ -264,6 +265,8 @@ def normalize(u, name=None, username=None):
         u["claimed"] = {}
     if not isinstance(u.get("claimedAchievements"), dict):
         u["claimedAchievements"] = {}
+    if not isinstance(u.get("ledger"), list):
+        u["ledger"] = []
     if u.get("dailyTapDate") != t:
         u.update(dailyTapDate=t, dailyTaps=0)
     if u.get("lastStageBurstDate") != t:
@@ -481,9 +484,22 @@ def issue_ad(uid, purpose):
 
 
 def consume_ad(token, uid, purpose):
+    tok = str(token or "")
+    if not tok:
+        return False
+    now = time.time()
     with DB_LOCK:
-        e = AD_TOKENS.pop(str(token or ""), None)
-    return bool(e and e["uid"] == str(uid) and e["purpose"] == str(purpose) and AD_MIN_SECONDS <= time.time() - e["at"] <= 300)
+        e = AD_TOKENS.get(tok)
+        if not e:
+            return False
+        age = now - float(e.get("at") or 0)
+        if age > 300:
+            AD_TOKENS.pop(tok, None)
+            return False
+        if e.get("uid") != str(uid) or e.get("purpose") != str(purpose) or age < AD_MIN_SECONDS:
+            return False
+        AD_TOKENS.pop(tok, None)
+        return True
 
 
 def count_ad(u):
@@ -596,7 +612,7 @@ def top_trades(users, me):
                         data.append(
                             {
                                 "uid": str(uid),
-                                "name": x.get("name") or "لاعب",
+                                "name": display_user(x, str(uid)),
                                 "asset": t["asset"],
                                 "direction": t["direction"],
                                 "amount": t["amount"],
