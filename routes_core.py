@@ -172,10 +172,11 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         })
         return True
 
+    if path != "/api/session" and _is_maintenance_for(uid):
+        h.fail(u, "maintenance")
+        return True
+
     if path == "/api/ad/challenge":
-        if _is_maintenance_for(uid):
-            h.fail(u, "maintenance")
-            return True
         if _safe_int(u.get("adsToday")) >= DAILY_AD_LIMIT:
             h.fail(u, "ad_limit_reached")
             return True
@@ -188,9 +189,6 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/tap":
-        if _is_maintenance_for(uid):
-            h.fail(u, "maintenance")
-            return True
         clicks = max(1, min(40, _safe_int(body.get("taps"), 1)))
         mult = 2 if time.time() < float(u.get("turboUntil") or 0) else 1
         applied = clicks * mult
@@ -207,14 +205,10 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         u["clicks"] = _safe_int(u.get("clicks")) + applied
         u["dailyTaps"] = _safe_int(u.get("dailyTaps")) + applied
         duo_track_progress(uid, taps_inc=applied)
-        h.reply(u, users, {"appliedTaps": applied})
+        h.reply(u, users, {"appliedTaps": applied}, idem_key=idem_key)
         return True
 
     if path == "/api/game-topup":
-        if _is_maintenance_for(uid):
-            h.fail(u, "maintenance")
-            return True
-
         game = str(body.get("game") or "").strip().lower()
         pkg_id = str(body.get("package_id") or "").strip()
         player_id = str(body.get("player_id") or "").strip()
@@ -281,14 +275,13 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             h.fail(u, "withdraw_save_failed")
             return True
 
-        ws = load_withdraws()
         h.reply(
             u,
             users,
             {
                 "message": f"تم إرسال طلب شحن {g_cfg['name']} ({pkg['label']}) ✅",
                 "order": order,
-                "withdraws": user_withdraws(ws, uid),
+                "withdraws": user_withdraws(u.get("withdraws") or [], uid),
             },
             idem_key=idem_key,
         )
@@ -560,6 +553,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
                 headers={"Content-Type": "application/json"},
             )
             res = json.loads(urllib.request.urlopen(req, timeout=8).read().decode("utf-8"))
+            if not res.get("ok") or not res.get("result"):
+                h.fail(u, "invoice_failed")
+                return True
             h.reply(u, users, {"invoice": res.get("result")}, save=False, idem_key=idem_key)
         except Exception:
             h.fail(u, "invoice_failed")
