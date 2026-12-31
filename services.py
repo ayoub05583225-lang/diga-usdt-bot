@@ -99,7 +99,7 @@ def rate_allow(uid, path):
     key = f"{uid}:{path}"
     with DB_LOCK:
         stale_keys = [k for k, vals in _RATE_BUCKETS.items() if not vals or now - vals[-1] > 180]
-        for k in stale_keys[:200]:
+        for k in stale_keys[:500]:
             _RATE_BUCKETS.pop(k, None)
         b = [t for t in _RATE_BUCKETS.get(key, []) if now - t < 60]
         if len(b) >= cap:
@@ -183,6 +183,7 @@ def stage_reward(n):
 
 def default_user(uid, name="لاعب", username=""):
     t = today_str()
+    now_ts = int(time.time())
     return {
         "user_id": str(uid),
         "name": name or "لاعب",
@@ -206,6 +207,8 @@ def default_user(uid, name="لاعب", username=""):
         "adSpinsEarnedToday": 0,
         "lastSpinDate": t,
         "dailySpinsCount": 0,
+        "wheelGrantsToday": 1,
+        "lastWheelGrant": now_ts,
         "wheelMilestoneSpins": 0,
         "wheelMilestoneReady": False,
         "dailyChallengeClaimedDate": "",
@@ -294,7 +297,7 @@ def normalize(u, name=None, username=None):
 
 def get_user(users, uid, name="لاعب", create=True, username=""):
     uid = str(uid)
-    cloud = None if uid in users else load_cloud_user(uid)
+    cloud = load_cloud_user(uid)
     if cloud:
         old = dict(users.get(uid) or {})
         users[uid] = merge_user_dict(old, cloud)
@@ -677,15 +680,17 @@ def pay_referrer(u, users, amount):
     amt = _safe_int(amount)
     if not ref or ref == uid or amt <= 0:
         return
-    with user_lock(ref):
-        r = get_user(users, ref, create=False)
-        if not r:
-            return
-        cut = max(1, int(amt * (0.15 if _safe_int(r.get("refCount")) >= 10 else 0.10)))
-        r["balance"] = _safe_int(r.get("balance")) + cut
-        r["refEarn"] = _safe_int(r.get("refEarn")) + cut
-        log_move(r, cut, "عمولة إحالة")
-        save_user(r, users)
+    first_id, second_id = sorted([uid, ref])
+    with user_lock(first_id):
+        with user_lock(second_id):
+            r = get_user(users, ref, create=False)
+            if not r:
+                return
+            cut = max(1, int(amt * (0.15 if _safe_int(r.get("refCount")) >= 10 else 0.10)))
+            r["balance"] = _safe_int(r.get("balance")) + cut
+            r["refEarn"] = _safe_int(r.get("refEarn")) + cut
+            log_move(r, cut, "عمولة إحالة")
+            save_user(r, users)
 
 
 def admin_stats(users):
