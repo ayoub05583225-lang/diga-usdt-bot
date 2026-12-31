@@ -193,10 +193,15 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def _reset_request_ctx(self):
+        incoming = (self.headers.get("X-Request-Id") or "").strip()
+        self.req_id = incoming[:40] if incoming else uuid.uuid4().hex[:12]
+        self._idem_cache_key = ""
+        return self.req_id
+
     def _ensure_req_id(self):
         if not self.req_id:
-            incoming = (self.headers.get("X-Request-Id") or "").strip()
-            self.req_id = incoming[:40] if incoming else uuid.uuid4().hex[:12]
+            return self._reset_request_ctx()
         return self.req_id
 
     def send_json(self, code, payload):
@@ -235,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def do_GET(self):
-        self._ensure_req_id()
+        self._reset_request_ctx()
         path = self.path.split("?", 1)[0]
 
         if path == "/healthz":
@@ -308,15 +313,16 @@ class Handler(BaseHTTPRequestHandler):
                     for u in ranked
                 ],
             }
+            ttl = max(5, int(LEADERBOARD_CACHE_SEC or 15))
             with _LEADER_CACHE_LOCK:
-                _LEADER_CACHE[cache_key] = (now_m + LEADERBOARD_CACHE_SEC, payload)
+                _LEADER_CACHE[cache_key] = (now_m + ttl, payload)
             self.send_json(200, payload)
             return
 
         self.send_json(404, {"ok": False, "error": "not_found"})
 
     def do_POST(self):
-        self._ensure_req_id()
+        self._reset_request_ctx()
         path = self.path.split("?", 1)[0]
 
         if path == "/api/telegram-webhook":
