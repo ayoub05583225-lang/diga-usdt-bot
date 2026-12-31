@@ -853,11 +853,11 @@ body.lite *{animation:none!important;transition:none!important;backdrop-filter:n
 const tg = window.Telegram?.WebApp;
 try{ tg?.ready?.(); tg?.expand?.(); }catch{}
 
-let S={}, spinI={}, box={}, chal={}, achs=[], costs={}, bot='', channel='@ayoubhub';
+let S={}, spinI={}, box={}, chal={}, achs=[], costs={}, bot='', channel='@ayoubhub', adBlockId='65466';
 let homeMeta = {}, currentDuoChest = null, isMaintenance = false, adminFilter = 'all';
 let minWithdrawPts = 250000, pointsPerUsdt = 50000, dzdPerUsdt = 240, fastWithdrawFeeRate = 0.02, dailyAdLimit = 20;
 let pending=0, comboCount=0, lastComboReset=0, timer=null, angle=0, busy=false, flushing=false, tradeOpening=false;
-let tradeSyncing=false, settling=false, clockOffsetSec=0, lastDuoSync=0, turboShownAt=0, lastPriceSeen=null;
+let tradeSyncing=false, settling=false, clockOffsetSec=0, lastDuoSync=0, turboShownAt=0, lastPriceSeen=null, leaderLoading=false;
 let assets={}, tradePoll=null, tickUiPoll=null, candleTF=15, tradeDur=30, payouts={15:.7,30:.8,60:.9}, pendingTrades=[];
 let chartHover=null, chartScrubbed=false;
 let soundOn = localStorage.getItem('digaSound') !== '0';
@@ -1090,7 +1090,7 @@ function errMsg(d){
 }
 
 function toast(msg, kind='info'){
- if (!notifyOn && kind==='info') return;
+ if (!notifyOn && kind==='info' && !msg.includes('ربحت')) return;
  const el = $('toast');
  el.textContent = msg;
  el.style.borderColor = kind==='err' ? 'var(--err)' : kind==='ok' ? 'var(--ok)' : 'var(--accent)';
@@ -1237,6 +1237,7 @@ function apply(d){
  if (typeof d.dzdPerUsdt === 'number' && d.dzdPerUsdt > 0) dzdPerUsdt = d.dzdPerUsdt;
  if (typeof d.fastWithdrawFeeRate === 'number' && d.fastWithdrawFeeRate >= 0) fastWithdrawFeeRate = d.fastWithdrawFeeRate;
  if (typeof d.dailyAdLimit === 'number' && d.dailyAdLimit > 0) dailyAdLimit = d.dailyAdLimit;
+ if (d.adBlockId) adBlockId = String(d.adBlockId);
  const cat = d.gameTopupCatalog || d.gameCatalog;
  if (cat && typeof cat === 'object'){ gameCatalog = cat; renderGamePackages(); }
  if (d.spin) spinI = d.spin;
@@ -1297,7 +1298,7 @@ async function adToken(purpose){
  if (!window.Adsgram){ toast('الإعلانات غير متاحة','err'); return null; }
  const d = await api('/api/ad/challenge', {purpose});
  if (!d.ok){ toast(errMsg(d),'err'); return null; }
- try{ await Adsgram.init({blockId:'65466'}).show(); return d.adToken; }
+ try{ await Adsgram.init({blockId: adBlockId || '65466'}).show(); return d.adToken; }
  catch{ toast('لم يكتمل الإعلان','err'); return null; }
 }
 async function adPost(path, purpose, extra={}){
@@ -1386,6 +1387,7 @@ function withdraw(){
 }
 
 async function leader(){
+ if (leaderLoading) return; leaderLoading = true;
  try{
  const r = await fetch('/api/leaderboard'); const d = await r.json();
  if ($('tickerTxt') && d.leaderboard?.length){
@@ -1393,6 +1395,7 @@ async function leader(){
  }
  $('board').innerHTML = (d.leaderboard||[]).map((u,i)=>`<div class="task ${i<3?'top'+(i+1):''} ${u.name===S.name?'me':''}"><span>#${i+1} ${esc(u.name)}<br/><span class="muted">${esc(u.rank)}</span></span><b>${Number(u.balance).toLocaleString()}</b></div>`).join('') || '<div class="empty-state">لا توجد بيانات ترتيب حالياً</div>';
  }catch{ $('board').innerHTML = '<div class="empty-state">تعذر تحميل الترتيب</div>'; }
+ finally{ leaderLoading = false; }
 }
 
 function setTF(v,b){ candleTF=v; savePrefs(); tradeState(); document.querySelectorAll('.tf').forEach(x=>x.classList.toggle('sec', b ? x!==b : Number(x.dataset.tf)!==v)); drawChart(); }
@@ -1852,6 +1855,7 @@ function renderHome(d){
  if (d.tournament?.length) $('tournamentTxt').innerHTML = d.tournament.map((t,i)=>`<div class="task"><span>${i+1}. ${esc(t.name)}</span><b style="color:var(--ok)">+${t.profit}</b></div>`).join('');
  if (d.publicWithdraws?.length) $('pubWds').innerHTML = d.publicWithdraws.map(w=>`<div class="task"><span>${esc(w.name)}</span><span>${Number(w.amount||0).toLocaleString()} · ${esc(w.status)}</span></div>`).join('');
  if (d.withdraws?.length){
+ _copyStore.clear();
  const isGameItem = w => Boolean(w.game_name || w.type === 'game_topup' || w.kind === 'game_topup');
  const wdItems = d.withdraws.filter(w => !isGameItem(w));
  const gameItems = d.withdraws.filter(w => isGameItem(w));
@@ -1903,6 +1907,12 @@ function syncSettingsUI(){
 
 async function initSession(){
  loadWdMethod(); loadPrefs(); renderGamePackages(); loadGamePrefs();
+ try{
+ const lastP = localStorage.getItem('lastPage');
+ if (lastP && ['home','tasks','trade','withdraw','leader'].includes(lastP) && lastP !== 'home'){
+ page(lastP, document.querySelector(`[data-p="${lastP}"]`), false);
+ }
+ }catch{}
  if (!init()){ $('user').textContent='افتح من تيليغرام'; hideSplash(); return; }
  try{
  const d = await api('/api/session',{device:navigator.userAgent+'|'+screen.width+'x'+screen.height});
