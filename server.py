@@ -122,6 +122,14 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
         is_admin = is_admin_uid(uid)
         settings = load_settings()
         online_count = sum(1 for x in users.values() if now_ts - int(x.get("lastSeen") or 0) < 3600)
+        box_meta = box_info(u)
+        spin_meta = spin_info(u)
+        t_str = today_str()
+        today_earn = sum(
+            int(x.get("amount") or 0)
+            for x in (u.get("ledger") or [])
+            if int(x.get("amount") or 0) > 0
+        )
 
         tournament = sorted(
             [
@@ -150,9 +158,14 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
             "gameCatalog": GAME_TOPUP_PACKAGES,
             "gameTopupCatalog": GAME_TOPUP_PACKAGES,
             "nextCheckinReward": next_checkin(u),
-            "spin": spin_info(u),
-            "mysteryBox": box_info(u),
+            "spin": spin_meta,
+            "mysteryBox": box_meta,
             "dailyChallenge": challenge_info(u),
+            "progressHints": {
+                "remainingToBox": max(0, 100 - int(box_meta.get("dailyTaps") or 0)),
+                "remainingToGoal": max(0, 500 - int(u.get("earnedToday") if u.get("earnedDate") == t_str else today_earn)),
+                "remainingToMilestone": max(0, 5 - int(spin_meta.get("milestoneProgress") or 0)),
+            },
             "rank": rank_info(int(u.get("balance") or 0)),
             "achievements": achievements(u),
             "upgradeCosts": upgrade_costs(u),
@@ -166,7 +179,7 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
             "admin": admin_stats(users) if is_admin else None,
             "ledger": (u.get("ledger") or [])[:20],
             "tournament": tournament,
-            "winsToday": int(u.get("winsToday") or 0) if u.get("winsDate") == today_str() else 0,
+            "winsToday": int(u.get("winsToday") or 0) if u.get("winsDate") == t_str else 0,
             "title": title_of(u),
             "surprise": surprise_info(u),
             "weekend": is_weekend(),
@@ -467,8 +480,8 @@ def setup_webhook():
             ),
             timeout=10,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"[DiGa][WEBHOOK] setup failed: {type(exc).__name__}: {exc}")
 
 
 if __name__ == "__main__":
