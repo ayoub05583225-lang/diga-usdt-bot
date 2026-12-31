@@ -46,6 +46,7 @@ def _env_bool(name: str, default: bool = False) -> bool:
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 BOT_USERNAME = os.environ.get("BOT_USERNAME", "").strip().lstrip("@")
 WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
+ADSGRAM_BLOCK_ID = os.environ.get("ADSGRAM_BLOCK_ID", "65466").strip() or "65466"
 PORT = _env_int("PORT", 8080, 1, 65535)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
