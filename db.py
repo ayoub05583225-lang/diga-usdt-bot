@@ -1,6 +1,7 @@
 import copy
 import json
 import os
+import queue
 import threading
 import time
 import urllib.error
@@ -34,11 +35,25 @@ _USERS_CACHE_AT = 0.0
 _WITHDRAWS_CACHE = None
 _WITHDRAWS_CACHE_AT = 0.0
 _USER_LOCKS = {}
+_DUO_PAIR_LOCKS = {}
+_LAST_SUPA_OK_AT = 0.0
+_LAST_SUPA_ERR = ""
+
+_AUDIT_QUEUE = queue.Queue(maxsize=2000)
+_AUDIT_WORKER_STARTED = False
+_AUDIT_WORKER_LOCK = threading.Lock()
 
 
 def _safe_int(val, default=0):
     try:
         return int(val)
+    except Exception:
+        return default
+
+
+def _safe_float(val, default=0.0):
+    try:
+        return float(val)
     except Exception:
         return default
 
@@ -54,6 +69,15 @@ def supa_on():
     return bool(SUPABASE_URL and SUPABASE_KEY)
 
 
+def get_db_health():
+    return {
+        "supabase_enabled": supa_on(),
+        "last_ok_at": _LAST_SUPA_OK_AT,
+        "last_error": _LAST_SUPA_ERR,
+        "audit_queue_size": _AUDIT_QUEUE.qsize(),
+    }
+
+
 def supa(
     method,
     path,
@@ -62,6 +86,7 @@ def supa(
     prefer="resolution=merge-duplicates,return=representation",
     retries=2,
 ):
+    global _LAST_SUPA_OK_AT, _LAST_SUPA_ERR
     if not supa_on():
         return False, None
     q = "?" + urllib.parse.urlencode(params) if params else ""
@@ -72,10 +97,18 @@ def supa(
     }
     if method in ("POST", "PATCH") and prefer:
         headers["Prefer"] = prefer
-    body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+
+    body_bytes = None
+    if payload is not None:
+        try:
+            body_bytes = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        except Exception as e:
+            _LAST_SUPA_ERR = f"serialize:{type(e).__name__}"
+            return False, None
+
     for attempt in range(retries + 1):
         req = urllib.request.Request(
-            f"{SUPABASE_URL}/rest/v1/{path}{q}",
+            f"{SUPABASE_URL.rstrip('/')}/rest/v1/{path}{q}",
             data=body_bytes,
             headers=headers,
             method=method,
@@ -83,13 +116,15 @@ def supa(
         try:
             with urllib.request.urlopen(req, timeout=8) as r:
                 raw = r.read().decode("utf-8")
+                _LAST_SUPA_OK_AT = time.time()
+                _LAST_SUPA_ERR = ""
                 return True, json.loads(raw) if raw else None
         except urllib.error.HTTPError as e:
-            print(f"[Supabase] HTTP {e.code} on {method} {path}")
+            _LAST_SUPA_ERR = f"http_{e.code}"
             if 400 <= e.code < 500 and e.code != 429:
                 return False, None
         except Exception as e:
-            print(f"[Supabase] {type(e).__name__}: {e}")
+            _LAST_SUPA_ERR = type(e).__name__
         if attempt < retries:
             time.sleep(0.25 * (attempt + 1))
     return False, None
@@ -131,7 +166,7 @@ def write_json(p, d):
     tmp = f"{p}.{os.getpid()}.{threading.get_ident()}.tmp"
     try:
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, indent=2)
+            json.dump(d, f, ensure_ascii=False, indent=2, default=str)
         os.replace(tmp, p)
     except Exception:
         try:
@@ -142,20 +177,29 @@ def write_json(p, d):
         raise
 
 
-def user_lock(uid):
-    uid_s = str(uid)
+def _get_lock_from_map(lock_map, key, max_size=10000):
+    k = str(key)
     with DB_LOCK:
-        if len(_USER_LOCKS) > 10000:
-            _USER_LOCKS.clear()
-        lk = _USER_LOCKS.get(uid_s)
+        lk = lock_map.get(k)
         if lk is None:
-            lk = _USER_LOCKS[uid_s] = threading.RLock()
+            if len(lock_map) >= max_size:
+                for old_k in list(lock_map.keys())[: max_size // 2]:
+                    lock_map.pop(old_k, None)
+            lk = lock_map[k] = threading.RLock()
         return lk
 
 
+def user_lock(uid):
+    return _get_lock_from_map(_USER_LOCKS, uid, max_size=10000)
+
+
+def duo_pair_lock(key):
+    return _get_lock_from_map(_DUO_PAIR_LOCKS, key, max_size=5000)
+
+
 def merge_user_dict(old, new):
-    old_ts = float(old.get("_updated_at") or old.get("lastSeen") or 0)
-    new_ts = float(new.get("_updated_at") or new.get("lastSeen") or 0)
+    old_ts = _safe_float(old.get("_updated_at") or old.get("lastSeen") or 0)
+    new_ts = _safe_float(new.get("_updated_at") or new.get("lastSeen") or 0)
     if old_ts > new_ts:
         merged = dict(new)
         merged.update(old)
@@ -199,7 +243,7 @@ def _load_all_users_locked(force=False):
 
 def load_all_users(force=False):
     with DB_LOCK:
-        return _load_all_users_locked(force=force)
+        return copy.deepcopy(_load_all_users_locked(force=force))
 
 
 def load_cloud_user(uid):
@@ -241,14 +285,33 @@ def save_user(u, users=None):
     return True
 
 
-def _push_audit_supabase(entry):
-    payload = {
-        "uid": str(entry["uid"]),
-        "action": str(entry["action"]),
-        "meta": entry.get("meta") or {},
-        "created_at": _iso_utc(entry["at"]),
-    }
-    supa("POST", AUDIT_TABLE, payload=payload, prefer="return=minimal")
+def _audit_worker_loop():
+    while True:
+        entry = _AUDIT_QUEUE.get()
+        try:
+            payload = {
+                "uid": str(entry["uid"]),
+                "action": str(entry["action"]),
+                "meta": entry.get("meta") or {},
+                "created_at": _iso_utc(entry["at"]),
+            }
+            supa("POST", AUDIT_TABLE, payload=payload, prefer="return=minimal", retries=1)
+        except Exception:
+            pass
+        finally:
+            _AUDIT_QUEUE.task_done()
+
+
+def _ensure_audit_worker():
+    global _AUDIT_WORKER_STARTED
+    if _AUDIT_WORKER_STARTED:
+        return
+    with _AUDIT_WORKER_LOCK:
+        if _AUDIT_WORKER_STARTED:
+            return
+        t = threading.Thread(target=_audit_worker_loop, daemon=True)
+        t.start()
+        _AUDIT_WORKER_STARTED = True
 
 
 def audit(uid, action, meta=None):
@@ -263,7 +326,15 @@ def audit(uid, action, meta=None):
     except Exception:
         pass
     if supa_on():
-        threading.Thread(target=_push_audit_supabase, args=(entry,), daemon=True).start()
+        _ensure_audit_worker()
+        try:
+            _AUDIT_QUEUE.put_nowait(entry)
+        except queue.Full:
+            pass
+
+
+def _item_ts(item):
+    return _safe_float(item.get("updated_at") or item.get("decided_at") or item.get("created_at") or 0)
 
 
 def load_withdraws(force=False):
@@ -284,15 +355,21 @@ def load_withdraws(force=False):
             _WITHDRAWS_CACHE = local
             _WITHDRAWS_CACHE_AT = now
             return copy.deepcopy(local)
-        out, seen = [], set()
+
+        by_id = {}
         for r in rows:
             item = r.get("data")
-            if isinstance(item, dict) and str(item.get("id")) not in seen:
-                seen.add(str(item.get("id")))
-                out.append(item)
+            if isinstance(item, dict) and item.get("id"):
+                by_id[str(item["id"])] = item
         for item in local:
-            if str(item.get("id")) not in seen:
-                out.append(item)
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            iid = str(item["id"])
+            prev = by_id.get(iid)
+            if prev is None or _item_ts(item) > _item_ts(prev):
+                by_id[iid] = item
+
+        out = sorted(by_id.values(), key=_item_ts, reverse=True)[:2000]
         _WITHDRAWS_CACHE = out
         _WITHDRAWS_CACHE_AT = now
         return copy.deepcopy(out)
@@ -302,19 +379,21 @@ def save_withdraw(item, items=None):
     global _WITHDRAWS_CACHE, _WITHDRAWS_CACHE_AT
     if not isinstance(item, dict) or not item.get("id"):
         return False
+    item = dict(item)
+    item["updated_at"] = round(time.time(), 3)
     with WITHDRAW_LOCK:
         base = read_json(WITHDRAWS_FILE, [])
         if not isinstance(base, list):
             base = []
+        by_id = {str(x["id"]): x for x in base if isinstance(x, dict) and x.get("id")}
         if isinstance(items, list):
-            existing_ids = {str(z.get("id")) for z in base if isinstance(z, dict)}
             for x in items:
-                if isinstance(x, dict) and str(x.get("id")) not in existing_ids:
-                    base.append(x)
-                    existing_ids.add(str(x.get("id")))
-        base = [x for x in base if isinstance(x, dict) and str(x.get("id")) != str(item.get("id"))]
-        base.insert(0, item)
-        trimmed = base[:2000]
+                if isinstance(x, dict) and x.get("id"):
+                    xid = str(x["id"])
+                    if xid not in by_id or _item_ts(x) > _item_ts(by_id[xid]):
+                        by_id[xid] = x
+        by_id[str(item["id"])] = item
+        trimmed = sorted(by_id.values(), key=_item_ts, reverse=True)[:2000]
         try:
             write_json(WITHDRAWS_FILE, trimmed)
         except Exception as e:
@@ -358,7 +437,9 @@ def _load_duo_chests_locked(force=False):
                 k = str(r.get("duo_key") or "")
                 d = r.get("data")
                 if k and isinstance(d, dict):
-                    merged[k] = d
+                    prev = merged.get(k)
+                    if not isinstance(prev, dict) or _safe_float(d.get("updated_at") or d.get("created_at")) >= _safe_float(prev.get("updated_at") or prev.get("created_at")):
+                        merged[k] = d
     DUO_CHESTS = merged
     _DUO_CACHE_AT = now
     return DUO_CHESTS
@@ -366,22 +447,25 @@ def _load_duo_chests_locked(force=False):
 
 def load_duo_chests(force=False):
     with DUO_LOCK:
-        return _load_duo_chests_locked(force=force)
+        return copy.deepcopy(_load_duo_chests_locked(force=force))
 
 
 def save_duo_chest(key, ch):
     global _DUO_CACHE_AT
     ok_local = True
     snap = None
-    with DUO_LOCK:
-        chests = _load_duo_chests_locked()
-        chests[key] = ch
-        _DUO_CACHE_AT = time.time()
-        try:
-            write_json(DUO_FILE, chests)
-        except Exception:
-            ok_local = False
-        snap = copy.deepcopy(ch)
+    with duo_pair_lock(key):
+        with DUO_LOCK:
+            chests = _load_duo_chests_locked()
+            ch_copy = dict(ch)
+            ch_copy["updated_at"] = round(time.time(), 3)
+            chests[key] = ch_copy
+            _DUO_CACHE_AT = time.time()
+            try:
+                write_json(DUO_FILE, chests)
+            except Exception:
+                ok_local = False
+            snap = copy.deepcopy(ch_copy)
     if supa_on() and snap is not None:
         ok_supa, _ = supa("POST", DUO_TABLE, [{"duo_key": key, "data": snap}])
         if not ok_supa:
@@ -408,10 +492,10 @@ def get_or_clean_duo(uid):
         active = [c for c in candidates if c.get("status") in ("pending", "active", "ready")]
         if active:
             active.sort(key=lambda c: _safe_int(c.get("created_at")), reverse=True)
-            result = dict(active[0])
+            result = copy.deepcopy(active[0])
         elif candidates:
             candidates.sort(key=lambda c: _safe_int(c.get("created_at")), reverse=True)
-            result = dict(candidates[0])
+            result = copy.deepcopy(candidates[0])
     for key, ch in to_save:
         save_duo_chest(key, ch)
     return result
