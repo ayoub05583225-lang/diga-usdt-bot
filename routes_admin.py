@@ -61,7 +61,10 @@ def _notify_admins(text):
     if ADMIN_ID:
         targets.add(str(ADMIN_ID))
     for aid in targets:
-        tg_send(aid, text)
+        try:
+            tg_send(aid, text)
+        except Exception:
+            pass
 
 
 def handle_webhook(h, headers, raw_body):
@@ -268,7 +271,10 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
 
         def _send_all():
             for idx, t in enumerate(targets):
-                tg_send(t, text)
+                try:
+                    tg_send(t, text)
+                except Exception:
+                    pass
                 if (idx + 1) % 25 == 0:
                     time.sleep(1.0)
 
@@ -402,19 +408,22 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                 u["balance"] = _safe_int(new_bal, max(0, prev_bal - amount))
                 log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
                 save_user(u, users)
-                if not save_withdraw(item):
-                    print(f"[Withdraw] failed to persist local withdraw {withdraw_id}")
+                with WITHDRAW_LOCK:
+                    if not save_withdraw(item):
+                        print(f"[Withdraw] failed to persist local withdraw {withdraw_id}")
             else:
                 u["balance"] = prev_bal - amount
                 log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
-                if not save_withdraw(item):
+                with WITHDRAW_LOCK:
+                    saved = save_withdraw(item)
+                if not saved:
                     u["balance"] = prev_bal
                     u["ledger"] = prev_ledger
                     save_user(u, users)
                     h.fail(u, "withdraw_save_failed")
                     return True
 
-        audit(uid, "withdraw_request", {"id": item["id"], "amount": amount, "method": method})
+        audit(uid, "withdraw_request", {"id": item["id"], "amount": amount, "fee": fee, "method": method})
         if BOT_TOKEN:
             threading.Thread(
                 target=_notify_admins,
