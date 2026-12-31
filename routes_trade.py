@@ -181,6 +181,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             h.fail(u, "invalid_partner_id")
             return True
         key = duo_key(uid, partner_id)
+        created_new = False
         with DUO_LOCK:
             chests = load_duo_chests()
             existing = chests.get(key)
@@ -204,7 +205,10 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
                 "claimed_by": [],
             }
             save_duo_chest(key, ch)
+            created_new = True
         audit(uid, "duo_create", {"partner_id": partner_id, "chest_id": ch["id"]})
+        if created_new:
+            tg_send(partner_id, f"🎁 دعاك {display_user(u, uid)} لفتح صندوق الثنائي في DiGa Coin!")
         h.reply(u, users, _duo_payload(uid, ch), save=False, idem_key=idem_key)
         return True
 
@@ -353,13 +357,14 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             log_move(u, -amount, "فتح صفقة")
             boost_bonus = 0.05 if u.pop("tradeBoost", False) else 0.0
             vip_bonus = 0.02 if bal >= 25000 else (0.01 if bal >= 10000 else 0.0)
+            payout_rate = min(1.25, PAYOUT_BY_DURATION[duration] + boost_bonus + vip_bonus)
             tr = {
                 "id": uuid.uuid4().hex[:8],
                 "asset": asset,
                 "direction": direction,
                 "amount": amount,
                 "duration": duration,
-                "payoutRate": PAYOUT_BY_DURATION[duration] + boost_bonus + vip_bonus,
+                "payoutRate": payout_rate,
                 "entryPrice": price,
                 "openedAt": now_ts,
                 "expiresAt": now_ts + duration,
