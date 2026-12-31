@@ -856,7 +856,7 @@ try{ tg?.ready?.(); tg?.expand?.(); }catch{}
 let S={}, spinI={}, box={}, chal={}, achs=[], costs={}, bot='', channel='@ayoubhub', adBlockId='65466';
 let homeMeta = {}, currentDuoChest = null, isMaintenance = false, adminFilter = 'all';
 let minWithdrawPts = 250000, pointsPerUsdt = 50000, dzdPerUsdt = 240, fastWithdrawFeeRate = 0.02, dailyAdLimit = 20;
-let pending=0, comboCount=0, lastComboReset=0, timer=null, angle=0, busy=false, flushing=false, tradeOpening=false;
+let pending=0, comboCount=0, lastComboReset=0, timer=null, spinTimer=null, angle=0, busy=false, flushing=false, tradeOpening=false;
 let tradeSyncing=false, settling=false, clockOffsetSec=0, lastDuoSync=0, turboShownAt=0, lastPriceSeen=null, leaderLoading=false;
 let assets={}, tradePoll=null, tickUiPoll=null, candleTF=15, tradeDur=30, payouts={15:.7,30:.8,60:.9}, pendingTrades=[];
 let chartHover=null, chartScrubbed=false;
@@ -1000,17 +1000,17 @@ async function submitGameTopup(){
  if ($('gtStatus')) $('gtStatus').textContent = 'رصيدك غير كافٍ لهذه الباقة.';
  return toast('الرصيد غير كافٍ','err');
  }
- openModal('تأكيد شحن لعبة',`<p class="muted">اللعبة: <b>${esc(g?.name || game)}</b><br/>الباقة: <b>${esc(pkg?.label || package_id)}</b><br/>ID: <b>${esc(player_id)}</b><br/>الخصم: <b>${cost.toLocaleString()}</b> نقطة</p>`,async()=>{
- closeModal();
  const btn = $('gtSubmitBtn');
  if (btn){ btn.disabled = true; btn.classList.add('busy'); }
+ openModal('تأكيد شحن لعبة',`<p class="muted">اللعبة: <b>${esc(g?.name || game)}</b><br/>الباقة: <b>${esc(pkg?.label || package_id)}</b><br/>ID: <b>${esc(player_id)}</b><br/>الخصم: <b>${cost.toLocaleString()}</b> نقطة</p>`,async()=>{
+ closeModal();
  if ($('gtStatus')) $('gtStatus').textContent = 'جاري إرسال الطلب...';
  try{
  const d = await post('/api/game-topup',{game,package_id,player_id,server},{idemKey:makeIdemKey('/api/game-topup')});
  if (d?.ok){ saveGamePrefs(); if ($('gtStatus')) $('gtStatus').textContent = d.message || 'تم إرسال طلب الشحن ✅'; apply(d); renderHome({...homeMeta, ...d}); }
  else if ($('gtStatus')) $('gtStatus').textContent = errMsg(d);
  }finally{ if (btn){ btn.disabled = false; btn.classList.remove('busy'); } }
- });
+ }, ()=>{ if (btn){ btn.disabled = false; btn.classList.remove('busy'); } });
 }
 
 function playTone(kind='ok'){
@@ -1054,17 +1054,23 @@ document.addEventListener('visibilitychange', () => {
  }
 });
 
-function openModal(title, fieldsHtml, onConfirm){
+function openModal(title, fieldsHtml, onConfirm, onCancel=null){
  $('modalTitle').textContent = title; $('modalBody').innerHTML = fieldsHtml;
- _modalCallback = onConfirm; $('modalBackdrop').classList.add('open');
+ _modalCallback = onConfirm; $('modalBackdrop')._onCancel = onCancel;
+ $('modalBackdrop').classList.add('open');
 }
-function closeModal(){ $('modalBackdrop').classList.remove('open'); _modalCallback = null; }
+function closeModal(fireCancel=true){
+ const cb = $('modalBackdrop')._onCancel;
+ $('modalBackdrop').classList.remove('open');
+ _modalCallback = null; $('modalBackdrop')._onCancel = null;
+ if (fireCancel && typeof cb === 'function') cb();
+}
 $('modalOk').onclick = () => { if (_modalCallback) _modalCallback(); };
-$('modalBackdrop').addEventListener('click', e => { if (e.target === $('modalBackdrop')) closeModal(); });
+$('modalBackdrop').addEventListener('click', e => { if (e.target === $('modalBackdrop')) closeModal(true); });
 function openSettings(){ $('settingsModal').classList.add('open'); }
 function closeSettings(){ $('settingsModal').classList.remove('open'); }
 $('settingsModal').addEventListener('click', e => { if (e.target === $('settingsModal')) closeSettings(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeModal(); closeSettings(); document.body.classList.remove('focus'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeModal(true); closeSettings(); document.body.classList.remove('focus'); } });
 
 function errMsg(d){
  const m = {
@@ -1128,16 +1134,23 @@ async function api(path, body={}, method='POST', extraHeaders={}){
  if (method !== 'GET') opts.body = JSON.stringify(body);
  const r = await fetch(path, opts);
  const d = await r.json().catch(()=>({}));
- if (!r.ok) return {ok:false, error:d.error||`http_${r.status}`, ...d};
+ if (!r.ok){
+ if ($('offlineBar') && (r.status >= 500 || !navigator.onLine)) $('offlineBar').style.display = 'block';
+ return {ok:false, error:d.error||`http_${r.status}`, ...d};
+ }
+ if ($('offlineBar') && navigator.onLine) $('offlineBar').style.display = 'none';
  return d;
- }catch{ return {ok:false, error:'network_error'}; }
+ }catch{
+ if ($('offlineBar')) $('offlineBar').style.display = 'block';
+ return {ok:false, error:'network_error'};
+ }
  finally{ clearTimeout(to); clearTimeout(latTimer); if ($('latencyBar')) $('latencyBar').style.display = 'none'; }
 }
 
 async function copyMyId(){
  const id = myTgId();
  if (!id) return toast('المعرّف غير متاح بعد','err');
- toast(await copyTextSafe(id) ? 'تم نسخ المعرّف ✅' : 'تعذر النسخ','ok');
+ toast(await copyTextSafe(id) ? 'تم النسخ ✅' : 'تعذر النسخ','ok');
 }
 
 function renderDuo(chest){
@@ -1255,7 +1268,7 @@ function apply(d){
 async function flush(){
  if (flushing || !pending) return;
  flushing = true;
- const n = Math.min(40, pending);
+ const n = Math.min(80, pending);
  const d = await api('/api/tap', {taps:n});
  if (d.ok){
  pending = Math.max(0, pending - n);
@@ -1266,11 +1279,11 @@ async function flush(){
  toast(errMsg(d), 'err');
  }
  flushing = false;
- if (pending) timer = setTimeout(flush, d.ok ? 220 : 1400);
+ if (pending) timer = setTimeout(flush, d.ok ? 160 : 1400);
 }
 async function awaitTaps(){
  clearTimeout(timer); let g = 0;
- while (pending && g++ < 20){ await flush(); if (pending) await new Promise(r=>setTimeout(r,250)); }
+ while (pending && g++ < 25){ await flush(); if (pending) await new Promise(r=>setTimeout(r,200)); }
 }
 
 function spawnTapFloat(gain){
@@ -1291,7 +1304,7 @@ $('coin').onclick = () => {
  const gain = serverNowSec() < (S.turboUntil||0) ? 2 : 1;
  S.stageClicks = (S.stageClicks||0) + gain; S.dailyTaps = (S.dailyTaps||0) + gain;
  spawnTapFloat(gain); render();
- clearTimeout(timer); timer = setTimeout(flush, 450);
+ clearTimeout(timer); timer = setTimeout(flush, 380);
 };
 
 async function adToken(purpose){
@@ -1320,7 +1333,7 @@ async function post(path, body={}, opts={}){
  apply(d); vibe(d.ok ? 'ok' : 'err');
  toast(d.ok ? (d.message || `+${d.reward||0} نقطة`) : errMsg(d), d.ok ? 'ok' : 'err');
  return d;
- }finally{ busy = false; }
+ }finally{ busy = false; render(); }
 }
 async function task(id){
  if (id === 'watch_ad') return adPost('/api/task', 'task_watch_ad', {taskId:id});
@@ -1333,15 +1346,21 @@ async function doubleWin(){ await adPost('/api/trade/double-win', 'double_win');
 
 async function spin(){
  if (busy) return; busy = true; $('spinBtn').disabled = true; $('spinBtn').classList.add('busy');
+ clearTimeout(spinTimer);
  try{
  await awaitTaps();
  const d = await api('/api/spin');
- if (!d.ok){ apply(d); vibe('err'); toast(errMsg(d),'err'); return; }
+ if (!d.ok){ apply(d); vibe('err'); toast(errMsg(d),'err'); busy=false; $('spinBtn').disabled=false; $('spinBtn').classList.remove('busy'); return; }
  const idx = d.prizeIndex || 0, target = 360 - (idx*45 + 22.5);
  angle += 1800 + ((target - (angle%360) + 360)%360);
  $('wheel').style.transform = `rotate(${angle}deg)`;
- setTimeout(() => { apply(d); vibe('ok'); toast(d.message || 'تم','ok'); }, 3850);
- }finally{ setTimeout(() => { busy=false; $('spinBtn').disabled=false; $('spinBtn').classList.remove('busy'); }, 3900); }
+ spinTimer = setTimeout(() => {
+ apply(d); vibe('ok'); toast(d.message || 'تم','ok');
+ busy=false; $('spinBtn').disabled=false; $('spinBtn').classList.remove('busy');
+ }, 3850);
+ }catch{
+ busy=false; $('spinBtn').disabled=false; $('spinBtn').classList.remove('busy');
+ }
 }
 
 async function copyRef(){
@@ -1375,15 +1394,15 @@ function withdraw(){
  if (!validateWalletField()) return toast('أدخل بيانات محفظة أو CCP صحيحة','err');
  if (amount < minWithdrawPts) return toast(`الحد الأدنى للسحب ${minWithdrawPts.toLocaleString()} نقطة`,'err');
  const fee=fast?Math.floor(amount*fastWithdrawFeeRate):0, net=Math.max(0,amount-fee);
- openModal('تأكيد طلب السحب',`<p class="muted">الطريقة: <b>${esc(method.toUpperCase())}</b><br/>الرسوم: <b>${fee.toLocaleString()}</b><br/>الصافي: <b>${(net/pointsPerUsdt).toFixed(3)} USDT</b></p>`,async()=>{
- closeModal();
  const btn = $('wdBtn');
  if (btn){ btn.disabled = true; btn.classList.add('busy'); }
+ openModal('تأكيد طلب السحب',`<p class="muted">الطريقة: <b>${esc(method.toUpperCase())}</b><br/>الرسوم: <b>${fee.toLocaleString()}</b><br/>الصافي: <b>${(net/pointsPerUsdt).toFixed(3)} USDT</b></p>`,async()=>{
+ closeModal(false);
  try{
  const d = await post('/api/withdraw',{method,wallet,amount,fast},{idemKey:makeIdemKey('/api/withdraw')});
  if (d?.ok){ apply(d); renderHome({...homeMeta, ...d}); duoLoad(true); }
  }finally{ if (btn){ btn.disabled = false; btn.classList.remove('busy'); } }
- });
+ }, ()=>{ if (btn){ btn.disabled = false; btn.classList.remove('busy'); } });
 }
 
 async function leader(){
@@ -1468,8 +1487,8 @@ async function tradeState(){
  if (tradeSyncing) return; tradeSyncing = true;
  try{
  const d = await api('/api/trade/state',{asset:$('asset').value,tf:candleTF});
- if (!d.ok){ $('tradeStatus').textContent='السوق غير متصل'; return; }
- assets = d.assets || {};
+ if (!d.ok){ $('tradeStatus').textContent='السوق غير متصل'; drawChart(); return; }
+ if (d.assets && Object.keys(d.assets).length) assets = d.assets;
  const sample = assets[$('asset').value];
  if (sample?.serverTime) clockOffsetSec = sample.serverTime - Math.floor(Date.now()/1000);
  if (d.payouts) payouts = d.payouts;
@@ -1607,7 +1626,8 @@ async function openTrade(dir){
  const amount = +$('tradeAmount').value || 0; if (amount <= 0) return toast('أدخل مبلغاً صالحاً','err');
  tradeOpening = true; checkAfford();
  try{
- const d=await api('/api/trade/open',{asset:$('asset').value,direction:dir,amount,duration:tradeDur});
+ await awaitTaps();
+ const d=await api('/api/trade/open',{asset:$('asset').value,direction:dir,amount,duration:tradeDur},'POST',{'X-Idempotency-Key':makeIdemKey('/api/trade/open')});
  if(!d.ok){ vibe('err'); toast(errMsg(d),'err'); return; }
  apply(d); pendingTrades=d.pendingTrades||[]; $('tradeStatus').textContent=d.message; vibe('ok'); renderPending(); tradeState(); duoLoad(false);
  }finally{ tradeOpening = false; checkAfford(); }
@@ -1615,7 +1635,7 @@ async function openTrade(dir){
 async function settleTrade(){
  if (settling) return; settling = true; checkAfford(); tickTradeUi();
  try{
- const d=await api('/api/trade/settle',{asset:$('asset').value,tf:candleTF}); if(!d.ok) return;
+ const d=await api('/api/trade/settle',{asset:$('asset').value,tf:candleTF},'POST',{'X-Idempotency-Key':makeIdemKey('/api/trade/settle')}); if(!d.ok) return;
  apply(d); pendingTrades=d.pendingTrades||[]; $('tradeStatus').textContent=d.message;
  const pop=$('resultPop');
  if (pop){
@@ -1660,10 +1680,10 @@ function challengeCreate(){
  if (amount > (S.balance || 0)) return toast('رصيدك غير كافٍ لإنشاء التحدي','err');
  let to = '';
  if (rawTo){ if (!isValidUserTarget(rawTo)) return toast('أدخل ID صحيحاً أو @username صالحاً','err'); if (isSelfTarget(rawTo)) return toast('لا يمكنك تحدي نفسك','err'); to = rawTo.startsWith('@') || /^\d+$/.test(rawTo) ? rawTo : '@' + rawTo; }
- closeModal(); const d=await api('/api/challenge/create', to ? {to,amount} : {amount}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');
+ closeModal(false); const d=await api('/api/challenge/create', to ? {to,amount} : {amount}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');
  });
 }
-function challengeAccept(){ openModal('قبول تحدي',`<input id="mCode" placeholder="كود التحدي"/>`,async()=>{ const code=$('mCode').value.trim(); closeModal(); if(!code) return; const d=await api('/api/challenge/accept',{code}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err'); }); }
+function challengeAccept(){ openModal('قبول تحدي',`<input id="mCode" placeholder="كود التحدي"/>`,async()=>{ const code=$('mCode').value.trim(); closeModal(false); if(!code) return; const d=await api('/api/challenge/accept',{code}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err'); }); }
 function gift(){
  openModal('🎁 إرسال هدية',`<input id="mTo" placeholder="ID الصديق أو @username"/><input id="mAmt" type="number" value="50" min="10" placeholder="عدد النقاط"/><div class="muted" style="margin-top:6px">الحد الأدنى 10 نقاط · رصيدك الحالي: ${(S.balance||0).toLocaleString()}</div>`,async()=>{
  const rawTo = ($('mTo').value || '').trim(), amount = Math.floor(+($('mAmt').value || 0));
@@ -1672,14 +1692,14 @@ function gift(){
  if (amount > (S.balance || 0)) return toast('رصيدك غير كافٍ لإرسال هذه الهدية','err');
  if (isSelfTarget(rawTo)) return toast('لا يمكنك إرسال هدية لنفسك','err');
  const displayTo = rawTo.startsWith('@') || /^\d+$/.test(rawTo) ? rawTo : '@' + rawTo;
- closeModal();
+ closeModal(false);
  openModal('تأكيد إرسال الهدية',`<p class="muted">المستلم: <b>${esc(displayTo)}</b><br/>المبلغ: <b>${amount.toLocaleString()}</b> نقطة<br/>الرصيد بعد الإرسال: <b>${Math.max(0, (S.balance||0) - amount).toLocaleString()}</b></p>`,async()=>{
- closeModal(); const d=await api('/api/gift',{to:displayTo,amount},'POST',{'X-Idempotency-Key':makeIdemKey('/api/gift')}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');
+ closeModal(false); const d=await api('/api/gift',{to:displayTo,amount},'POST',{'X-Idempotency-Key':makeIdemKey('/api/gift')}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err');
  });
  });
 }
-function broadcast(){ openModal('📢 رسالة جماعية',`<input id="mTxt" placeholder="نص الرسالة"/>`,async()=>{ const text=$('mTxt').value.trim(); closeModal(); const d=await api('/api/admin/broadcast',{text}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err'); }); }
-function announceSet(){ openModal('📣 شريط إعلان',`<input id="mAnn" placeholder="اتركه فارغاً للحذف"/>`,async()=>{ const announcement=$('mAnn').value; closeModal(); const d=await api('/api/admin/settings',{announcement}); toast(d.message||errMsg(d), d.ok?'ok':'err'); }); }
+function broadcast(){ openModal('📢 رسالة جماعية',`<input id="mTxt" placeholder="نص الرسالة"/>`,async()=>{ const text=$('mTxt').value.trim(); closeModal(false); const d=await api('/api/admin/broadcast',{text}); apply(d); toast(d.message||errMsg(d), d.ok?'ok':'err'); }); }
+function announceSet(){ openModal('📣 شريط إعلان',`<input id="mAnn" placeholder="اتركه فارغاً للحذف"/>`,async()=>{ const announcement=$('mAnn').value; closeModal(false); const d=await api('/api/admin/settings',{announcement}); toast(d.message||errMsg(d), d.ok?'ok':'err'); }); }
 async function maintToggle(){
  const nextState = !isMaintenance, d=await api('/api/admin/settings',{maintenance:nextState});
  if (d.ok){ isMaintenance = typeof d.maintenance === 'boolean' ? d.maintenance : nextState; if ($('maintBtn')) $('maintBtn').textContent = isMaintenance ? '🛠️ إيقاف الصيانة' : '🛠️ وضع صيانة'; }
@@ -1689,7 +1709,7 @@ function banUser(){
  openModal('🚫 حظر / رفع حظر',`<input id="mUid" placeholder="ID المستخدم أو @username"/>`,async()=>{
  const rawTo = ($('mUid').value || '').trim(); if (!rawTo || !isValidUserTarget(rawTo)) return toast('أدخل ID صحيحاً أو @username صالحاً','err');
  const to = rawTo.startsWith('@') || /^\d+$/.test(rawTo) ? rawTo : '@' + rawTo;
- closeModal(); const d=await api('/api/admin/ban',{to}); toast(d.message||errMsg(d), d.ok?'ok':'err');
+ closeModal(false); const d=await api('/api/admin/ban',{to}); toast(d.message||errMsg(d), d.ok?'ok':'err');
  });
 }
 async function backupDl(){
@@ -1700,7 +1720,7 @@ function setAdminFilter(f){ adminFilter = f; document.querySelectorAll('.af').fo
 async function decideWd(id, decision){
  if (decision === 'rejected'){
  openModal('سبب الرفض (اختياري)', `<input id="mNote" placeholder="مثال: ID غير صحيح"/>`, async()=>{
- const reason = ($('mNote')?.value || '').trim(); closeModal();
+ const reason = ($('mNote')?.value || '').trim(); closeModal(false);
  const d = await api('/api/admin/withdraw-decide', {id, decision, reason, note: reason});
  apply(d); toast(d.message || errMsg(d), d.ok ? 'ok' : 'err');
  });
@@ -1855,7 +1875,6 @@ function renderHome(d){
  if (d.tournament?.length) $('tournamentTxt').innerHTML = d.tournament.map((t,i)=>`<div class="task"><span>${i+1}. ${esc(t.name)}</span><b style="color:var(--ok)">+${t.profit}</b></div>`).join('');
  if (d.publicWithdraws?.length) $('pubWds').innerHTML = d.publicWithdraws.map(w=>`<div class="task"><span>${esc(w.name)}</span><span>${Number(w.amount||0).toLocaleString()} · ${esc(w.status)}</span></div>`).join('');
  if (d.withdraws?.length){
- _copyStore.clear();
  const isGameItem = w => Boolean(w.game_name || w.type === 'game_topup' || w.kind === 'game_topup');
  const wdItems = d.withdraws.filter(w => !isGameItem(w));
  const gameItems = d.withdraws.filter(w => isGameItem(w));
@@ -1953,7 +1972,7 @@ async function initSession(){
  if (u?.photo_url){ $('avatar').src = u.photo_url; $('avatarWrap').style.display = 'inline-block'; }
 })();
 
-addEventListener('beforeunload', () => { if (pending) flush(); clearInterval(tradePoll); clearInterval(tickUiPoll); });
+addEventListener('beforeunload', () => { if (pending) flush(); clearInterval(tradePoll); clearInterval(tickUiPoll); clearTimeout(spinTimer); });
 setTimeout(hideSplash, 2200);
 initSession();
 </script>
