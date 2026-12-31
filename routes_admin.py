@@ -102,7 +102,7 @@ def handle_webhook(h, headers, raw_body):
         tg_send(chat_id, "مرحباً بك في DiGa Coin 👋\nبوت مهام ونقاط وتجربة تداول مصغّرة على تيليغرام.", kb)
 
     pc = upd.get("pre_checkout_query")
-    if pc and BOT_TOKEN:
+    if pc and pc.get("id") and BOT_TOKEN:
         try:
             data = json.dumps({"pre_checkout_query_id": pc["id"], "ok": True}).encode("utf-8")
             urllib.request.urlopen(
@@ -369,42 +369,44 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
             "created_at": now_ts,
         }
 
-        prev_bal = _safe_int(u.get("balance"))
-        if prev_bal < amount:
-            h.fail(u, "invalid_amount_or_balance")
-            return True
-
-        prev_ledger = copy.deepcopy(u.get("ledger") or [])
-
-        if supa_on():
-            ok_rpc, rpc_res = supa_rpc("request_withdraw_rpc", {
-                "p_withdraw_id": withdraw_id,
-                "p_user_id": uid,
-                "p_amount": int(amount),
-                "p_method": method,
-                "p_address": wallet,
-                "p_idempotency_key": str(idem_rpc),
-            })
-            rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
-            if not ok_rpc or not rpc_data.get("ok"):
-                err_msg = rpc_data.get("error") or "withdraw_rpc_failed"
-                _notify_admins(f"withdraw RPC failed: {withdraw_id} | {err_msg}")
-                h.fail(u, err_msg)
+        with user_lock(uid):
+            prev_bal = _safe_int(u.get("balance"))
+            if prev_bal < amount:
+                h.fail(u, "invalid_amount_or_balance")
                 return True
 
-            new_bal = rpc_data.get("balance")
-            u["balance"] = _safe_int(new_bal, max(0, prev_bal - amount))
-            log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
-            save_withdraw(item)
-        else:
-            u["balance"] = prev_bal - amount
-            log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
-            if not save_withdraw(item):
-                u["balance"] = prev_bal
-                u["ledger"] = prev_ledger
-                save_user(u, users)
-                h.fail(u, "withdraw_save_failed")
-                return True
+            prev_ledger = copy.deepcopy(u.get("ledger") or [])
+
+            if supa_on():
+                ok_rpc, rpc_res = supa_rpc("request_withdraw_rpc", {
+                    "p_withdraw_id": withdraw_id,
+                    "p_user_id": uid,
+                    "p_amount": int(amount),
+                    "p_method": method,
+                    "p_address": wallet,
+                    "p_idempotency_key": str(idem_rpc),
+                })
+                rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
+                if not ok_rpc or not rpc_data.get("ok"):
+                    err_msg = rpc_data.get("error") or "withdraw_rpc_failed"
+                    _notify_admins(f"withdraw RPC failed: {withdraw_id} | {err_msg}")
+                    h.fail(u, err_msg)
+                    return True
+
+                new_bal = rpc_data.get("balance")
+                u["balance"] = _safe_int(new_bal, max(0, prev_bal - amount))
+                log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+                if not save_withdraw(item):
+                    print(f"[Withdraw] failed to persist local withdraw {withdraw_id}")
+            else:
+                u["balance"] = prev_bal - amount
+                log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+                if not save_withdraw(item):
+                    u["balance"] = prev_bal
+                    u["ledger"] = prev_ledger
+                    save_user(u, users)
+                    h.fail(u, "withdraw_save_failed")
+                    return True
 
         audit(uid, "withdraw_request", {"id": item["id"], "amount": amount, "method": method})
         if BOT_TOKEN:
