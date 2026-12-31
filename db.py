@@ -154,7 +154,7 @@ def read_json(p, d):
     try:
         with open(p, encoding="utf-8") as f:
             x = json.load(f)
-            return x if isinstance(x, type(d)) else copy.deepcopy(d)
+            return copy.deepcopy(x) if isinstance(x, type(d)) else copy.deepcopy(d)
     except Exception:
         return copy.deepcopy(d)
 
@@ -198,16 +198,18 @@ def duo_pair_lock(key):
 
 
 def merge_user_dict(old, new):
-    old_ts = _safe_float(old.get("_updated_at") or old.get("lastSeen") or 0)
-    new_ts = _safe_float(new.get("_updated_at") or new.get("lastSeen") or 0)
+    old_d = old if isinstance(old, dict) else {}
+    new_d = new if isinstance(new, dict) else {}
+    old_ts = _safe_float(old_d.get("_updated_at") or old_d.get("lastSeen") or 0)
+    new_ts = _safe_float(new_d.get("_updated_at") or new_d.get("lastSeen") or 0)
     if old_ts > new_ts:
-        merged = dict(new)
-        merged.update(old)
+        merged = copy.deepcopy(new_d)
+        merged.update(copy.deepcopy(old_d))
     else:
-        merged = dict(old)
-        merged.update(new)
-    if "banned" in old or "banned" in new:
-        merged["banned"] = bool(new.get("banned") if new_ts >= old_ts else old.get("banned"))
+        merged = copy.deepcopy(old_d)
+        merged.update(copy.deepcopy(new_d))
+    if "banned" in old_d or "banned" in new_d:
+        merged["banned"] = bool(new_d.get("banned") if new_ts >= old_ts else old_d.get("banned"))
     return merged
 
 
@@ -259,7 +261,9 @@ def load_cloud_user(uid):
 
 def save_user(u, users=None):
     global _USERS_CACHE, _USERS_CACHE_AT
-    uid = str((u or {}).get("user_id") or "")
+    if not isinstance(u, dict):
+        return False
+    uid = str(u.get("user_id") or "")
     if not uid:
         return False
     u["_updated_at"] = round(time.time(), 3)
@@ -268,8 +272,9 @@ def save_user(u, users=None):
         if isinstance(users, dict):
             for k, v in users.items():
                 if isinstance(v, dict):
-                    base[str(k)] = v
-        base[uid] = u
+                    kid = str(k)
+                    base[kid] = merge_user_dict(base.get(kid), v)
+        base[uid] = copy.deepcopy(u)
         _USERS_CACHE = base
         _USERS_CACHE_AT = time.time()
         try:
@@ -379,7 +384,7 @@ def save_withdraw(item, items=None):
     global _WITHDRAWS_CACHE, _WITHDRAWS_CACHE_AT
     if not isinstance(item, dict) or not item.get("id"):
         return False
-    item = dict(item)
+    item = copy.deepcopy(item)
     item["updated_at"] = round(time.time(), 3)
     with WITHDRAW_LOCK:
         base = read_json(WITHDRAWS_FILE, [])
@@ -452,12 +457,14 @@ def load_duo_chests(force=False):
 
 def save_duo_chest(key, ch):
     global _DUO_CACHE_AT
+    if not isinstance(ch, dict):
+        return False
     ok_local = True
     snap = None
     with duo_pair_lock(key):
         with DUO_LOCK:
             chests = _load_duo_chests_locked()
-            ch_copy = dict(ch)
+            ch_copy = copy.deepcopy(ch)
             ch_copy["updated_at"] = round(time.time(), 3)
             chests[key] = ch_copy
             _DUO_CACHE_AT = time.time()
@@ -531,7 +538,7 @@ def duo_track_progress(uid, taps_inc=0, trades_inc=0):
 
 
 def duo_serialize(uid, ch):
-    if not ch:
+    if not isinstance(ch, dict):
         return {"chest": None}
     uid = str(uid)
     now = int(time.time())
@@ -543,10 +550,10 @@ def duo_serialize(uid, ch):
     my_trades = _safe_int(ch.get(f"{side}_trades"))
     return {
         "chest": {
-            "id": ch["id"],
-            "a_id": ch["a_id"],
-            "b_id": ch["b_id"],
-            "status": ch["status"],
+            "id": ch.get("id"),
+            "a_id": ch.get("a_id"),
+            "b_id": ch.get("b_id"),
+            "status": ch.get("status"),
             "target_taps": target_taps,
             "target_trades": target_trades,
             "reward_pts": _safe_int(ch.get("reward_pts")),
@@ -558,7 +565,7 @@ def duo_serialize(uid, ch):
             "remaining_trades": max(0, target_trades - my_trades),
             "remaining_sec": max(0, _safe_int(ch.get("expires_at")) - now),
             "claimed_by": claimed_by,
-            "can_claim": ch["status"] == "ready" and uid not in claimed_by,
+            "can_claim": ch.get("status") == "ready" and uid not in claimed_by,
         }
     }
 
@@ -570,6 +577,6 @@ def load_settings():
 
 def save_settings(d):
     try:
-        write_json(SETTINGS_FILE, d)
+        write_json(SETTINGS_FILE, copy.deepcopy(d))
     except Exception:
         pass
