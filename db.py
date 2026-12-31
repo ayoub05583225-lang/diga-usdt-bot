@@ -28,6 +28,7 @@ from config import (
 )
 
 DUO_CHESTS = None
+_DUO_CACHE_AT = 0.0
 _USERS_CACHE = None
 _USERS_CACHE_AT = 0.0
 _WITHDRAWS_CACHE = None
@@ -40,6 +41,13 @@ def _safe_int(val, default=0):
         return int(val)
     except Exception:
         return default
+
+
+def _iso_utc(ts):
+    val = _safe_int(ts, int(time.time()))
+    if val < 0:
+        val = int(time.time())
+    return datetime.fromtimestamp(val, tz=timezone.utc).isoformat()
 
 
 def supa_on():
@@ -111,9 +119,9 @@ def read_json(p, d):
     try:
         with open(p, encoding="utf-8") as f:
             x = json.load(f)
-            return x if isinstance(x, type(d)) else d
+            return x if isinstance(x, type(d)) else copy.deepcopy(d)
     except Exception:
-        return d
+        return copy.deepcopy(d)
 
 
 def write_json(p, d):
@@ -238,7 +246,7 @@ def _push_audit_supabase(entry):
         "uid": str(entry["uid"]),
         "action": str(entry["action"]),
         "meta": entry.get("meta") or {},
-        "created_at": datetime.fromtimestamp(_safe_int(entry["at"], int(time.time())), tz=timezone.utc).isoformat(),
+        "created_at": _iso_utc(entry["at"]),
     }
     supa("POST", AUDIT_TABLE, payload=payload, prefer="return=minimal")
 
@@ -323,10 +331,7 @@ def save_withdraw(item, items=None):
                 "id": snap["id"],
                 "user_id": str(snap.get("user_id") or ""),
                 "data": snap,
-                "created_at": datetime.fromtimestamp(
-                    _safe_int(snap.get("created_at"), int(time.time())),
-                    tz=timezone.utc,
-                ).isoformat(),
+                "created_at": _iso_utc(snap.get("created_at")),
             }],
         )
         if not ok:
@@ -339,9 +344,10 @@ def duo_key(a, b):
     return f"{x}:{y}"
 
 
-def _load_duo_chests_locked():
-    global DUO_CHESTS
-    if DUO_CHESTS is not None:
+def _load_duo_chests_locked(force=False):
+    global DUO_CHESTS, _DUO_CACHE_AT
+    now = time.time()
+    if not force and DUO_CHESTS is not None and (not supa_on() or now - _DUO_CACHE_AT < 10):
         return DUO_CHESTS
     local = read_json(DUO_FILE, {})
     merged = dict(local) if isinstance(local, dict) else {}
@@ -354,20 +360,23 @@ def _load_duo_chests_locked():
                 if k and isinstance(d, dict):
                     merged[k] = d
     DUO_CHESTS = merged
+    _DUO_CACHE_AT = now
     return DUO_CHESTS
 
 
-def load_duo_chests():
+def load_duo_chests(force=False):
     with DUO_LOCK:
-        return _load_duo_chests_locked()
+        return _load_duo_chests_locked(force=force)
 
 
 def save_duo_chest(key, ch):
+    global _DUO_CACHE_AT
     ok_local = True
     snap = None
     with DUO_LOCK:
         chests = _load_duo_chests_locked()
         chests[key] = ch
+        _DUO_CACHE_AT = time.time()
         try:
             write_json(DUO_FILE, chests)
         except Exception:
@@ -387,21 +396,22 @@ def get_or_clean_duo(uid):
     result = None
     with DUO_LOCK:
         chests = _load_duo_chests_locked()
+        candidates = []
         for key, ch in chests.items():
+            if not isinstance(ch, dict):
+                continue
             if uid in (str(ch.get("a_id")), str(ch.get("b_id"))):
                 if ch.get("status") == "active" and now > _safe_int(ch.get("expires_at")):
                     ch["status"] = "expired"
                     to_save.append((key, dict(ch)))
-                if ch.get("status") in ("pending", "active", "ready"):
-                    result = dict(ch)
-                    break
-        if result is None:
-            latest = None
-            for ch in chests.values():
-                if uid in (str(ch.get("a_id")), str(ch.get("b_id"))):
-                    if not latest or _safe_int(ch.get("created_at")) > _safe_int(latest.get("created_at")):
-                        latest = ch
-            result = dict(latest) if latest else None
+                candidates.append(ch)
+        active = [c for c in candidates if c.get("status") in ("pending", "active", "ready")]
+        if active:
+            active.sort(key=lambda c: _safe_int(c.get("created_at")), reverse=True)
+            result = dict(active[0])
+        elif candidates:
+            candidates.sort(key=lambda c: _safe_int(c.get("created_at")), reverse=True)
+            result = dict(candidates[0])
     for key, ch in to_save:
         save_duo_chest(key, ch)
     return result
@@ -414,7 +424,7 @@ def duo_track_progress(uid, taps_inc=0, trades_inc=0):
     with DUO_LOCK:
         chests = _load_duo_chests_locked()
         for key, ch in chests.items():
-            if ch.get("status") != "active":
+            if not isinstance(ch, dict) or ch.get("status") != "active":
                 continue
             if now > _safe_int(ch.get("expires_at")):
                 ch["status"] = "expired"
