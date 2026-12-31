@@ -225,9 +225,11 @@ def save_user(u, users=None):
         except Exception as e:
             print(f"[DB] failed to write users file: {e}")
             return False
+        snap = copy.deepcopy(u)
     if supa_on():
-        ok, _ = supa("POST", USERS_TABLE, payload=[{"user_id": uid, "data": u}])
-        return ok
+        ok, _ = supa("POST", USERS_TABLE, payload=[{"user_id": uid, "data": snap}])
+        if not ok:
+            print(f"[Supabase] failed to persist user {uid} (kept local)")
     return True
 
 
@@ -290,6 +292,8 @@ def load_withdraws(force=False):
 
 def save_withdraw(item, items=None):
     global _WITHDRAWS_CACHE, _WITHDRAWS_CACHE_AT
+    if not isinstance(item, dict) or not item.get("id"):
+        return False
     with WITHDRAW_LOCK:
         base = read_json(WITHDRAWS_FILE, [])
         if not isinstance(base, list):
@@ -310,21 +314,23 @@ def save_withdraw(item, items=None):
             return False
         _WITHDRAWS_CACHE = trimmed
         _WITHDRAWS_CACHE_AT = time.time()
+        snap = copy.deepcopy(item)
     if supa_on():
         ok, _ = supa(
             "POST",
             WITHDRAWS_TABLE,
             payload=[{
-                "id": item["id"],
-                "user_id": str(item.get("user_id") or ""),
-                "data": item,
+                "id": snap["id"],
+                "user_id": str(snap.get("user_id") or ""),
+                "data": snap,
                 "created_at": datetime.fromtimestamp(
-                    _safe_int(item.get("created_at"), int(time.time())),
+                    _safe_int(snap.get("created_at"), int(time.time())),
                     tz=timezone.utc,
                 ).isoformat(),
             }],
         )
-        return ok
+        if not ok:
+            print(f"[Supabase] failed to persist withdraw {snap['id']} (kept local)")
     return True
 
 
@@ -358,6 +364,7 @@ def load_duo_chests():
 
 def save_duo_chest(key, ch):
     ok_local = True
+    snap = None
     with DUO_LOCK:
         chests = _load_duo_chests_locked()
         chests[key] = ch
@@ -365,37 +372,45 @@ def save_duo_chest(key, ch):
             write_json(DUO_FILE, chests)
         except Exception:
             ok_local = False
-    if supa_on():
-        ok_supa, _ = supa("POST", DUO_TABLE, [{"duo_key": key, "data": ch}])
+        snap = copy.deepcopy(ch)
+    if supa_on() and snap is not None:
+        ok_supa, _ = supa("POST", DUO_TABLE, [{"duo_key": key, "data": snap}])
         if not ok_supa:
             print(f"[Duo] failed to persist chest {key}")
-        return ok_local and ok_supa
     return ok_local
 
 
 def get_or_clean_duo(uid):
     uid = str(uid)
     now = int(time.time())
+    to_save = []
+    result = None
     with DUO_LOCK:
         chests = _load_duo_chests_locked()
         for key, ch in chests.items():
             if uid in (str(ch.get("a_id")), str(ch.get("b_id"))):
                 if ch.get("status") == "active" and now > _safe_int(ch.get("expires_at")):
                     ch["status"] = "expired"
-                    save_duo_chest(key, ch)
+                    to_save.append((key, dict(ch)))
                 if ch.get("status") in ("pending", "active", "ready"):
-                    return dict(ch)
-        latest = None
-        for ch in chests.values():
-            if uid in (str(ch.get("a_id")), str(ch.get("b_id"))):
-                if not latest or _safe_int(ch.get("created_at")) > _safe_int(latest.get("created_at")):
-                    latest = ch
-        return dict(latest) if latest else None
+                    result = dict(ch)
+                    break
+        if result is None:
+            latest = None
+            for ch in chests.values():
+                if uid in (str(ch.get("a_id")), str(ch.get("b_id"))):
+                    if not latest or _safe_int(ch.get("created_at")) > _safe_int(latest.get("created_at")):
+                        latest = ch
+            result = dict(latest) if latest else None
+    for key, ch in to_save:
+        save_duo_chest(key, ch)
+    return result
 
 
 def duo_track_progress(uid, taps_inc=0, trades_inc=0):
     uid = str(uid)
     now = int(time.time())
+    to_save = []
     with DUO_LOCK:
         chests = _load_duo_chests_locked()
         for key, ch in chests.items():
@@ -403,7 +418,7 @@ def duo_track_progress(uid, taps_inc=0, trades_inc=0):
                 continue
             if now > _safe_int(ch.get("expires_at")):
                 ch["status"] = "expired"
-                save_duo_chest(key, ch)
+                to_save.append((key, dict(ch)))
                 continue
             side = "a" if uid == str(ch.get("a_id")) else ("b" if uid == str(ch.get("b_id")) else None)
             if not side:
@@ -416,7 +431,9 @@ def duo_track_progress(uid, taps_inc=0, trades_inc=0):
             b_done = _safe_int(ch.get("b_taps")) >= target_taps and _safe_int(ch.get("b_trades")) >= target_trades
             if a_done and b_done:
                 ch["status"] = "ready"
-            save_duo_chest(key, ch)
+            to_save.append((key, dict(ch)))
+    for key, ch in to_save:
+        save_duo_chest(key, ch)
 
 
 def duo_serialize(uid, ch):
