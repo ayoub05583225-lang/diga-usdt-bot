@@ -20,9 +20,11 @@ from config import (
     CHANNEL2,
     CHANNEL_USERNAME,
     GAME_TOPUP_PACKAGES,
+    LEADERBOARD_CACHE_SEC,
     MIN_WITHDRAW,
     POINTS_PER_USDT,
     PORT,
+    REQUEST_BODY_MAX_BYTES,
     WEBHOOK_SECRET,
 )
 from db import (
@@ -284,12 +286,12 @@ class Handler(BaseHTTPRequestHandler):
                     return
 
             users = dict(load_all_users())
+            normed = [normalize(dict(x)) for x in users.values()]
 
             def score(x):
-                x = normalize(dict(x))
                 return int(x.get("balance") or 0) - int(x.get("weekStartBalance") or 0) if weekly else int(x.get("balance") or 0)
 
-            ranked = sorted(users.values(), key=score, reverse=True)[:25]
+            ranked = sorted(normed, key=score, reverse=True)[:25]
             payload = {
                 "ok": True,
                 "weekly": weekly,
@@ -299,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
                         "username": norm_username(u.get("username")),
                         "balance": score(u),
                         "rank": rank_info(int(u.get("balance") or 0))["name"],
-                        "league": league_info(normalize(dict(u))),
+                        "league": league_info(u),
                         "badges": badges_info(u),
                         "level": level_info(u)["level"],
                     }
@@ -307,7 +309,7 @@ class Handler(BaseHTTPRequestHandler):
                 ],
             }
             with _LEADER_CACHE_LOCK:
-                _LEADER_CACHE[cache_key] = (now_m + 6.0, payload)
+                _LEADER_CACHE[cache_key] = (now_m + LEADERBOARD_CACHE_SEC, payload)
             self.send_json(200, payload)
             return
 
@@ -336,7 +338,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         try:
-            length = max(0, min(1024 * 1024, int(self.headers.get("Content-Length", "0"))))
+            length = max(0, min(REQUEST_BODY_MAX_BYTES, int(self.headers.get("Content-Length", "0"))))
         except Exception:
             length = 0
         raw_body = self.rfile.read(length) if length else b""
