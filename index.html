@@ -431,7 +431,6 @@ body.lite *{animation:none!important;transition:none!important;backdrop-filter:n
 </div>
 
 <main class="wrap">
- <!-- الرئيسية -->
  <section class="page active" id="p-home">
  <div class="ticker"><span id="tickerTxt">🏆 آخر الرابحين يظهرون هنا</span></div>
  <div class="quick-next" id="quickNextCard">
@@ -566,7 +565,6 @@ body.lite *{animation:none!important;transition:none!important;backdrop-filter:n
  <div class="signature">◈ DiGa Coin · 2127</div>
  </section>
 
- <!-- المهام -->
  <section class="page" id="p-tasks">
  <div class="card" id="duoCard">
  <div class="row">
@@ -650,7 +648,6 @@ body.lite *{animation:none!important;transition:none!important;backdrop-filter:n
  <div class="card"><h3>🏆 الإنجازات</h3><div id="achs"></div></div>
  </section>
 
- <!-- التداول -->
  <section class="page" id="p-trade">
  <div class="sticky-trade" id="stickyTradeStrip">
  <div>
@@ -774,7 +771,6 @@ body.lite *{animation:none!important;transition:none!important;backdrop-filter:n
  </div>
  </section>
 
- <!-- السحب -->
  <section class="page" id="p-withdraw">
  <div class="bankCard">
  <div class="row"><b>DiGa Coin</b><span class="muted">USDT</span></div>
@@ -834,7 +830,6 @@ body.lite *{animation:none!important;transition:none!important;backdrop-filter:n
  </div>
  </section>
 
- <!-- الترتيب -->
  <section class="page" id="p-leader">
  <div class="card">
  <div class="row">
@@ -860,7 +855,7 @@ try{ tg?.ready?.(); tg?.expand?.(); }catch{}
 
 let S={}, spinI={}, box={}, chal={}, achs=[], costs={}, bot='', channel='@ayoubhub';
 let homeMeta = {}, currentDuoChest = null, isMaintenance = false, adminFilter = 'all';
-let minWithdrawPts = 250000, pointsPerUsdt = 50000, dzdPerUsdt = 240, fastWithdrawFeeRate = 0.02;
+let minWithdrawPts = 250000, pointsPerUsdt = 50000, dzdPerUsdt = 240, fastWithdrawFeeRate = 0.02, dailyAdLimit = 20;
 let pending=0, comboCount=0, lastComboReset=0, timer=null, angle=0, busy=false, flushing=false, tradeOpening=false;
 let tradeSyncing=false, settling=false, clockOffsetSec=0, lastDuoSync=0, turboShownAt=0, lastPriceSeen=null;
 let assets={}, tradePoll=null, tickUiPoll=null, candleTF=15, tradeDur=30, payouts={15:.7,30:.8,60:.9}, pendingTrades=[];
@@ -922,6 +917,7 @@ async function copyTextSafe(txt){
  }catch{ return false; }
 }
 function registerCopy(txt){
+ if (_copyStore.size > 400) _copyStore.clear();
  const k = 'c_' + Math.random().toString(36).slice(2,9);
  _copyStore.set(k, String(txt||''));
  return k;
@@ -1240,6 +1236,7 @@ function apply(d){
  if (typeof d.pointsPerUsdt === 'number' && d.pointsPerUsdt > 0) pointsPerUsdt = d.pointsPerUsdt;
  if (typeof d.dzdPerUsdt === 'number' && d.dzdPerUsdt > 0) dzdPerUsdt = d.dzdPerUsdt;
  if (typeof d.fastWithdrawFeeRate === 'number' && d.fastWithdrawFeeRate >= 0) fastWithdrawFeeRate = d.fastWithdrawFeeRate;
+ if (typeof d.dailyAdLimit === 'number' && d.dailyAdLimit > 0) dailyAdLimit = d.dailyAdLimit;
  const cat = d.gameTopupCatalog || d.gameCatalog;
  if (cat && typeof cat === 'object'){ gameCatalog = cat; renderGamePackages(); }
  if (d.spin) spinI = d.spin;
@@ -1598,7 +1595,7 @@ function renderTop(list){
  const safeAsset = /^[A-Z0-9]+$/.test(String(t.asset||'')) ? String(t.asset) : 'EURUSD';
  const safeDir = t.direction === 'down' ? 'down' : 'up';
  const safeAmt = Math.max(10, Number(t.amount)||50);
- return `<div class="task"><span>${esc(t.name)} · ${esc(safeAsset)}</span><button class="btn sec" style="width:auto" onclick="copyTrade('${safeAsset}','${safeDir}',${safeAmt})">نسخ</button></div>`;
+ return `<div class="task"><span>${esc(t.name)} · ${esc(safeAsset)}</span><button class="btn sec copy-trade-btn" style="width:auto" data-asset="${safeAsset}" data-dir="${safeDir}" data-amt="${safeAmt}">نسخ</button></div>`;
  }).join('');
 }
 async function copyTrade(asset,dir,amount){ $('asset').value=asset; setAmt(amount); await tradeState(); openTrade(dir); }
@@ -1729,6 +1726,10 @@ document.addEventListener('click', e => {
  if (achBtn && !achBtn.disabled) post('/api/achievement/claim', {achievementId:achBtn.dataset.achId});
  const copyBtn = e.target.closest('[data-copy-key]');
  if (copyBtn) copyByKey(copyBtn.dataset.copyKey);
+ const copyTradeBtn = e.target.closest('.copy-trade-btn');
+ if (copyTradeBtn){
+ copyTrade(copyTradeBtn.dataset.asset, copyTradeBtn.dataset.dir, Number(copyTradeBtn.dataset.amt)||50);
+ }
 });
 
 function renderWdTimeline(status){
@@ -1747,7 +1748,7 @@ function render(){
  $('bankUsdt').textContent = '≈ '+(b/pointsPerUsdt).toFixed(3)+' USDT';
  $('user').textContent = S.name || 'لاعب';
  if ($('duoMyId')) $('duoMyId').textContent = myTgId() || '--';
- $('ads').textContent = `${S.adsToday||0}/20`;
+ $('ads').textContent = `${S.adsToday||0}/${dailyAdLimit}`;
  $('todayTrades').textContent = S.tradesWon || 0;
  $('todayStreak').textContent = S.checkinStreak || 0;
  $('streakDots').innerHTML = Array.from({length:7},(_,i)=>`<i class="${i<(S.checkinStreak||0)%8?'on':''}"></i>`).join('');
