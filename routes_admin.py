@@ -65,11 +65,14 @@ def _notify_admins(text):
 
 
 def handle_webhook(h, headers, raw_body):
-    if WEBHOOK_SECRET:
-        hdr = headers.get("X-Telegram-Bot-Api-Secret-Token", "")
-        if not hmac.compare_digest(hdr, WEBHOOK_SECRET):
-            h.send_json(403, {"ok": False, "error": "forbidden"})
-            return
+    if not WEBHOOK_SECRET:
+        h.send_json(503, {"ok": False, "error": "webhook_secret_missing"})
+        return
+    hdr = headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if not hmac.compare_digest(hdr, WEBHOOK_SECRET):
+        h.send_json(403, {"ok": False, "error": "forbidden"})
+        return
+
     try:
         upd = json.loads(raw_body.decode("utf-8") or "{}") if raw_body else {}
     except Exception:
@@ -86,19 +89,21 @@ def handle_webhook(h, headers, raw_body):
     from_u = msg.get("from") or {}
 
     if chat_id:
-        users = load_all_users()
-        existing = users.get(str(chat_id))
+        uid_str = str(chat_id)
         uname = norm_username(from_u.get("username"))
-        if existing and uname and existing.get("username") != uname:
-            with user_lock(chat_id):
-                u_cur = get_user(users, str(chat_id), from_u.get("first_name") or "لاعب", create=False, username=uname)
-                if u_cur:
-                    u_cur["username"] = uname
-                    save_user(u_cur, users)
+        if uname:
+            users = load_all_users()
+            existing = users.get(uid_str)
+            if existing and existing.get("username") != uname:
+                with user_lock(uid_str):
+                    u_cur = get_user(users, uid_str, from_u.get("first_name") or "لاعب", create=False, username=uname)
+                    if u_cur:
+                        u_cur["username"] = uname
+                        save_user(u_cur, users)
 
     if chat_id and txt.startswith("/start"):
         base = (os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
-        kb = {"inline_keyboard": [[{"text": "🚀 فتح DiGa Coin", "web_app": {"url": base + "/"}}]]} if base else None
+        kb = {"inline_keyboard": [[{"text": "🚀 فتح DiGa Coin", "web_app": {"url": base + "/"}}]]} if base.startswith("https://") else None
         tg_send(chat_id, "مرحباً بك في DiGa Coin 👋\nبوت مهام ونقاط وتجربة تداول مصغّرة على تيليغرام.", kb)
 
     pc = upd.get("pre_checkout_query")
@@ -209,7 +214,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                 if reason:
                     item["note"] = reason
                 items_sorted = [item] + [x for x in items if str(x.get("id")) != wid]
-                write_json(WITHDRAWS_FILE, items_sorted[:2000])
+                write_json(WITHDRAWS_FILE, items_sorted)
 
             owner_id = str((item or {}).get("user_id") or rpc_data.get("user_id") or "")
             if not amount_val:
@@ -396,6 +401,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                 new_bal = rpc_data.get("balance")
                 u["balance"] = _safe_int(new_bal, max(0, prev_bal - amount))
                 log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+                save_user(u, users)
                 if not save_withdraw(item):
                     print(f"[Withdraw] failed to persist local withdraw {withdraw_id}")
             else:
