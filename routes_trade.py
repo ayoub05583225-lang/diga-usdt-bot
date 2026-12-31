@@ -75,6 +75,13 @@ def _prune_challenges_locked(now_ts: int):
         CHALLENGES.pop(k, None)
 
 
+def _duo_payload(uid: str, chest: dict) -> dict:
+    payload = duo_serialize(uid, chest)
+    if isinstance(payload, dict) and "chest" not in payload:
+        payload["chest"] = chest
+    return payload
+
+
 def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
     uid = str(tg["id"])
     now_ts = int(time.time())
@@ -178,7 +185,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             chests = load_duo_chests()
             existing = chests.get(key)
             if existing and existing.get("status") in ("pending", "active", "ready") and now_ts <= _safe_int(existing.get("expires_at")):
-                h.reply(u, users, duo_serialize(uid, existing), save=False, idem_key=idem_key)
+                h.reply(u, users, _duo_payload(uid, existing), save=False, idem_key=idem_key)
                 return True
             ch = {
                 "id": f"duo_{key}_{now_ts}",
@@ -198,7 +205,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             }
             save_duo_chest(key, ch)
         audit(uid, "duo_create", {"partner_id": partner_id, "chest_id": ch["id"]})
-        h.reply(u, users, duo_serialize(uid, ch), save=False, idem_key=idem_key)
+        h.reply(u, users, _duo_payload(uid, ch), save=False, idem_key=idem_key)
         return True
 
     if path == "/api/duo/accept":
@@ -225,7 +232,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             save_duo_chest(target_key, target)
             snap = dict(target)
         audit(uid, "duo_accept", {"chest_id": snap["id"]})
-        h.reply(u, users, duo_serialize(uid, snap), save=False, idem_key=idem_key)
+        h.reply(u, users, _duo_payload(uid, snap), save=False, idem_key=idem_key)
         return True
 
     if path == "/api/duo/claim":
@@ -253,7 +260,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
                 return True
             claimed = [str(x) for x in (target.get("claimed_by") or [])]
             if uid in claimed:
-                h.reply(u, users, {"already_claimed": True, **duo_serialize(uid, target)}, save=False, idem_key=idem_key)
+                h.reply(u, users, {"already_claimed": True, **_duo_payload(uid, target)}, save=False, idem_key=idem_key)
                 return True
             claimed.append(uid)
             reward = _safe_int(target.get("reward_pts"), DUO_CHEST_REWARD_PTS)
@@ -268,7 +275,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         h.reply(
             u,
             users,
-            {"reward": got, "message": f"+{got} صندوق الثنائي 🎉", **duo_serialize(uid, snap)},
+            {"reward": got, "message": f"+{got} صندوق الثنائي 🎉", **_duo_payload(uid, snap)},
             save=True,
             idem_key=idem_key,
         )
@@ -555,7 +562,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             return True
         audit(uid, "gift", {"to": to_uid, "to_username": target.get("username"), "amount": amount})
         tg_send(to_uid, f"🎁 وصلتك هدية {amount} نقطة من {display_user(u, uid)}")
-        h.reply(u, users, {"message": f"🎁 تم إرسال الهدية إلى {display_user(target, to_uid)}"}, save=False, idem_key=idem_key)
+        h.reply(u, users, {"message": f"🎁 تم إرسال الهدية إلى {display_user(target, to_uid)}"}, save=True, idem_key=idem_key)
         return True
 
     if path == "/api/copy-info":
@@ -606,8 +613,16 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             if profit <= 0 or now_ts - _safe_int(u.get("lastWinAt")) > 3600:
                 h.fail(u, "not_ready")
                 return True
-            if not ad_ok(u, body, uid, "double_win"):
-                h.fail(u, "ad_not_verified")
+        if not ad_ok(u, body, uid, "double_win"):
+            h.fail(u, "ad_not_verified")
+            return True
+        with user_lock(uid):
+            if u.get("doubleDate") == today_str():
+                h.fail(u, "already")
+                return True
+            profit = _safe_int(u.get("lastWinProfit"))
+            if profit <= 0 or now_ts - _safe_int(u.get("lastWinAt")) > 3600:
+                h.fail(u, "not_ready")
                 return True
             count_ad(u)
             bonus = min(profit, 50)
