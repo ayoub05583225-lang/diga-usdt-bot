@@ -96,6 +96,11 @@ def _build_friends(users: dict, uid: str):
     ][:30]
 
 
+def _optional_config(name: str, default):
+    import config as cfg
+    return getattr(cfg, name, default)
+
+
 def handle_post_route(h, path, body, tg, users, u, idem_key=""):
     uid = str(tg["id"])
 
@@ -127,7 +132,7 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
             key=lambda z: -z["profit"],
         )[:5]
 
-        h.send_json(200, {
+        payload = {
             "ok": True,
             "requestId": getattr(h, "req_id", ""),
             "serverTime": now_ts,
@@ -138,6 +143,10 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
             "channel": CHANNEL_USERNAME,
             "minWithdraw": MIN_WITHDRAW,
             "pointsPerUsdt": POINTS_PER_USDT,
+            "dzdPerUsdt": _optional_config("DZD_PER_USDT", 240),
+            "fastWithdrawFeeRate": _optional_config("FAST_WITHDRAW_FEE_RATE", 0.02),
+            "dailyAdLimit": _optional_config("DAILY_AD_LIMIT", 20),
+            "adBlockId": str(_optional_config("ADSGRAM_BLOCK_ID", "65466")),
             "gameCatalog": GAME_TOPUP_PACKAGES,
             "gameTopupCatalog": GAME_TOPUP_PACKAGES,
             "nextCheckinReward": next_checkin(u),
@@ -173,7 +182,8 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
                 for w in ws[:5]
             ],
             "withdraws": user_withdraws(ws, uid),
-        })
+        }
+        h.send_json(200, payload)
         return True
 
     if handle_core_post(h, path, body, tg, users, u, idem_key):
