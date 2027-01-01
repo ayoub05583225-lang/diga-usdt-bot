@@ -1,4 +1,4 @@
-Import copy
+import copy
 import json
 import os
 import queue
@@ -711,10 +711,14 @@ def load_squads(force=False):
             return copy.deepcopy(_SQUADS_CACHE)
     local = read_json(_squads_file_path(), {})
     squads = local if isinstance(local, dict) else {}
-    if not squads:
-        st = load_settings()
-        if isinstance(st.get("squads"), dict):
-            squads = copy.deepcopy(st["squads"])
+    st = load_settings()
+    if isinstance(st.get("squads"), dict):
+        for k, v in st["squads"].items():
+            if not isinstance(v, dict):
+                continue
+            cur = squads.get(k)
+            if not cur or _safe_int(v.get("created_at")) >= _safe_int(cur.get("created_at")):
+                squads[k] = copy.deepcopy(v)
     with _SQUADS_LOCK:
         _SQUADS_CACHE = squads
         _SQUADS_CACHE_AT = time.time()
