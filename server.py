@@ -1,4 +1,4 @@
-Import gzip
+import gzip
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -9,7 +9,6 @@ import threading
 import time
 import traceback
 import urllib.request
-import uuid
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,7 +22,8 @@ from config import (
 )
 from db import (
     duo_serialize, get_or_clean_duo, load_all_users,
-    load_settings, load_withdraws, save_user, supa_on, user_lock,
+    load_settings, load_squads, load_withdraws, save_user,
+    squad_create_or_join, supa_on, user_lock,
 )
 from routes_admin import handle_admin_post, handle_webhook
 from routes_core import handle_core_post
@@ -50,8 +50,6 @@ _INDEX_CACHE = {"path": "", "mtime": 0.0, "raw": b""}
 _INDEX_LOCK = threading.Lock()
 _STATS_CACHE = {"at": 0.0, "online": 0, "tournament": []}
 _STATS_LOCK = threading.Lock()
-_SQUADS_LOCK = threading.Lock()
-_SQUADS = {}
 
 
 def _safe_int(val, default=0):
@@ -164,20 +162,21 @@ def _vault_info(u, now_ts):
 
 def _squad_info(uid, users):
     uid_s = str(uid)
-    with _SQUADS_LOCK:
-        for code, sq in _SQUADS.items():
-            if uid_s in sq["members"]:
-                pts = sum(
-                    _safe_int(users.get(m, {}).get("balance")) // 1000
-                    for m in sq["members"]
-                )
-                return {
-                    "code": code,
-                    "points": pts,
-                    "members": [
-                        display_user(users.get(m, {}), m) for m in sq["members"]
-                    ],
-                }
+    squads = load_squads()
+    for code, sq in squads.items():
+        members = [str(m) for m in (sq.get("members") or [])]
+        if uid_s in members:
+            pts = sum(
+                _safe_int(users.get(m, {}).get("balance")) // 1000
+                for m in members
+            )
+            return {
+                "code": code,
+                "points": pts,
+                "members": [
+                    display_user(users.get(m, {}), m) for m in members
+                ],
+            }
     return None
 
 
@@ -364,31 +363,11 @@ def _handle_gamification_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path in ("/api/squad/create", "/api/squad/join"):
-        raw_code = "".join(
-            c for c in str(body.get("code") or "").upper()
-            if c.isalnum() or c in "-_")[:16]
-        with _SQUADS_LOCK:
-            if path == "/api/squad/create":
-                code = raw_code or f"SQ{uuid.uuid4().hex[:6].upper()}"
-                if code in _SQUADS:
-                    h.fail(u, "already", {"message": "الكود مستخدم بالفعل"})
-                    return True
-                for sq in _SQUADS.values():
-                    sq["members"].discard(uid_s)
-                _SQUADS[code] = {"members": {uid_s}}
-                msg = f"🛡️ تم إنشاء الفريق {code}"
-            else:
-                if not raw_code or raw_code not in _SQUADS:
-                    h.fail(u, "not_available", {"message": "الفريق غير موجود"})
-                    return True
-                sq = _SQUADS[raw_code]
-                if len(sq["members"]) >= 5 and uid_s not in sq["members"]:
-                    h.fail(u, "not_available", {"message": "الفريق مكتمل (5 أعضاء)"})
-                    return True
-                for other in _SQUADS.values():
-                    other["members"].discard(uid_s)
-                sq["members"].add(uid_s)
-                msg = f"🛡️ انضممت للفريق {raw_code}"
+        action = "create" if path == "/api/squad/create" else "join"
+        ok_sq, err_code, msg, _ = squad_create_or_join(uid_s, action, body.get("code") or "")
+        if not ok_sq:
+            h.fail(u, err_code, {"message": msg})
+            return True
         h.reply(u, users, {"squad": _squad_info(uid_s, users), "message": msg},
                 idem_key=idem_key)
         return True
@@ -517,7 +496,7 @@ class Handler(BaseHTTPRequestHandler):
         incoming = (self.headers.get("X-Request-ID") or "").strip()
         sanitized = "".join(
             c for c in incoming if c.isalnum() or c in "-_")[:40]
-        self.req_id = sanitized or uuid.uuid4().hex[:12]
+        self.req_id = sanitized or hashlib.md5(f"{time.time_ns()}:{id(self)}".encode()).hexdigest()[:12]
         self._idem_cache_key = ""
         return self.req_id
 
