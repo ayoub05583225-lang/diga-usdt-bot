@@ -230,12 +230,27 @@ def _index_bytes():
 def _resolve_static_file(req_path):
     here = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
     rel = req_path.lstrip("/")
+    if not rel:
+        return None, None
+
     for folder in ("static", "public"):
         base = os.path.realpath(os.path.join(here, folder))
         candidate = os.path.realpath(os.path.join(base, rel))
         if candidate.startswith(base + os.sep) and os.path.isfile(candidate):
             ctype, _ = mimetypes.guess_type(candidate)
             return candidate, (ctype or "application/octet-stream")
+
+    allowed_root = {"style.css", "app.js"}
+    if rel in allowed_root:
+        candidate = os.path.realpath(os.path.join(here, rel))
+        if os.path.isfile(candidate):
+            ctype = (
+                "text/css; charset=utf-8"
+                if rel.endswith(".css")
+                else "application/javascript; charset=utf-8"
+            )
+            return candidate, ctype
+
     return None, None
 
 
