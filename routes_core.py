@@ -15,6 +15,7 @@ from config import (
     CHANNEL2,
     CHANNEL_USERNAME,
     DAILY_AD_LIMIT,
+    DAILY_EARN_CAP,
     DZD_PER_USDT,
     DZ,
     FAST_WITHDRAW_FEE_RATE,
@@ -79,6 +80,18 @@ def _today_earned_from_ledger(u: dict, t_str: str) -> int:
         if _safe_int(x.get("amount")) > 0
         and _dt.datetime.fromtimestamp(_safe_int(x.get("at")), tz=DZ).strftime("%Y-%m-%d") == t_str
     )
+
+
+def _can_earn_more(u) -> bool:
+    """
+    ✅ جديد: التحقق إن كان المستخدم لم يصل للحد اليومي بعد.
+    يجب استخدامها قبل أي عملية تستهلك عنصراً (spin, box, stage...)
+    حتى لا يخسر المستخدم عناصره مقابل 0 نقطة.
+    """
+    t = today_str()
+    if u.get("earnedDate") != t:
+        return True
+    return _safe_int(u.get("earnedToday")) < DAILY_EARN_CAP
 
 
 def _is_maintenance_for(uid: str) -> bool:
@@ -314,6 +327,10 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/stage-burst/claim":
+        # ✅ حماية: لا نستهلك الانفجار إذا وصل المستخدم للحد اليومي
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         pending = u.get("pendingStageBurst")
         if not isinstance(pending, dict):
             h.fail(u, "no_pending_burst")
@@ -341,6 +358,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/stage-burst/double-ad":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         bonus = _safe_int(u.get("lastStageBurstReward"))
         if u.get("lastStageBurstDoubled") or bonus <= 0:
             h.fail(u, "cannot_double")
@@ -355,6 +375,10 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/spin":
+        # ✅ حماية: لا نخصم لفة إذا كان الحد اليومي مكتملاً
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         wheel_refill(u)
         if _safe_int(u.get("freeSpinsToday")) <= 0:
             h.fail(u, "no_spins")
@@ -395,6 +419,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/spin/claim-milestone":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         if not spin_info(u)["milestoneReady"]:
             h.fail(u, "milestone_not_ready")
             return True
@@ -408,6 +435,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/mystery-box/open":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         if not box_info(u)["ready"]:
             h.fail(u, "box_not_ready")
             return True
@@ -419,6 +449,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/mystery-box/double-ad":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         bonus = _safe_int(u.get("lastBoxCoinsReward"))
         if not box_info(u)["canDoubleWithAd"]:
             h.fail(u, "cannot_double_box")
@@ -433,6 +466,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/daily-challenge/claim":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         ch = challenge_info(u)
         if ch["claimed"]:
             h.fail(u, "already_claimed")
@@ -448,6 +484,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/daily-luck-card/claim":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         if u.get("dailyLuckCardClaimedDate") == today_str():
             h.fail(u, "already_claimed")
             return True
@@ -459,6 +498,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/weekly-mission/claim":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         if u.get("weeklyClaimedWeek") == week_key():
             h.fail(u, "already_claimed")
             return True
@@ -471,6 +513,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/surprise/claim":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         if not surprise_info(u)["available"]:
             h.fail(u, "not_available")
             return True
@@ -480,6 +525,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/channel2/claim":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         if not CHANNEL2 or u.get("channel2Claimed"):
             h.fail(u, "not_available")
             return True
@@ -489,6 +537,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/goal/claim":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         t_str = today_str()
         if u.get("goalDate") == t_str:
             h.fail(u, "already_claimed")
@@ -503,6 +554,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/quest/claim":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         stage = _safe_int(u.get("questStage"))
         needs = [3, 10, 25, 50, 100]
         if stage >= len(needs):
@@ -518,6 +572,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/weekly-wheel":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         wk = week_key()
         if u.get("weeklyWheelWeek") == wk:
             h.fail(u, "already")
@@ -529,6 +586,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/challenge7/claim":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         if u.get("challenge7Date") == today_str():
             h.fail(u, "already_claimed")
             return True
@@ -541,6 +601,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/random-box":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         if int(time.time()) - _safe_int(u.get("randomBoxAt")) < 3600:
             h.fail(u, "already")
             return True
@@ -579,6 +642,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/partner/claim":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         st = load_settings()
         chan = str(st.get("partnerChannel") or "").strip().lstrip("@")
         if not chan or not BOT_TOKEN:
@@ -632,6 +698,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/achievement/claim":
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         aid = str(body.get("achievementId") or "")
         a = next((x for x in ACHIEVEMENTS_DEF if x["id"] == aid), None)
         claimed_map = dict(u.get("claimedAchievements") or {}) if isinstance(u.get("claimedAchievements"), dict) else {}
@@ -699,6 +768,9 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             h.reply(u, users, {"reward": got, "message": f"+{got} نقطة"}, idem_key=idem_key)
             return True
         if task == "watch_ad":
+            if not _can_earn_more(u):
+                h.fail(u, "daily_cap_reached")
+                return True
             if not ad_ok(u, body, uid, "task_watch_ad"):
                 h.fail(u, "ad_not_verified")
                 return True
@@ -721,7 +793,8 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
                 if u.get("referredBy"):
                     h.fail(u, "invalid_referral")
                     return True
-                ref_user = get_user(users, ref, create=False)
+                # ✅ sync_cloud=False لأننا داخل قفل بالفعل
+                ref_user = get_user(users, ref, create=False, sync_cloud=False)
                 if not ref_user:
                     h.fail(u, "referrer_not_found")
                     return True
