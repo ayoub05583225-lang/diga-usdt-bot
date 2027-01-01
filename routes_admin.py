@@ -41,6 +41,7 @@ from services import (
     find_user_by_id_or_username,
     get_user,
     is_admin_uid,
+    is_payment_seen,
     log_move,
     norm_username,
     seen_payment,
@@ -67,6 +68,79 @@ def _notify_admins(text):
             pass
 
 
+# ==================== معالجة الدفع (retry-safe) ====================
+def _process_stars_payment(pay, msg, from_u):
+    """
+    ✅ معالجة دفع Telegram Stars بطريقة آمنة من التكرار وفقدان الأموال.
+    
+    النتائج:
+    - "not_ours" : ليس دفعتنا (لنعالجه كـ ok)
+    - "already_paid" : سبق معالجته
+    - "ok" : تم بنجاح
+    - "failed" : فشل - يجب إرجاع 500 ليعيد Telegram المحاولة
+    """
+    payload = str(pay.get("invoice_payload") or "")
+    charge_id = str(pay.get("telegram_payment_charge_id") or "").strip()
+
+    if not payload.startswith("points:"):
+        return "not_ours"
+    if not charge_id:
+        return "not_ours"
+
+    # ✅ التحقق من المعالجة السابقة (بدون تعليم!)
+    if is_payment_seen(charge_id):
+        return "already_paid"
+
+    parts = payload.split(":")
+    if len(parts) != 3:
+        print(f"[Webhook] invalid payload format: {payload}")
+        return "not_ours"
+
+    _, uid2, pts = parts
+    pts_val = _safe_int(pts)
+    if not (0 < pts_val <= 1000000):
+        print(f"[Webhook] invalid points value: {pts_val}")
+        return "not_ours"
+
+    try:
+        with user_lock(uid2):
+            users = load_all_users()
+            # ✅ إنشاء المستخدم تلقائياً إذا لم يكن موجوداً (هو دفع!)
+            buyer = get_user(
+                users,
+                uid2,
+                name=from_u.get("first_name") or "لاعب",
+                create=True,
+                username=norm_username(from_u.get("username")),
+            )
+            if not buyer:
+                print(f"[Webhook] failed to create buyer {uid2}")
+                return "failed"
+
+            buyer["balance"] = _safe_int(buyer.get("balance")) + pts_val
+            log_move(buyer, pts_val, "شراء بالنجوم")
+
+            if not save_user(buyer, users):
+                print(f"[Webhook] failed to save buyer {uid2}")
+                return "failed"
+
+            audit(uid2, "stars_paid", {"pts": pts_val, "charge_id": charge_id})
+            # ✅ الآن فقط نعلّم الدفع كـ "تم" (بعد النجاح!)
+            seen_payment(charge_id)
+
+        # إشعار المستخدم (لا نُفشل الدفع إذا فشل الإشعار)
+        try:
+            tg_send(uid2, f"⭐ وصلتك {pts_val} نقطة، شكرا!")
+        except Exception as e:
+            print(f"[Webhook] notify failed: {e}")
+
+        return "ok"
+
+    except Exception as e:
+        print(f"[Webhook] stars payment error: {type(e).__name__}: {e}")
+        return "failed"
+
+
 def handle_webhook(h, headers, raw_body):
     if not WEBHOOK_SECRET:
         h.send_json(503, {"ok": False, "error": "webhook_secret_missing"})
@@ -82,15 +156,23 @@ def handle_webhook(h, headers, raw_body):
         upd = {}
     if not isinstance(upd, dict):
         upd = {}
-    if seen_update(upd.get("update_id")):
+
+    update_id = upd.get("update_id")
+    msg = upd.get("message") or {}
+    pay = msg.get("successful_payment") or {}
+    is_payment_update = bool(pay)
+
+    # ✅ للمدفوعات: لا نستخدم seen_update (نستخدم charge_id بدلاً منه)
+    # ✅ لغير المدفوعات: dedup بـ update_id (كما هو)
+    if not is_payment_update and seen_update(update_id):
         h.send_json(200, {"ok": True, "dedup": True})
         return
 
-    msg = upd.get("message") or {}
     txt = str(msg.get("text") or "").strip()
     chat_id = (msg.get("chat") or {}).get("id")
     from_u = msg.get("from") or {}
 
+    # تحديث اسم المستخدم
     if chat_id:
         uid_str = str(chat_id)
         uname = norm_username(from_u.get("username"))
@@ -104,15 +186,28 @@ def handle_webhook(h, headers, raw_body):
                         u_cur["username"] = uname
                         save_user(u_cur, users)
 
+    # /start
     if chat_id and txt.startswith("/start"):
         base = (os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
         kb = {"inline_keyboard": [[{"text": "🚀 فتح DiGa Coin", "web_app": {"url": base + "/"}}]]} if base.startswith("https://") else None
         tg_send(chat_id, "مرحباً بك في DiGa Coin 👋\nبوت مهام ونقاط وتجربة تداول مصغّرة على تيليغرام.", kb)
 
+    # pre_checkout_query
     pc = upd.get("pre_checkout_query")
     if pc and pc.get("id") and BOT_TOKEN:
+        # ✅ تحقق من صحة الفاتورة قبل الموافقة
+        inv_payload = str(pc.get("invoice_payload") or "")
+        total_amount = _safe_int(pc.get("total_amount"))
+        valid = (
+            inv_payload.startswith("points:")
+            and total_amount in (50, 120, 250)  # حسب الحزم في routes_core
+        )
         try:
-            data = json.dumps({"pre_checkout_query_id": pc["id"], "ok": True}).encode("utf-8")
+            data = json.dumps({
+                "pre_checkout_query_id": pc["id"],
+                "ok": bool(valid),
+                **({} if valid else {"error_message": "فاتورة غير صالحة"}),
+            }).encode("utf-8")
             urllib.request.urlopen(
                 urllib.request.Request(
                     f"https://api.telegram.org/bot{BOT_TOKEN}/answerPreCheckoutQuery",
@@ -121,30 +216,18 @@ def handle_webhook(h, headers, raw_body):
                 ),
                 timeout=8,
             )
-        except Exception:
-            pass
-
-    pay = msg.get("successful_payment") or {}
-    payload = str(pay.get("invoice_payload") or "")
-    charge_id = str(pay.get("telegram_payment_charge_id") or "").strip()
-    if payload.startswith("points:") and charge_id and not seen_payment(charge_id):
-        try:
-            parts = payload.split(":")
-            if len(parts) == 3:
-                _, uid2, pts = parts
-                pts_val = _safe_int(pts)
-                if 0 < pts_val <= 1000000:
-                    with user_lock(uid2):
-                        users = load_all_users()
-                        buyer = get_user(users, uid2, create=False)
-                        if buyer:
-                            buyer["balance"] = _safe_int(buyer.get("balance")) + pts_val
-                            log_move(buyer, pts_val, "شراء بالنجوم")
-                            save_user(buyer, users)
-                            audit(uid2, "stars_paid", {"pts": pts_val, "charge_id": charge_id})
-                    tg_send(uid2, f"⭐ وصلتك {pts_val} نقطة، شكرا!")
         except Exception as e:
-            print(f"[Webhook] stars payment error: {e}")
+            print(f"[Webhook] answerPreCheckoutQuery error: {e}")
+
+    # successful_payment (معالج بطريقة retry-safe)
+    if is_payment_update:
+        result = _process_stars_payment(pay, msg, from_u)
+        if result == "failed":
+            # ✅ إرجاع 500 حتى يعيد Telegram المحاولة
+            h.send_json(500, {"ok": False, "error": "payment_processing_failed"})
+            return
+        # نجاح أو "already_paid" - نعلّم update_id لمنع تكرار
+        seen_update(update_id)
 
     h.send_json(200, {"ok": True})
 
@@ -224,6 +307,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                 amount_val = _safe_int((item or {}).get("amount"))
 
         audit(uid, "withdraw_decide", {"id": wid, "decision": decision, "rpc": used_rpc, "game": is_game_order})
+
         if decision == "rejected" and owner_id:
             with user_lock(owner_id):
                 owner = get_user(users, owner_id, create=False)
@@ -256,6 +340,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
                 tg_send(owner_id, f"✅ تمت الموافقة وتنفيذ شحن {game_desc} ({amount_val:,} نقطة).")
             else:
                 tg_send(owner_id, f"✅ تمت الموافقة على طلب السحب ({amount_val:,} نقطة).")
+
         h.reply(u, users, {"message": "تم: " + decision, "admin": admin_stats(users)}, idem_key=idem_key)
         return True
 
@@ -267,9 +352,20 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
         if not text or not BOT_TOKEN:
             h.fail(u, "empty")
             return True
-        targets = list(users.keys())[:500]
+
+        # ✅ الإصلاح: أرسل للجميع (ليس أول 500 فقط)
+        # يمكن تمرير max في body لتحديد عدد المستلمين (للاختبار)
+        targets = list(users.keys())
+        max_targets = _safe_int(body.get("max"), 0)
+        if max_targets > 0:
+            targets = targets[:max_targets]
+
+        if not targets:
+            h.fail(u, "no_users")
+            return True
 
         def _send_all():
+            # 25 رسالة/ثانية (آمن لحد Telegram 30/ثانية)
             for idx, t in enumerate(targets):
                 try:
                     tg_send(t, text)
@@ -280,7 +376,9 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
 
         threading.Thread(target=_send_all, daemon=True).start()
         audit(uid, "broadcast", {"queued": len(targets)})
-        h.reply(u, users, {"message": f"تمت جدولة الإرسال لـ {len(targets)} مستخدم 📣"}, idem_key=idem_key)
+        h.reply(u, users, {
+            "message": f"تمت جدولة الإرسال لـ {len(targets)} مستخدم 📣\n(سيستغرق ~{max(1, len(targets) // 25)} دقيقة)",
+        }, idem_key=idem_key)
         return True
 
     if path == "/api/admin/settings":
@@ -363,7 +461,19 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
         fee = int(amount * FAST_WITHDRAW_FEE_RATE) if body.get("fast") else 0
         net_amount = max(0, amount - fee)
         withdraw_id = f"wd_{uuid.uuid4().hex}"
-        idem_rpc = idem_key or f"{uid}:{method}:{wallet}:{amount}:{now_ts // 30}"
+
+        # ✅ الإصلاح: idempotency key ثابت لكل طلب
+        # نستخدم idem_key من الـ header إذا وُجد، وإلا نولّد مفتاحاً ثابتاً لكل مستخدم+معاملات
+        # (بدون now_ts // 30 الذي كان يتغير كل 30 ثانية)
+        if idem_key:
+            idem_rpc = idem_key
+        else:
+            # مفتاح يعتمد على معاملات الطلب فقط (بدون وقت)
+            # يمكّن إعادة المحاولة بنفس الطلب خلال نفس الجلسة
+            raw_sig = f"{uid}:{method}:{wallet}:{amount}:{fee}:{bool(body.get('fast'))}"
+            import hashlib
+            idem_rpc = "auto_" + hashlib.sha256(raw_sig.encode("utf-8")).hexdigest()[:24]
+
         item = {
             "id": withdraw_id,
             "user_id": uid,
