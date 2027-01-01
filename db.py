@@ -1,4 +1,4 @@
-import copy
+Import copy
 import json
 import os
 import queue
@@ -39,6 +39,9 @@ _WITHDRAWS_CACHE_AT = 0.0
 _SETTINGS_CACHE = None
 _SETTINGS_CACHE_AT = 0.0
 _SETTINGS_LOCK = threading.RLock()
+_SQUADS_CACHE = None
+_SQUADS_CACHE_AT = 0.0
+_SQUADS_LOCK = threading.RLock()
 _USER_LOCKS = {}
 _DUO_PAIR_LOCKS = {}
 _DUO_PERSIST_AT = {}
@@ -692,6 +695,80 @@ def duo_serialize(uid, ch):
             "can_claim": ch.get("status") == "ready" and uid not in claimed_by,
         }
     }
+
+
+# ==================== الفرق / الكلانات ====================
+def _squads_file_path():
+    base = os.path.dirname(os.path.abspath(DB_FILE or SETTINGS_FILE or "."))
+    return os.path.join(base, "squads.json")
+
+
+def load_squads(force=False):
+    global _SQUADS_CACHE, _SQUADS_CACHE_AT
+    now = time.time()
+    with _SQUADS_LOCK:
+        if not force and _SQUADS_CACHE is not None and now - _SQUADS_CACHE_AT < 10:
+            return copy.deepcopy(_SQUADS_CACHE)
+    local = read_json(_squads_file_path(), {})
+    squads = local if isinstance(local, dict) else {}
+    if not squads:
+        st = load_settings()
+        if isinstance(st.get("squads"), dict):
+            squads = copy.deepcopy(st["squads"])
+    with _SQUADS_LOCK:
+        _SQUADS_CACHE = squads
+        _SQUADS_CACHE_AT = time.time()
+        return copy.deepcopy(_SQUADS_CACHE)
+
+
+def save_squads(squads, sync=True):
+    global _SQUADS_CACHE, _SQUADS_CACHE_AT
+    data = copy.deepcopy(squads) if isinstance(squads, dict) else {}
+    with _SQUADS_LOCK:
+        _SQUADS_CACHE = data
+        _SQUADS_CACHE_AT = time.time()
+    try:
+        write_json(_squads_file_path(), data)
+    except Exception as e:
+        print(f"[DB] failed to write squads file: {e}")
+    if sync:
+        st = load_settings()
+        st["squads"] = data
+        save_settings(st)
+    return True
+
+
+def squad_create_or_join(uid, action, code=""):
+    uid_s = str(uid)
+    clean_code = "".join(c for c in str(code or "").upper() if c.isalnum() or c in "-_")[:16]
+    with _SQUADS_LOCK:
+        squads = load_squads(force=True)
+        if action == "create":
+            new_code = clean_code or f"SQ{hex(int(time.time()))[-5:].upper()}"
+            if new_code in squads:
+                return False, "already", "الكود مستخدم بالفعل", squads
+            for sq in squads.values():
+                members = sq.get("members") or []
+                if uid_s in members:
+                    sq["members"] = [m for m in members if str(m) != uid_s]
+            squads[new_code] = {"members": [uid_s], "created_at": int(time.time())}
+            save_squads(squads, sync=True)
+            return True, new_code, f"🛡️ تم إنشاء الفريق {new_code}", squads
+        if not clean_code or clean_code not in squads:
+            return False, "not_available", "الفريق غير موجود", squads
+        sq = squads[clean_code]
+        members = [str(m) for m in (sq.get("members") or [])]
+        if len(members) >= 5 and uid_s not in members:
+            return False, "not_available", "الفريق مكتمل (5 أعضاء)", squads
+        for other in squads.values():
+            other_m = [str(m) for m in (other.get("members") or [])]
+            if uid_s in other_m:
+                other["members"] = [m for m in other_m if m != uid_s]
+        if uid_s not in members:
+            members.append(uid_s)
+        sq["members"] = members
+        save_squads(squads, sync=True)
+        return True, clean_code, f"🛡️ انضممت للفريق {clean_code}", squads
 
 
 # ==================== الإعدادات ====================
