@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://sad.adsgram.ai"/>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
-<link rel="stylesheet" href="/style.css?v=2131"/>
+<link rel="stylesheet" href="/style.css?v=2132"/>
 </head>
 <body data-page="home" data-theme="holo">
 <div id="offlineBar">لا يوجد اتصال بالإنترنت، سنعيد المحاولة تلقائياً</div>
@@ -85,7 +85,19 @@
  <div class="ticker"><span id="tickerTxt">🏆 آخر الرابحين يظهرون هنا</span></div>
  <div class="quick-next" id="quickNextCard">
  <span id="quickNextTxt">⚡ أسرع مهمة الآن: تسجيل الدخول اليومي</span>
+ <div class="row" style="gap:4px">
+ <button class="btn sec" type="button" id="quick60Btn" onclick="startQuick60()" style="width:auto;min-height:34px;padding:4px 9px;font-size:11px">60ث</button>
  <button class="btn sec" type="button" id="quickNextBtn" onclick="quickNextAction()" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">ابدأ</button>
+ </div>
+ </div>
+
+ <div class="card compact" id="flashDropCard">
+ <div class="row">
+ <b>⚡ ساعة الذروة (Flash Drop)</b>
+ <span class="chip" id="flashTimer" dir="ltr">--:--</span>
+ </div>
+ <p class="muted" id="flashDesc" style="margin:6px 0 8px">صندوق سريع لعدد محدود من اللاعبين أثناء الذروة.</p>
+ <button class="btn" type="button" id="flashClaimBtn" onclick="post('/api/flash-drop/claim')">اقتناص المكافأة</button>
  </div>
 
  <div class="card bal-hero" id="balCard">
@@ -112,6 +124,15 @@
  <div class="bar" style="margin-top:5px"><div class="fill" id="wdProgFill"></div></div>
  </div>
 
+ <div class="card compact" id="seasonCard">
+ <div class="row"><b>🏅 موسم الأسبوع</b><span class="muted" id="seasonLvl">المستوى 1</span></div>
+ <div class="bar" style="margin:7px 0"><div class="fill" id="seasonFill"></div></div>
+ <div class="row muted">
+ <span id="seasonXpTxt" dir="ltr">0/500 XP</span>
+ <button class="btn sec" type="button" id="seasonClaimBtn" onclick="post('/api/season/claim')" style="width:auto;min-height:32px;padding:2px 10px;font-size:11px">استلام</button>
+ </div>
+ </div>
+
  <div class="card" id="stageCard">
  <div class="row">
  <b id="stageTxt">المرحلة 1</b>
@@ -130,6 +151,23 @@
  <button class="btn sec" type="button" id="turboBtn" onclick="turbo()" style="margin-top:8px">🚀 توربو 30ث ×2 بإعلان</button>
  </div>
 
+ <div class="card compact" id="vaultCard">
+ <div class="row"><b>🏦 الخزنة اليومية (24س)</b><span class="muted" id="vaultStatus">فارغة</span></div>
+ <div class="grid2" style="margin-top:8px">
+ <input id="vaultAmt" type="number" min="100" step="50" placeholder="مبلغ الرهن"/>
+ <button class="btn sec" type="button" id="vaultLockBtn" onclick="lockVault()">رهن 24س</button>
+ </div>
+ <button class="btn" type="button" id="vaultClaimBtn" onclick="post('/api/vault/claim')" style="display:none;margin-top:6px">فك الخزنة واستلام الفائدة</button>
+ </div>
+
+ <div class="card compact" id="boostMarketCard">
+ <h3>🛒 سوق التعزيزات المؤقتة</h3>
+ <div class="grid2">
+ <button class="btn sec" type="button" onclick="post('/api/boost/buy',{type:'trade_2x_10m'})">📈 مضاعف تداول 10د</button>
+ <button class="btn sec" type="button" onclick="post('/api/boost/buy',{type:'fee_waiver_1'})">🎟️ إلغاء عمولة مرة</button>
+ </div>
+ </div>
+
  <div class="card compact">
  <div class="row"><b id="titleTxt">مبتدئ</b><span class="muted" id="xpTxt">مستوى 1</span></div>
  <div class="bar" style="margin:7px 0"><div class="fill" id="xpFill"></div></div>
@@ -143,6 +181,17 @@
  <p class="muted" id="missionTxt"></p>
  <p class="muted" id="eventsTxt">✨ البوت جاهز، ابدأ واربح</p>
  <div id="ledgerTxt" class="muted"></div>
+ <div id="bestMomentsTxt" class="muted" style="margin-top:6px"></div>
+ </div>
+
+ <div class="card compact" id="squadCard">
+ <div class="row"><b>🛡️ الفرق / الكلانات</b><span class="muted" id="squadPts">0 نقطة</span></div>
+ <div class="row" style="margin-top:8px">
+ <input id="squadCodeInput" type="text" placeholder="كود الفريق أو إنشاء جديد" style="flex:1;margin:0"/>
+ <button class="btn sec" type="button" onclick="squadAction('join')" style="width:auto;min-height:42px;padding:0 12px">انضمام</button>
+ <button class="btn" type="button" onclick="squadAction('create')" style="width:auto;min-height:42px;padding:0 12px">إنشاء</button>
+ </div>
+ <div id="squadMembers" class="muted" style="margin-top:8px"></div>
  </div>
 
  <div class="card compact">
@@ -249,6 +298,23 @@
  </div>
  </div>
 
+ <div class="card compact" id="riskCardBox">
+ <h3>🎲 بطاقة مخاطر اليوم</h3>
+ <p class="muted" id="riskCardDesc">اختر مكافأة مضمونة صغيرة أو مخاطرة أعلى بفرصة مضاعفة.</p>
+ <div class="grid2">
+ <button class="btn sec" type="button" id="riskSafeBtn" onclick="post('/api/risk-card/claim',{mode:'safe'})">🛡️ مضمونة</button>
+ <button class="btn" type="button" id="riskHighBtn" onclick="post('/api/risk-card/claim',{mode:'high'})">🔥 مخاطرة ×2</button>
+ </div>
+ </div>
+
+ <div class="card compact" id="coopCodeBox">
+ <h3>🤝 مهمة تعاونية بالرمز</h3>
+ <div class="row">
+ <input id="coopCodeInput" type="text" placeholder="أدخل كود المجموعة" style="flex:1;margin:0"/>
+ <button class="btn sec" type="button" onclick="post('/api/coop/join',{code:$('coopCodeInput')?.value?.trim()||''})" style="width:auto;min-height:42px;padding:0 14px">تفعيل</button>
+ </div>
+ </div>
+
  <div class="card">
  <h3>المهام اليومية</h3>
  <div class="task"><span>🃏 بطاقة حظ اليوم<br/><span class="muted">مكافأة يومية</span></span><button class="btn" type="button" id="luckBtn" onclick="post('/api/daily-luck-card/claim')">كشف</button></div>
@@ -297,6 +363,7 @@
  </div>
 
  <div class="card"><h3>🏆 الإنجازات</h3><div id="achs"></div></div>
+ <div class="card compact"><h3>🎖️ خزنة الألقاب</h3><div id="titlesVault" class="muted">تُفتح تلقائياً بالإنجازات والبطولات</div></div>
  </section>
 
  <!-- ===== التداول ===== -->
@@ -327,7 +394,7 @@
 
  <div class="row">
  <div>
- <div class="muted">رصيدك <b id="tradeBal">0</b></div>
+ <div class="muted">رصيدك <b id="tradeBal">0</b> · سلسلة <b id="tradeStreakBadge">0</b>🔥</div>
  <div id="price" style="font-size:22px;font-weight:900;transition:color .2s" dir="ltr">--</div>
  <div class="muted" id="payoutTxt" dir="ltr">العائد +80%</div>
  </div>
@@ -492,6 +559,11 @@
  <h3>الترتيب</h3>
  <button class="btn sec" type="button" onclick="leader()" style="width:auto">تحديث</button>
  </div>
+ <div class="grid3" style="margin:8px 0">
+ <button class="btn lb-tab" type="button" data-lb="balance" onclick="setLeaderTab('balance')" style="min-height:34px;padding:4px;font-size:11px">الأعلى</button>
+ <button class="btn sec lb-tab" type="button" data-lb="trader" onclick="setLeaderTab('trader')" style="min-height:34px;padding:4px;font-size:11px">متداول اليوم</button>
+ <button class="btn sec lb-tab" type="button" data-lb="refs" onclick="setLeaderTab('refs')" style="min-height:34px;padding:4px;font-size:11px">الأكثر دعوة</button>
+ </div>
  <div id="board"></div>
  </div>
  </section>
@@ -529,6 +601,6 @@
   });
 })();
 </script>
-<script src="/app.js?v=2131"></script>
+<script src="/app.js?v=2132"></script>
 </body>
 </html>
