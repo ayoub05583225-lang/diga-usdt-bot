@@ -1,14 +1,17 @@
 import glob
 import gzip
 import hashlib
+import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import sys
 import threading
 import time
+import traceback
 import urllib.request
 import uuid
+from datetime import datetime, timezone, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -19,6 +22,7 @@ from config import (
     BOT_USERNAME,
     CHANNEL2,
     CHANNEL_USERNAME,
+    DZ,
     GAME_TOPUP_PACKAGES,
     LEADERBOARD_CACHE_SEC,
     MIN_WITHDRAW,
@@ -29,6 +33,7 @@ from config import (
 )
 from db import (
     duo_serialize,
+    get_db_health,
     get_or_clean_duo,
     load_all_users,
     load_settings,
@@ -77,7 +82,7 @@ class ReusableThreadingHTTPServer(ThreadingHTTPServer):
 
 
 _LEADER_CACHE_LOCK = threading.Lock()
-_LEADER_CACHE = {}  # key -> (expires_at, payload)
+_LEADER_CACHE = {}
 
 
 def _body_hash(raw_bytes: bytes) -> str:
@@ -99,6 +104,28 @@ def _build_friends(users: dict, uid: str):
 def _optional_config(name: str, default):
     import config as cfg
     return getattr(cfg, name, default)
+
+
+def _today_earned_from_ledger(u: dict, t_str: str) -> int:
+    """
+    ✅ جديد: حساب أرباح اليوم فقط من السجل (ledger).
+    يُفلتر حسب التاريخ (بتوقيت الجزائر DZ).
+    """
+    total = 0
+    for x in (u.get("ledger") or []):
+        amt = int(x.get("amount") or 0)
+        if amt <= 0:
+            continue
+        try:
+            ts = int(x.get("at") or 0)
+            if ts <= 0:
+                continue
+            day = datetime.fromtimestamp(ts, tz=DZ).strftime("%Y-%m-%d")
+            if day == t_str:
+                total += amt
+        except Exception:
+            continue
+    return total
 
 
 def handle_post_route(h, path, body, tg, users, u, idem_key=""):
@@ -125,11 +152,8 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
         box_meta = box_info(u)
         spin_meta = spin_info(u)
         t_str = today_str()
-        today_earn = sum(
-            int(x.get("amount") or 0)
-            for x in (u.get("ledger") or [])
-            if int(x.get("amount") or 0) > 0
-        )
+        # ✅ الإصلاح الحرِج: نحسب أرباح اليوم فقط (وليس كل التاريخ)
+        today_earn = _today_earned_from_ledger(u, t_str)
 
         tournament = sorted(
             [
@@ -163,7 +187,8 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
             "dailyChallenge": challenge_info(u),
             "progressHints": {
                 "remainingToBox": max(0, 100 - int(box_meta.get("dailyTaps") or 0)),
-                "remainingToGoal": max(0, 500 - int(u.get("earnedToday") if u.get("earnedDate") == t_str else today_earn)),
+                # ✅ نستخدم today_earn من السجل (المُفلتر بالتاريخ) بدلاً من earnedToday
+                "remainingToGoal": max(0, 500 - today_earn),
                 "remainingToMilestone": max(0, 5 - int(spin_meta.get("milestoneProgress") or 0)),
             },
             "rank": rank_info(int(u.get("balance") or 0)),
@@ -217,8 +242,11 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _reset_request_ctx(self):
+        # ✅ تنقية X-Request-Id لمنع log injection
         incoming = (self.headers.get("X-Request-Id") or "").strip()
-        self.req_id = incoming[:40] if incoming else uuid.uuid4().hex[:12]
+        # نسمح فقط بأحرف آمنة (alphanum + -_)
+        sanitized = "".join(c for c in incoming if c.isalnum() or c in "-_")[:40]
+        self.req_id = sanitized if sanitized else uuid.uuid4().hex[:12]
         self._idem_cache_key = ""
         return self.req_id
 
@@ -226,6 +254,22 @@ class Handler(BaseHTTPRequestHandler):
         if not self.req_id:
             return self._reset_request_ctx()
         return self.req_id
+
+    def _read_body_safely(self, max_bytes):
+        """
+        ✅ جديد: قراءة الجسم بأمان مع رفض 413 عند تجاوز الحد.
+        ترجع: (raw_bytes, None) عند النجاح، أو (None, error_code) عند الفشل.
+        """
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except Exception:
+            length = 0
+        if length < 0:
+            return None, "invalid_content_length"
+        if length > max_bytes:
+            return None, "payload_too_large"
+        raw = self.rfile.read(length) if length else b""
+        return raw, None
 
     def send_json(self, code, payload):
         req_id = self._ensure_req_id()
@@ -242,6 +286,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(raw) > 1024 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
                 raw = gzip.compress(raw, 6)
                 self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
@@ -267,7 +312,18 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
 
         if path == "/healthz":
-            self.send_json(200, {"ok": True, "service": "diga", "ts": int(time.time())})
+            # ✅ الإصلاح: نعرض حالة DB الحقيقية
+            db_health = {}
+            try:
+                db_health = get_db_health()
+            except Exception:
+                pass
+            self.send_json(200, {
+                "ok": True,
+                "service": "diga",
+                "ts": int(time.time()),
+                "db": db_health,
+            })
             return
 
         if path == "/api/duo/status":
@@ -275,8 +331,11 @@ class Handler(BaseHTTPRequestHandler):
             if not tg:
                 self.send_json(401, {"ok": False, "error": "unauthorized"})
                 return
-            ch = get_or_clean_duo(tg["id"])
-            self.send_json(200, {"ok": True, **duo_serialize(tg["id"], ch)})
+            # ✅ الإصلاح: نستخدم user_lock
+            with user_lock(tg["id"]):
+                ch = get_or_clean_duo(tg["id"])
+                payload = {"ok": True, **duo_serialize(tg["id"], ch)}
+            self.send_json(200, payload)
             return
 
         if path == "/landing":
@@ -349,11 +408,16 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
 
         if path == "/api/telegram-webhook":
-            try:
-                length = max(0, min(2 * 1024 * 1024, int(self.headers.get("Content-Length", "0"))))
-            except Exception:
-                length = 0
-            raw_body = self.rfile.read(length) if length else b""
+            # ✅ الإصلاح: نتحقق من WEBHOOK_SECRET قبل معالجة الـ webhook
+            if WEBHOOK_SECRET:
+                incoming_secret = self.headers.get("X-Telegram-Bot-Api-Secret-Token") or ""
+                if not hmac.compare_digest(incoming_secret, WEBHOOK_SECRET):
+                    self.send_json(403, {"ok": False, "error": "forbidden"})
+                    return
+            raw_body, err = self._read_body_safely(2 * 1024 * 1024)
+            if err:
+                self.send_json(413, {"ok": False, "error": err})
+                return
             handle_webhook(self, self.headers, raw_body)
             return
 
@@ -366,11 +430,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(429, {"ok": False, "error": "rate_limited", "message": "⏳ تمهل قليلاً، حاول بعد ثوانٍ"})
             return
 
-        try:
-            length = max(0, min(REQUEST_BODY_MAX_BYTES, int(self.headers.get("Content-Length", "0"))))
-        except Exception:
-            length = 0
-        raw_body = self.rfile.read(length) if length else b""
+        # ✅ الإصلاح: نرفض 413 إذا تجاوز الحد بدلاً من القراءة المبتورة
+        raw_body, err = self._read_body_safely(REQUEST_BODY_MAX_BYTES)
+        if err:
+            if err == "payload_too_large":
+                self.send_json(413, {"ok": False, "error": "payload_too_large", "message": "الطلب كبير جداً"})
+            else:
+                self.send_json(400, {"ok": False, "error": err})
+            return
         digest = _body_hash(raw_body)
 
         idem_key = str(self.headers.get("X-Idempotency-Key") or "").strip()[:80]
@@ -411,7 +478,9 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 self.send_json(404, {"ok": False, "error": "not_found"})
         except Exception as exc:
+            # ✅ الإصلاح: نطبع traceback كامل للتشخيص
             print(f"[DiGa][ERR] req={self.req_id} path={path} uid={tg['id']} err={type(exc).__name__}: {exc}")
+            traceback.print_exc()
             self.send_json(500, {"ok": False, "error": "internal_error", "message": "حدث خطأ غير متوقع، حاول مرة أخرى"})
 
     def send_and_cache(self, idem_key, uid, payload):
@@ -468,7 +537,12 @@ def setup_webhook():
     if not BOT_TOKEN or not base:
         return
     try:
-        payload = {"url": base + "/api/telegram-webhook", "allowed_updates": ["message", "pre_checkout_query"]}
+        # ✅ ملاحظة: pre_checkout_query للتحقق قبل الدفع، message لاستقبال successful_payment
+        # إذا كانت المدفوعات عبر Stars لا تُعالج، راجع handle_webhook في routes_admin.py
+        payload = {
+            "url": base + "/api/telegram-webhook",
+            "allowed_updates": ["message", "pre_checkout_query"],
+        }
         if WEBHOOK_SECRET:
             payload["secret_token"] = WEBHOOK_SECRET
         data = json.dumps(payload).encode("utf-8")
@@ -487,5 +561,7 @@ def setup_webhook():
 if __name__ == "__main__":
     admins_count = len(ADMIN_IDS) or (1 if ADMIN_ID else 0)
     print(f"[DiGa] port={PORT} supabase={'ON' if supa_on() else 'OFF'} admins={admins_count}")
+    if not WEBHOOK_SECRET:
+        print("[DiGa][WARN] WEBHOOK_SECRET غير مضبوط! أي شخص يمكنه إرسال webhook مزيف.")
     threading.Thread(target=setup_webhook, daemon=True).start()
     ReusableThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
