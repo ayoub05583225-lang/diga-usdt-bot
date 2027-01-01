@@ -339,6 +339,17 @@ class Handler(BaseHTTPRequestHandler):
             self._send_bytes(200, "text/html; charset=utf-8",
                              html.encode("utf-8"), "public, max-age=300")
             return
+        if path in ("/style.css", "/app.js"):
+            here = os.path.dirname(os.path.abspath(__file__))
+            fp = os.path.join(here, path.lstrip("/"))
+            if not os.path.exists(fp):
+                self.send_json(404, {"ok": False, "error": "static_not_found"})
+            else:
+                with open(fp, "rb") as f:
+                    raw = f.read()
+                ctype = "text/css; charset=utf-8" if path.endswith(".css") else "application/javascript; charset=utf-8"
+                self._send_bytes(200, ctype, raw, "no-cache", gzip_ok=True)
+            return
         if path in ("/", "/index.html"):
             raw = _index_bytes()
             if raw is None:
