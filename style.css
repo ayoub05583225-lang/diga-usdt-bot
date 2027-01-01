@@ -336,12 +336,12 @@ button:disabled {
   border: 1px solid var(--border);
 }
 
-.req-ok {
+.ok-chip, .req-ok {
   border-color: color-mix(in srgb, var(--ok) 55%, transparent);
   color: var(--ok);
 }
 
-.req-pending {
+.warn-chip, .req-pending {
   border-color: color-mix(in srgb, var(--warn) 45%, transparent);
   color: var(--warn);
 }
@@ -359,6 +359,13 @@ button:disabled {
   font-size: 12px;
   font-weight: 700;
 }
+
+.card .ticker {
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.card .ticker::-webkit-scrollbar { display: none; }
 
 .bal {
   font-size: clamp(32px, 8.5vw, 44px);
@@ -565,13 +572,33 @@ button:disabled {
   background: var(--surface-2);
   border: 1px solid var(--accent);
 }
+.sticky-trade.active { display: flex; }
 
 .assetPills {
   display: flex;
   gap: 6px;
   overflow-x: auto;
+  scrollbar-width: none;
   padding-bottom: 6px;
   margin-bottom: 8px;
+}
+.assetPills::-webkit-scrollbar { display: none; }
+
+.assetPills button {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  background: rgba(15, 18, 38, 0.88);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.assetPills button.on {
+  color: #fff;
+  border-color: var(--accent);
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
 }
 
 #chart, #curve {
@@ -614,6 +641,14 @@ button:disabled {
 }
 .risk-fill { height: 100%; width: 0%; background: var(--ok); }
 
+#payoutTxt,
+#riskTxt,
+.dur-btn small {
+  unicode-bidi: isolate;
+  direction: ltr;
+  display: inline-block;
+}
+
 .dur-row, .trade-cta {
   display: grid;
   gap: 8px;
@@ -621,6 +656,20 @@ button:disabled {
 }
 .dur-row { grid-template-columns: repeat(3, 1fr); }
 .trade-cta { grid-template-columns: repeat(2, 1fr); }
+
+.dur-btn {
+  border: 1px solid var(--border) !important;
+  background: rgba(15, 18, 38, 0.88) !important;
+  color: var(--text) !important;
+  border-radius: 14px;
+  padding: 10px 8px;
+  font-weight: 900;
+}
+.dur-btn:not(.sec) {
+  border-color: var(--accent) !important;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-2) 75%, transparent), color-mix(in srgb, var(--accent) 55%, transparent)) !important;
+  color: #fff !important;
+}
 
 .trade-cta-dock {
   position: sticky;
@@ -743,15 +792,15 @@ button:disabled {
 
 #randomBox {
   position: fixed;
-  left: 14px;
-  bottom: 94px;
+  left: 12px;
+  bottom: 156px;
   z-index: 35;
-  width: 46px;
-  height: 46px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   border: 1px solid var(--accent);
   background: linear-gradient(135deg, var(--accent-2), var(--accent));
-  font-size: 20px;
+  font-size: 18px;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
 }
 
@@ -845,61 +894,3 @@ button:disabled {
     transition-duration: 0.01ms !important;
   }
 }
-/* إصلاح أزرار الأصول والمدد لتكون داكنة ومتناسقة */
-.assetPills button {
-  flex: 0 0 auto;
-  border: 1px solid var(--border);
-  background: rgba(15, 18, 38, 0.85);
-  color: var(--text);
-  border-radius: 12px;
-  padding: 8px 12px;
-  font-size: 12px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-.assetPills button.on {
-  color: #fff;
-  border-color: var(--accent);
-  background: linear-gradient(135deg, var(--accent-2), var(--accent));
-}
-
-.dur-btn {
-  border: 1px solid var(--border) !important;
-  background: rgba(15, 18, 38, 0.88) !important;
-  color: var(--text) !important;
-  border-radius: 14px;
-  padding: 10px 8px;
-  font-weight: 900;
-}
-.dur-btn:not(.sec) {
-  border-color: var(--accent) !important;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-2) 75%, transparent), color-mix(in srgb, var(--accent) 55%, transparent)) !important;
-  color: #fff !important;
-}
-
-/* إصلاح اتجاه النسب والأرقام */
-#payoutTxt,
-#riskTxt,
-.dur-btn small {
-  unicode-bidi: isolate;
-  direction: ltr;
-  display: inline-block;
-}
-
-/* إبعاد زر الصندوق العائم عن أزرار المدد والتنقل */
-#randomBox {
-  bottom: 156px;
-  left: 12px;
-  width: 42px;
-  height: 42px;
-  font-size: 18px;
-}
-
-/* تحسين شريط الأسعار داخل التداول */
-.card .ticker {
-  overflow-x: auto;
-  scrollbar-width: none;
-  white-space: nowrap;
-}
-.card .ticker::-webkit-scrollbar { display: none; }
-
