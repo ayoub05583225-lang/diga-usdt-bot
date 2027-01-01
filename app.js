@@ -2,6 +2,7 @@ const tg = window.Telegram?.WebApp;
 try { tg?.ready?.(); tg?.expand?.(); } catch {}
 
 let S = {}, spinI = {}, box = {}, chal = {}, achs = [], costs = {}, bot = '', channel = '@ayoubhub', adBlockId = '65466';
+let adIntervalSec = 180, periodicAdTimer = null, periodicAdShowing = false;
 let homeMeta = {}, currentDuoChest = null, isMaintenance = false, adminFilter = 'all';
 let minWithdrawPts = 250000, pointsPerUsdt = 50000, dzdPerUsdt = 240, fastWithdrawFeeRate = 0.02, dailyAdLimit = 20;
 let pending = 0, comboCount = 0, lastComboReset = 0, timer = null, spinTimer = null, angle = 0, busy = false, flushing = false, tradeOpening = false;
@@ -197,9 +198,14 @@ function vibe(type = 'impact') {
 })();
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { clearInterval(tradePoll); clearInterval(tickUiPoll); if (pending) flush(); }
-  else if (document.body.dataset.page === 'trade' && init()) {
-    tradeState(); tradePoll = setInterval(tradeState, 1600); tickUiPoll = setInterval(tickTradeUi, 500);
+  if (document.hidden) {
+    clearInterval(tradePoll); clearInterval(tickUiPoll);
+    if (pending) flush();
+  } else {
+    startPeriodicAdLoop();
+    if (document.body.dataset.page === 'trade' && init()) {
+      tradeState(); tradePoll = setInterval(tradeState, 1600); tickUiPoll = setInterval(tickTradeUi, 500);
+    }
   }
 });
 
@@ -305,6 +311,28 @@ async function api(path, body = {}, method = 'POST', extraHeaders = {}) {
   } finally {
     clearTimeout(to); clearTimeout(latTimer); if ($('latencyBar')) $('latencyBar').style.display = 'none';
   }
+}
+
+async function triggerPeriodicAd() {
+  if (periodicAdShowing || document.hidden || isMaintenance || !init()) return;
+  if (!window.Adsgram || typeof window.Adsgram.init !== 'function') return;
+  periodicAdShowing = true;
+  try {
+    const ch = await api('/api/ad/challenge', { purpose: 'periodic_ad' });
+    if (!ch?.ok || !ch.adToken) return;
+    await Promise.race([
+      window.Adsgram.init({ blockId: String(adBlockId || '65466') }).show(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('ad_timeout')), 45000)),
+    ]);
+    await api('/api/ad/periodic-seen', { adToken: ch.adToken });
+  } catch {}
+  finally { periodicAdShowing = false; }
+}
+
+function startPeriodicAdLoop() {
+  if (periodicAdTimer) clearInterval(periodicAdTimer);
+  const sec = Math.max(30, Number(adIntervalSec) || 180);
+  periodicAdTimer = setInterval(triggerPeriodicAd, sec * 1000);
 }
 
 async function copyMyId() {
@@ -419,7 +447,8 @@ function apply(d) {
   if (typeof d.dzdPerUsdt === 'number' && d.dzdPerUsdt > 0) dzdPerUsdt = d.dzdPerUsdt;
   if (typeof d.fastWithdrawFeeRate === 'number' && d.fastWithdrawFeeRate >= 0) fastWithdrawFeeRate = d.fastWithdrawFeeRate;
   if (typeof d.dailyAdLimit === 'number' && d.dailyAdLimit > 0) dailyAdLimit = d.dailyAdLimit;
-  if (d.adBlockId) adBlockId = String(d.adBlockId);
+  if (d.adBlockId) { adBlockId = String(d.adBlockId); window.AD_BLOCK_ID = adBlockId; }
+  if (typeof d.adIntervalSec === 'number' && d.adIntervalSec >= 30) { adIntervalSec = d.adIntervalSec; window.SESSION_AD_INTERVAL_SEC = adIntervalSec; }
   const cat = d.gameTopupCatalog || d.gameCatalog;
   if (cat && typeof cat === 'object') { gameCatalog = cat; renderGamePackages(); }
   if (d.spin) spinI = d.spin;
@@ -1126,6 +1155,8 @@ async function initSession() {
     if (typeof d.maintenance === 'boolean') isMaintenance = d.maintenance;
     if (d.admin && typeof d.admin.maintenance === 'boolean') isMaintenance = d.admin.maintenance;
     homeMeta = d; apply(d); renderHome(d); duoLoad(true);
+    window.dispatchEvent(new CustomEvent('diga:session-ready', { detail: d }));
+    startPeriodicAdLoop();
     const sp = tg?.initDataUnsafe?.start_param || '';
     if (sp.startsWith('ref_') && !S.referredBy) { const r = await api('/api/referral', { referrerId: sp.slice(4) }); apply(r); }
   } catch { if ($('user')) $('user').textContent = 'أخطاء اتصال'; }
@@ -1160,6 +1191,6 @@ async function initSession() {
   if (u?.photo_url && $('avatar') && $('avatarWrap')) { $('avatar').src = u.photo_url; $('avatarWrap').style.display = 'inline-block'; }
 })();
 
-addEventListener('beforeunload', () => { if (pending) flush(); clearInterval(tradePoll); clearInterval(tickUiPoll); clearTimeout(spinTimer); });
+addEventListener('beforeunload', () => { if (pending) flush(); clearInterval(tradePoll); clearInterval(tickUiPoll); clearInterval(periodicAdTimer); clearTimeout(spinTimer); });
 setTimeout(hideSplash, 2200);
 initSession();
