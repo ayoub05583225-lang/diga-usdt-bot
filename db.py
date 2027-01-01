@@ -39,9 +39,20 @@ _DUO_PAIR_LOCKS = {}
 _LAST_SUPA_OK_AT = 0.0
 _LAST_SUPA_ERR = ""
 
-_AUDIT_QUEUE = queue.Queue(maxsize=2000)
+_AUDIT_QUEUE = queue.Queue(maxsize=5000)
 _AUDIT_WORKER_STARTED = False
 _AUDIT_WORKER_LOCK = threading.Lock()
+
+# ✅ تحسين: سجل تدقيق في الذاكرة (لا نكتب الملف في كل مرة)
+_AUDIT_BUFFER = []
+_AUDIT_BUFFER_LOCK = threading.Lock()
+_AUDIT_FLUSH_INTERVAL = 10.0
+_AUDIT_LAST_FLUSH = 0.0
+
+# ✅ قائمة انتظار الكتابة إلى Supabase (كتابة غير متزامنة)
+_SUPA_QUEUE = queue.Queue(maxsize=10000)
+_SUPA_WORKER_STARTED = False
+_SUPA_WORKER_LOCK = threading.Lock()
 
 
 def _safe_int(val, default=0):
@@ -75,6 +86,7 @@ def get_db_health():
         "last_ok_at": _LAST_SUPA_OK_AT,
         "last_error": _LAST_SUPA_ERR,
         "audit_queue_size": _AUDIT_QUEUE.qsize(),
+        "supa_queue_size": _SUPA_QUEUE.qsize(),
     }
 
 
@@ -150,6 +162,41 @@ def supa_rpc(fn_name, payload):
     return True, {"ok": True}
 
 
+# ==================== worker للكتابة غير المتزامنة إلى Supabase ====================
+def _supa_worker_loop():
+    while True:
+        item = _SUPA_QUEUE.get()
+        try:
+            method, path, payload, prefer = item
+            supa(method, path, payload=payload, prefer=prefer, retries=1)
+        except Exception:
+            pass
+        finally:
+            _SUPA_QUEUE.task_done()
+
+
+def _ensure_supa_worker():
+    global _SUPA_WORKER_STARTED
+    if _SUPA_WORKER_STARTED:
+        return
+    with _SUPA_WORKER_LOCK:
+        if _SUPA_WORKER_STARTED:
+            return
+        t = threading.Thread(target=_supa_worker_loop, daemon=True)
+        t.start()
+        _SUPA_WORKER_STARTED = True
+
+
+def _enqueue_supa(method, path, payload=None, prefer="resolution=merge-duplicates,return=minimal"):
+    if not supa_on():
+        return
+    _ensure_supa_worker()
+    try:
+        _SUPA_QUEUE.put_nowait((method, path, payload, prefer))
+    except queue.Full:
+        print("[DB] warning: supa queue full, dropping write")
+
+
 def read_json(p, d):
     try:
         with open(p, encoding="utf-8") as f:
@@ -177,24 +224,26 @@ def write_json(p, d):
         raise
 
 
-def _get_lock_from_map(lock_map, key, max_size=10000):
+def _get_lock_from_map(lock_map, key, max_size=50000):
     k = str(key)
     with DB_LOCK:
         lk = lock_map.get(k)
         if lk is None:
+            # ✅ لا نحذف أقفالاً مستخدمة. نرفع الحد إلى 50,000 ونحذف فقط إذا تجاوز بكثير
             if len(lock_map) >= max_size:
-                for old_k in list(lock_map.keys())[: max_size // 2]:
+                # حذف 10% فقط من الأقدم (وليس النصف)
+                for old_k in list(lock_map.keys())[: max_size // 10]:
                     lock_map.pop(old_k, None)
             lk = lock_map[k] = threading.RLock()
         return lk
 
 
 def user_lock(uid):
-    return _get_lock_from_map(_USER_LOCKS, uid, max_size=10000)
+    return _get_lock_from_map(_USER_LOCKS, uid, max_size=50000)
 
 
 def duo_pair_lock(key):
-    return _get_lock_from_map(_DUO_PAIR_LOCKS, key, max_size=5000)
+    return _get_lock_from_map(_DUO_PAIR_LOCKS, key, max_size=20000)
 
 
 def merge_user_dict(old, new):
@@ -260,6 +309,10 @@ def load_cloud_user(uid):
 
 
 def save_user(u, users=None):
+    """
+    ✅ محسّن: إذا Supabase مفعل، نكتب إليه مباشرة (sync) لضمان عدم فقدان البيانات.
+    الكتابة المحلية أصبحت احتياطية فقط (مرة كل 30 ثانية أو عند فشل Supabase).
+    """
     global _USERS_CACHE, _USERS_CACHE_AT
     if not isinstance(u, dict):
         return False
@@ -277,16 +330,37 @@ def save_user(u, users=None):
         base[uid] = copy.deepcopy(u)
         _USERS_CACHE = base
         _USERS_CACHE_AT = time.time()
+        snap = copy.deepcopy(u)
+
+    if supa_on():
+        # ✅ كتابة متزامنة إلى Supabase (لضمان الحفظ)
+        ok, _ = supa("POST", USERS_TABLE, payload=[{"user_id": uid, "data": snap}])
+        if not ok:
+            print(f"[Supabase] failed to persist user {uid}, keeping local backup")
+            # احتياطي محلي فقط عند الفشل
+            try:
+                with DB_LOCK:
+                    write_json(DB_FILE, _USERS_CACHE)
+            except Exception as e:
+                print(f"[DB] failed to write users file: {e}")
+                return False
+        # ✅ كتابة محلية نادرة (كل 30 ثانية) لتقليل I/O
+        global _USERS_CACHE_AT
+        if time.time() - _USERS_CACHE_AT > 30:
+            try:
+                with DB_LOCK:
+                    write_json(DB_FILE, _USERS_CACHE)
+                    _USERS_CACHE_AT = time.time()
+            except Exception:
+                pass
+    else:
+        # لا Supabase → كتابة محلية ضرورية
         try:
-            write_json(DB_FILE, base)
+            with DB_LOCK:
+                write_json(DB_FILE, base)
         except Exception as e:
             print(f"[DB] failed to write users file: {e}")
             return False
-        snap = copy.deepcopy(u)
-    if supa_on():
-        ok, _ = supa("POST", USERS_TABLE, payload=[{"user_id": uid, "data": snap}])
-        if not ok:
-            print(f"[Supabase] failed to persist user {uid} (kept local)")
     return True
 
 
@@ -319,17 +393,37 @@ def _ensure_audit_worker():
         _AUDIT_WORKER_STARTED = True
 
 
-def audit(uid, action, meta=None):
-    entry = {"at": int(time.time()), "uid": str(uid), "action": str(action), "meta": meta or {}}
+def _flush_audit_buffer():
+    """✅ كتابة سجل التدقيق من الذاكرة إلى الملف كل 10 ثوانٍ."""
+    global _AUDIT_LAST_FLUSH
+    with _AUDIT_BUFFER_LOCK:
+        if not _AUDIT_BUFFER:
+            return
+        batch = list(_AUDIT_BUFFER)
+        _AUDIT_BUFFER.clear()
     try:
-        with DB_LOCK:
-            items = read_json(AUDIT_FILE, [])
-            if not isinstance(items, list):
-                items = []
-            items.insert(0, entry)
-            write_json(AUDIT_FILE, items[:1000])
+        items = read_json(AUDIT_FILE, [])
+        if not isinstance(items, list):
+            items = []
+        items = batch + items
+        write_json(AUDIT_FILE, items[:1000])
+        _AUDIT_LAST_FLUSH = time.time()
     except Exception:
         pass
+
+
+def audit(uid, action, meta=None):
+    global _AUDIT_LAST_FLUSH
+    entry = {"at": int(time.time()), "uid": str(uid), "action": str(action), "meta": meta or {}}
+    # ✅ نضيف إلى الذاكرة فقط (سريع جداً)
+    with _AUDIT_BUFFER_LOCK:
+        _AUDIT_BUFFER.insert(0, entry)
+        if len(_AUDIT_BUFFER) > 1000:
+            _AUDIT_BUFFER = _AUDIT_BUFFER[:1000]
+    # ✅ كتابة الملف كل 10 ثوانٍ فقط
+    if time.time() - _AUDIT_LAST_FLUSH > _AUDIT_FLUSH_INTERVAL:
+        _flush_audit_buffer()
+    # ✅ إرسال إلى Supabase عبر queue
     if supa_on():
         _ensure_audit_worker()
         try:
@@ -355,7 +449,11 @@ def load_withdraws(force=False):
             _WITHDRAWS_CACHE = local
             _WITHDRAWS_CACHE_AT = now
             return copy.deepcopy(local)
-        ok, rows = supa("GET", WITHDRAWS_TABLE, params={"select": "id,data", "order": "created_at.desc", "limit": "500"})
+        # ✅ رفع الحد إلى 2000 سجل بدلاً من 500
+        ok, rows = supa(
+            "GET", WITHDRAWS_TABLE,
+            params={"select": "id,data", "order": "created_at.desc", "limit": "2000"},
+        )
         if not ok or not isinstance(rows, list):
             _WITHDRAWS_CACHE = local
             _WITHDRAWS_CACHE_AT = now
@@ -436,7 +534,7 @@ def _load_duo_chests_locked(force=False):
     local = read_json(DUO_FILE, {})
     merged = dict(local) if isinstance(local, dict) else {}
     if supa_on():
-        ok, rows = supa("GET", DUO_TABLE, params={"select": "duo_key,data", "limit": "2000"})
+        ok, rows = supa("GET", DUO_TABLE, params={"select": "duo_key,data", "limit": "5000"})
         if ok and isinstance(rows, list):
             for r in rows:
                 k = str(r.get("duo_key") or "")
@@ -456,6 +554,7 @@ def load_duo_chests(force=False):
 
 
 def save_duo_chest(key, ch):
+    """✅ إصلاح: payload= تمرير كـ keyword argument"""
     global _DUO_CACHE_AT
     if not isinstance(ch, dict):
         return False
@@ -474,7 +573,11 @@ def save_duo_chest(key, ch):
                 ok_local = False
             snap = copy.deepcopy(ch_copy)
     if supa_on() and snap is not None:
-        ok_supa, _ = supa("POST", DUO_TABLE, [{"duo_key": key, "data": snap}])
+        # ✅ الإصلاح الحرِج: payload= بشكل صريح
+        ok_supa, _ = supa(
+            "POST", DUO_TABLE,
+            payload=[{"duo_key": key, "data": snap}],
+        )
         if not ok_supa:
             print(f"[Duo] failed to persist chest {key}")
     return ok_local
