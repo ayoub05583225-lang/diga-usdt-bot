@@ -63,6 +63,12 @@ def _body_hash(raw_bytes):
     return hashlib.sha256(raw_bytes or b"{}").hexdigest()[:16]
 
 
+def _public_user(u):
+    if not isinstance(u, dict):
+        return {}
+    return {k: v for k, v in u.items() if k not in ("device", "withdraws")}
+
+
 def _build_friends(users, uid):
     return [
         {"name": display_user(x, str(x.get("user_id") or "")),
@@ -90,7 +96,6 @@ def _today_earned_from_ledger(u, t_str):
 
 
 def _global_stats(users, now_ts):
-    """online + tournament يتحسبو مرة كل 15 ثانية، ماشي مع كل session."""
     with _STATS_LOCK:
         if now_ts - _STATS_CACHE["at"] < 15:
             return _STATS_CACHE["online"], list(_STATS_CACHE["tournament"])
@@ -129,7 +134,7 @@ def _session_payload(h, uid, users, u):
         "requestId": getattr(h, "req_id", ""),
         "serverTime": now_ts,
         "friends": _build_friends(users, uid),
-        "user": u,
+        "user": _public_user(u),
         "balance": bal,
         "botUsername": BOT_USERNAME,
         "channel": CHANNEL_USERNAME,
@@ -222,7 +227,6 @@ def _index_bytes():
 
 
 def _resolve_static_file(req_path):
-    """خدمة آمنة لملفات الواجهة المقسمة داخل static/ أو public/."""
     here = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
     rel = req_path.lstrip("/")
     for folder in ("static", "public"):
@@ -494,9 +498,10 @@ class Handler(BaseHTTPRequestHandler):
     def _state_payload(self, u, users=None):
         bal = _safe_int(u.get("balance"))
         p = {
-            "ok": True, "requestId": self._ensure_req_id(), "user": u,
-            "balance": bal, "rank": rank_info(bal), "spin": spin_info(u),
-            "mysteryBox": box_info(u), "dailyChallenge": challenge_info(u),
+            "ok": True, "requestId": self._ensure_req_id(),
+            "user": _public_user(u), "balance": bal, "rank": rank_info(bal),
+            "spin": spin_info(u), "mysteryBox": box_info(u),
+            "dailyChallenge": challenge_info(u),
             "achievements": achievements(u), "upgradeCosts": upgrade_costs(u),
             "nextCheckinReward": next_checkin(u), "level": level_info(u),
             "league": league_info(u), "badges": badges_info(u),
