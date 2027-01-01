@@ -74,6 +74,7 @@ WEBHOOK_URL = (
     or os.environ.get("RENDER_EXTERNAL_URL", "").strip()
 ).rstrip("/")
 ADSGRAM_BLOCK_ID = os.environ.get("ADSGRAM_BLOCK_ID", "65466").strip() or "65466"
+AD_INTERVAL_SEC = _env_int("AD_INTERVAL_SEC", 180, 30, 3600)
 PORT = _env_int("PORT", 10000, 1, 65535)
 
 # ==================== ملفات التخزين المحلي (احتياطي فقط) ====================
@@ -119,7 +120,7 @@ def is_admin(user_id) -> bool:
 # ==================== شروط السحب ====================
 POINTS_PER_USDT = _env_int("POINTS_PER_USDT", 50000, 1)
 DZD_PER_USDT = _env_int("DZD_PER_USDT", 240, 1)
-MIN_WITHDRAW_USDT = 5
+MIN_WITHDRAW_USDT = _env_int("MIN_WITHDRAW_USDT", 5, 1)
 MIN_WITHDRAW = _env_int("MIN_WITHDRAW", MIN_WITHDRAW_USDT * POINTS_PER_USDT, 1)
 MIN_ADS_FOR_WITHDRAW = _env_int("MIN_ADS_FOR_WITHDRAW", 50, 0)
 MIN_REFS_FOR_WITHDRAW = _env_int("MIN_REFS_FOR_WITHDRAW", 5, 0)
@@ -238,6 +239,9 @@ MAX_OPEN_TRADES = _env_int("MAX_OPEN_TRADES", 3, 1, 10)
 
 THEMES = {
     "holo": {"name": "هولوغرام", "price": 0},
+    "gold": {"name": "ذهبي ملكي", "price": 400},
+    "trade": {"name": "تداول احترافي", "price": 600},
+    "arcade": {"name": "أركيد نيون", "price": 700},
     "nebula": {"name": "سديم وردي", "price": 500},
     "matrix": {"name": "ماتريكس", "price": 800},
     "solar": {"name": "شمسي فاتح", "price": 1200},
