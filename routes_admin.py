@@ -87,7 +87,7 @@ def _process_stars_payment(pay, from_u):
                 prev = _safe_int(buyer.get("balance"))
                 buyer["balance"] = prev + pts_val
                 log_move(buyer, pts_val, "شراء بالنجوم")
-                if not save_user(buyer, users):
+                if not save_user(buyer, users, sync=True):
                     buyer["balance"] = prev
                     return "failed"
                 audit(uid2, "stars_paid",
@@ -285,13 +285,6 @@ def _request_withdraw(h, uid, users, u, body, now_ts, idem_key):
         h.fail(u, "refs_requirement_not_met",
                {"requiredRefs": MIN_REFS_FOR_WITHDRAW})
         return True
-    pending = [w for w in load_withdraws()
-               if str(w.get("user_id")) == uid
-               and w.get("status") in (None, "pending", "قيد المراجعة")
-               and w.get("kind") != "game_topup"]
-    if pending:
-        h.fail(u, "withdraw_pending")
-        return True
     fee = int(amount * FAST_WITHDRAW_FEE_RATE) if body.get("fast") else 0
     net_amount = max(0, amount - fee)
     withdraw_id = f"wd_{uuid.uuid4().hex}"
@@ -308,43 +301,48 @@ def _request_withdraw(h, uid, users, u, body, now_ts, idem_key):
         "status": "pending", "created_at": now_ts,
     }
     with user_lock(uid):
-        prev_bal = _safe_int(u.get("balance"))
-        if prev_bal < amount:
-            h.fail(u, "invalid_amount_or_balance")
-            return True
-        prev_ledger = copy.deepcopy(u.get("ledger") or [])
-        if supa_on():
-            ok_rpc, rpc_res = supa_rpc("request_withdraw_rpc", {
-                "p_withdraw_id": withdraw_id, "p_user_id": uid,
-                "p_amount": int(amount), "p_method": method,
-                "p_address": wallet, "p_idempotency_key": idem_rpc,
-            })
-            rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
-            if not ok_rpc or not rpc_data.get("ok"):
-                err_msg = rpc_data.get("error") or "withdraw_rpc_failed"
-                _notify_admins(f"withdraw RPC failed: {withdraw_id} | {err_msg}")
-                h.fail(u, err_msg)
+        with WITHDRAW_LOCK:
+            pending = [w for w in load_withdraws()
+                       if str(w.get("user_id")) == uid
+                       and w.get("status") in (None, "pending", "قيد المراجعة")
+                       and w.get("kind") != "game_topup"]
+            if pending:
+                h.fail(u, "withdraw_pending")
                 return True
-            u["balance"] = _safe_int(rpc_data.get("balance"),
-                                     max(0, prev_bal - amount))
-            log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
-            save_user(u, users, sync=False)
-            with WITHDRAW_LOCK:
-                save_withdraw(item)
-        else:
-            u["balance"] = prev_bal - amount
-            log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
-            with WITHDRAW_LOCK:
-                saved = save_withdraw(item)
-            if not saved or not save_user(u, users):
-                u["balance"] = prev_bal
-                u["ledger"] = prev_ledger
-                item["status"] = "cancelled"
-                with WITHDRAW_LOCK:
-                    save_withdraw(item)
+            prev_bal = _safe_int(u.get("balance"))
+            if prev_bal < amount:
+                h.fail(u, "invalid_amount_or_balance")
+                return True
+            prev_ledger = copy.deepcopy(u.get("ledger") or [])
+            if supa_on():
+                ok_rpc, rpc_res = supa_rpc("request_withdraw_rpc", {
+                    "p_withdraw_id": withdraw_id, "p_user_id": uid,
+                    "p_amount": int(amount), "p_method": method,
+                    "p_address": wallet, "p_idempotency_key": idem_rpc,
+                })
+                rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
+                if not ok_rpc or not rpc_data.get("ok"):
+                    err_msg = rpc_data.get("error") or "withdraw_rpc_failed"
+                    _notify_admins(f"withdraw RPC failed: {withdraw_id} | {err_msg}")
+                    h.fail(u, err_msg)
+                    return True
+                u["balance"] = _safe_int(rpc_data.get("balance"),
+                                         max(0, prev_bal - amount))
+                log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
                 save_user(u, users, sync=False)
-                h.fail(u, "withdraw_save_failed")
-                return True
+                save_withdraw(item)
+            else:
+                u["balance"] = prev_bal - amount
+                log_move(u, -amount, "سحب" + (" سريع" if fee else ""))
+                saved = save_withdraw(item)
+                if not saved or not save_user(u, users):
+                    u["balance"] = prev_bal
+                    u["ledger"] = prev_ledger
+                    item["status"] = "cancelled"
+                    save_withdraw(item)
+                    save_user(u, users, sync=False)
+                    h.fail(u, "withdraw_save_failed")
+                    return True
     audit(uid, "withdraw_request",
           {"id": item["id"], "amount": amount, "fee": fee, "method": method})
     threading.Thread(
@@ -399,7 +397,7 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
             try:
                 for idx, t in enumerate(targets):
                     try:
-                        tg_send(t, text)
+                        tg_send(t, text, sync=True)
                     except Exception:
                         pass
                     if (idx + 1) % 25 == 0:
