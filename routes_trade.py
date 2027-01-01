@@ -201,7 +201,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
                     if uid not in settled:
                         settled.append(uid)
                         v["settled_by"] = settled
-                        amt = _safe_int(v.get("amount"), 50)
+                        amt = max(0, _safe_int(v.get("amount"), 50))
                         if len(settled) >= 2:
                             CHALLENGES.pop(k, None)
                         break
@@ -330,7 +330,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/trade/state":
-        asset = str(body.get("asset") or "EURUSD")
+        asset = str(body.get("asset") or "EURUSD").strip().upper()
         if asset not in ASSETS:
             asset = next(iter(ASSETS))
         tf = _safe_int(body.get("tf"), 15)
@@ -376,8 +376,8 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/trade/open":
-        asset = str(body.get("asset") or "EURUSD")
-        direction = str(body.get("direction") or "")
+        asset = str(body.get("asset") or "EURUSD").strip().upper()
+        direction = str(body.get("direction") or "").strip().lower()
         amount = _safe_int(body.get("amount"), 0)
         duration = _safe_int(body.get("duration"), 30)
         tf = _safe_int(body.get("tf"), 15)
@@ -414,7 +414,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/trade/settle":
-        asset = str(body.get("asset") or "EURUSD")
+        asset = str(body.get("asset") or "EURUSD").strip().upper()
         if asset not in ASSETS:
             asset = next(iter(ASSETS))
         tf = _safe_int(body.get("tf"), 15)
@@ -557,7 +557,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/price-alert":
-        asset = str(body.get("asset") or "")
+        asset = str(body.get("asset") or "").strip().upper()
         target = _safe_float(body.get("target"), 0.0)
         if asset not in ASSETS or target <= 0:
             h.fail(u, "invalid_alert")
@@ -573,8 +573,8 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/trade/limit":
-        asset = str(body.get("asset") or "")
-        direction = str(body.get("direction") or "")
+        asset = str(body.get("asset") or "").strip().upper()
+        direction = str(body.get("direction") or "").strip().lower()
         amount = _safe_int(body.get("amount"), 0)
         target = _safe_float(body.get("target"), 0.0)
         duration = _safe_int(body.get("duration"), 30)
@@ -607,7 +607,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         with user_lock(first_id):
             with user_lock(second_id):
                 if _safe_int(u.get("balance")) < amount:
-                    err = "invalid_gift"
+                    err = "insufficient_balance"
                 else:
                     snapshot = {
                         "u_bal": _safe_int(u.get("balance")),
@@ -675,13 +675,13 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/trade/boost":
-        if u.get("tradeBoost"):
-            h.fail(u, "already")
-            return True
-        if not ad_ok(u, body, uid, "trade_boost"):
-            h.fail(u, "ad_not_verified")
-            return True
         with user_lock(uid):
+            if u.get("tradeBoost"):
+                h.fail(u, "already")
+                return True
+            if not ad_ok(u, body, uid, "trade_boost"):
+                h.fail(u, "ad_not_verified")
+                return True
             count_ad(u)
             u["tradeBoost"] = True
         h.reply(u, users, {"message": "⚡ عائد +5% في صفقتك القادمة"},
@@ -692,16 +692,6 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         if not _can_earn_more(u):
             h.fail(u, "daily_cap_reached")
             return True
-        if u.get("doubleDate") == today_str():
-            h.fail(u, "already")
-            return True
-        if _safe_int(u.get("lastWinProfit")) <= 0 \
-                or now_ts - _safe_int(u.get("lastWinAt")) > 3600:
-            h.fail(u, "not_ready")
-            return True
-        if not ad_ok(u, body, uid, "double_win"):
-            h.fail(u, "ad_not_verified")
-            return True
         with user_lock(uid):
             if u.get("doubleDate") == today_str():
                 h.fail(u, "already")
@@ -709,6 +699,9 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             profit = _safe_int(u.get("lastWinProfit"))
             if profit <= 0 or now_ts - _safe_int(u.get("lastWinAt")) > 3600:
                 h.fail(u, "not_ready")
+                return True
+            if not ad_ok(u, body, uid, "double_win"):
+                h.fail(u, "ad_not_verified")
                 return True
             count_ad(u)
             u["doubleDate"] = today_str()
