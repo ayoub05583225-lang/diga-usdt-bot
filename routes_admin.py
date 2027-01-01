@@ -61,7 +61,6 @@ def _process_stars_payment(pay, from_u):
         return "not_ours"
     uid2, pts_val = _parse_points_payload(payload)
     total = _safe_int(pay.get("total_amount"))
-    # النقاط لازم تطابق الحزمة المدفوعة فعلاً، والدافع هو صاحب الحساب
     if STARS_PACKS.get(total) != pts_val:
         print(f"[Webhook] pack mismatch total={total} pts={pts_val}")
         return "not_ours"
@@ -71,7 +70,6 @@ def _process_stars_payment(pay, from_u):
     if not uid2 or (payer_id and payer_id != uid2):
         print("[Webhook] payer mismatch")
         return "not_ours"
-    # قفل واحد للمدفوعات: يمنع نسختين متزامنتين من نفس الدفع
     with _PAYMENT_LOCK:
         if is_payment_seen(charge_id):
             return "already_paid"
@@ -209,8 +207,6 @@ def _decide_withdraw(h, uid, users, u, body, now_ts, idem_key):
             })
             rpc_data = rpc_res if isinstance(rpc_res, dict) else {}
             if not ok_rpc:
-                # ما نطيحوش للقرار المحلي: الـ RPC يقدر يكون نجح
-                # والرد ضاع، والقرار الثاني يعني استرجاع مزدوج
                 _notify_admins(f"⚠️ فشل اتصال RPC قرار سحب: {wid}")
                 h.fail(u, "rpc_unavailable")
                 return True
@@ -247,7 +243,6 @@ def _decide_withdraw(h, uid, users, u, body, now_ts, idem_key):
                             log_move(owner, new_bal - prev_bal,
                                      "مزامنة استرجاع سحب")
                         owner["balance"] = new_bal
-                    # بلا رصيد سحابي ما نزيدوش من عندنا: الـ RPC رجّع أصلاً
                 else:
                     owner["balance"] = prev_bal + amount_val
                     log_move(owner, amount_val,
@@ -300,8 +295,6 @@ def _request_withdraw(h, uid, users, u, body, now_ts, idem_key):
     fee = int(amount * FAST_WITHDRAW_FEE_RATE) if body.get("fast") else 0
     net_amount = max(0, amount - fee)
     withdraw_id = f"wd_{uuid.uuid4().hex}"
-    # بلا مفتاح من العميل نولّدو واحد جديد: المفتاح المشتق من
-    # المعاملات كان يمنع أي سحب ثاني بنفس المبلغ للأبد
     idem_rpc = str(idem_key or uuid.uuid4().hex)
     item = {
         "id": withdraw_id, "user_id": uid,
@@ -387,7 +380,8 @@ def handle_admin_post(h, path, body, tg, users, u, idem_key=""):
         if not text or not BOT_TOKEN:
             h.fail(u, "empty")
             return True
-        targets = [str(x) for x in users.keys()]
+        latest_users = load_all_users() or users
+        targets = [str(x) for x in latest_users.keys()]
         max_targets = _safe_int(body.get("max"), 0)
         if max_targets > 0:
             targets = targets[:max_targets]
