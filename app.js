@@ -232,9 +232,19 @@ function vibe(type = 'impact') {
   if (!bar) return;
   const sync = () => { bar.style.display = navigator.onLine ? 'none' : 'block'; };
   addEventListener('offline', sync);
-  addEventListener('online', () => { sync(); if (init()) post('/api/session'); });
+  addEventListener('online', () => { sync(); if (init()) api('/api/session', { device: navigator.userAgent + '|' + screen.width + 'x' + screen.height }).then(d => { if (d?.ok) apply(d); }); });
   sync();
 })();
+
+function startTradeLoops() {
+  clearInterval(tradePoll);
+  clearInterval(tickUiPoll);
+  if (document.body.dataset.page === 'trade' && init()) {
+    tradeState();
+    tradePoll = setInterval(tradeState, 1600);
+    tickUiPoll = setInterval(tickTradeUi, 500);
+  }
+}
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
@@ -242,9 +252,7 @@ document.addEventListener('visibilitychange', () => {
     if (pending) flush();
   } else {
     startPeriodicAdLoop();
-    if (document.body.dataset.page === 'trade' && init()) {
-      tradeState(); tradePoll = setInterval(tradeState, 1600); tickUiPoll = setInterval(tickTradeUi, 500);
-    }
+    startTradeLoops();
   }
 });
 
@@ -320,11 +328,7 @@ function page(p, btn, save = true) {
   if (p === 'withdraw') renderGamePackages();
   if (p === 'trade') {
     drawChart();
-    if (init()) {
-      tradeState();
-      tradePoll = setInterval(tradeState, 1600);
-      tickUiPoll = setInterval(tickTradeUi, 500);
-    }
+    startTradeLoops();
   }
 }
 
@@ -533,6 +537,7 @@ function spawnTapFloat(gain) {
 }
 
 if ($('coin')) $('coin').onclick = () => {
+  if (isMaintenance) return toast('البوت في وضع صيانة حالياً', 'err');
   vibe('impact'); pending += 1;
   comboCount = Math.min(50, comboCount + 1);
   clearTimeout(lastComboReset);
@@ -545,10 +550,10 @@ if ($('coin')) $('coin').onclick = () => {
 };
 
 async function adToken(purpose) {
-  if (!window.Adsgram) { toast('الإعلانات غير متاحة', 'err'); return null; }
+  if (!window.Adsgram || typeof window.Adsgram.init !== 'function') { toast('الإعلانات غير متاحة', 'err'); return null; }
   const d = await api('/api/ad/challenge', { purpose });
   if (!d.ok) { toast(errMsg(d), 'err'); return null; }
-  try { await Adsgram.init({ blockId: adBlockId || '65466' }).show(); return d.adToken; }
+  try { await window.Adsgram.init({ blockId: adBlockId || '65466' }).show(); return d.adToken; }
   catch { toast('لم يكتمل الإعلان', 'err'); return null; }
 }
 async function adPost(path, purpose, extra = {}) {
@@ -575,7 +580,7 @@ async function post(path, body = {}, opts = {}) {
 async function task(id) {
   if (id === 'watch_ad') return adPost('/api/task', 'task_watch_ad', { taskId: id });
   const d = await post('/api/task', { taskId: id });
-  if (id === 'join_channel' && d && !d.ok) tg?.openTelegramLink('https://t.me/' + channel.replace('@', ''));
+  if (id === 'join_channel' && d && !d.ok && channel) tg?.openTelegramLink?.('https://t.me/' + channel.replace('@', ''));
 }
 async function turbo() { await adPost('/api/turbo/activate', 'turbo'); }
 async function boostTrade() { await adPost('/api/trade/boost', 'trade_boost'); }
@@ -606,13 +611,17 @@ async function copyRef() {
   if (!bot) return toast('رابط الإحالة غير مضبوط', 'err');
   toast(await copyTextSafe($('ref')?.value) ? 'تم النسخ' : 'تعذر النسخ', 'ok');
 }
-function shareRef() { if (!bot) return toast('رابط الإحالة غير مضبوط', 'err'); const u = 'https://t.me/share/url?url=' + encodeURIComponent($('ref')?.value || ''); tg ? tg.openTelegramLink(u) : window.open(u); }
+function shareRef() {
+  if (!bot) return toast('رابط الإحالة غير مضبوط', 'err');
+  const u = 'https://t.me/share/url?url=' + encodeURIComponent($('ref')?.value || '');
+  tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank', 'noopener,noreferrer');
+}
 
 function saveWdMethod() { try { localStorage.setItem('digaWdMethod', $('method')?.value || ''); } catch {} }
 function loadWdMethod() { try { const m = localStorage.getItem('digaWdMethod'); if (m && $('method')) $('method').value = m; } catch {} }
 function validateWalletField() {
   const inp = $('wallet'); if (!inp) return false;
-  const val = inp.value.trim(), ok = val.length >= 4;
+  const val = inp.value.trim(), ok = /^[A-Za-z0-9@._+\-]{4,128}$/.test(val);
   inp.classList.toggle('invalid-field', val.length > 0 && !ok);
   return ok;
 }
@@ -628,7 +637,7 @@ function preview() {
   if ($('wdDiffTxt')) $('wdDiffTxt').textContent = fast ? `-${diffU.toFixed(3)} USDT` : '0.000 USDT';
 }
 function withdraw() {
-  const method = $('method')?.value || 'usdt', wallet = ($('wallet')?.value || '').trim(), amount = +($('amount')?.value) || 0, fast = !!$('fastWd')?.checked;
+  const method = $('method')?.value || 'binance', wallet = ($('wallet')?.value || '').trim(), amount = +($('amount')?.value) || 0, fast = !!$('fastWd')?.checked;
   if (isMaintenance) return toast('البوت في وضع صيانة حالياً', 'err');
   if (!validateWalletField()) return toast('أدخل بيانات محفظة أو CCP صحيحة', 'err');
   if (amount < minWithdrawPts) return toast(`الحد الأدنى للسحب ${minWithdrawPts.toLocaleString()} نقطة`, 'err');
@@ -684,7 +693,7 @@ function previewProfit() {
   updateRiskMeter(); checkAfford(); savePrefs();
 }
 function checkAfford() {
-  if (tradeOpening || settling || isMaintenance) { ['buyBtn', 'sellBtn'].forEach(id => { const b = $(id); if (b) { b.disabled = true; b.classList.add('busy'); } }); return; }
+  if (tradeOpening || settling || isMaintenance || S.banned) { ['buyBtn', 'sellBtn'].forEach(id => { const b = $(id); if (b) { b.disabled = true; b.classList.add('busy'); } }); return; }
   const amt = +($('tradeAmount')?.value) || 0, ok = amt > 0 && amt <= (S.balance || 0);
   ['buyBtn', 'sellBtn'].forEach(id => { const b = $(id); if (b) { b.disabled = !ok; b.classList.remove('busy'); } });
 }
@@ -721,7 +730,7 @@ function tickTradeUi() {
       if ($('stickyTradePrice')) $('stickyTradePrice').innerHTML = `دخول ${entry.toFixed(dec)} → الآن ${curP.toFixed(dec)} <b style="color:${inProfit ? 'var(--ok)' : 'var(--err)'}">${inProfit ? '▲' : '▼'}</b>`;
       if ($('stickyTradeTimer')) $('stickyTradeTimer').textContent = settling ? 'جاري التسوية…' : `${left}ث`;
     }
-    if (left <= 0) settleTrade();
+    if (left <= 0 && !settling) settleTrade();
   } else { if ($('tradeCountdown')) $('tradeCountdown').style.width = '0%'; if (strip) strip.classList.remove('active', 'pnl-up', 'pnl-down'); }
 }
 async function tradeState() {
@@ -739,7 +748,7 @@ async function tradeState() {
     const tickerParts = Object.entries(assets).map(([k, v]) => `${esc(v.name)} ${Number(v.price).toFixed(v.dec || 2)}`);
     if ($('priceTickerTxt') && tickerParts.length) $('priceTickerTxt').textContent = tickerParts.join(' • ');
     buildPills(); drawChart(); aiAnalyze(); renderTop(d.topTrades); renderPending(); renderHistory(d.tradeHistory); drawCurve(d.tradeHistory || []); tickTradeUi();
-    if (pendingTrades.some(t => serverNowSec() >= t.expiresAt)) settleTrade();
+    if (pendingTrades.some(t => serverNowSec() >= t.expiresAt) && !settling) settleTrade();
   } finally { tradeSyncing = false; }
 }
 function drawCurve(hist) {
@@ -865,12 +874,12 @@ function renderTop(list) {
     const safeAsset = /^[A-Z0-9]+$/.test(String(t.asset || '')) ? String(t.asset) : 'EURUSD';
     const safeDir = t.direction === 'down' ? 'down' : 'up';
     const safeAmt = Math.max(10, Number(t.amount) || 50);
-    return `<div class="task"><span>${esc(t.name)} · ${esc(safeAsset)}</span><button class="btn sec copy-trade-btn" style="width:auto" data-asset="${safeAsset}" data-dir="${safeDir}" data-amt="${safeAmt}">نسخ</button></div>`;
+    return `<div class="task"><span>${esc(t.name)} · ${esc(safeAsset)}</span><button type="button" class="btn sec copy-trade-btn" style="width:auto" data-asset="${safeAsset}" data-dir="${safeDir}" data-amt="${safeAmt}">نسخ</button></div>`;
   }).join('');
 }
 async function copyTrade(asset, dir, amount) { if ($('asset')) $('asset').value = asset; setAmt(amount); await tradeState(); openTrade(dir); }
 async function openTrade(dir) {
-  if (tradeOpening || settling || isMaintenance) return;
+  if (tradeOpening || settling || isMaintenance || S.banned) return;
   const amount = +($('tradeAmount')?.value) || 0; if (amount <= 0) return toast('أدخل مبلغاً صالحاً', 'err');
   tradeOpening = true; checkAfford();
   try {
@@ -903,7 +912,7 @@ function favAsset() { const a = $('asset')?.value; if (!a) return; localStorage.
 function buildPills() {
   const sel = $('asset'), pillsBox = $('assetPills'); if (!sel || !pillsBox) return;
   const fav = localStorage.getItem('favAsset'), opts = [...sel.options].sort((a, b) => (b.value === fav) - (a.value === fav));
-  pillsBox.innerHTML = opts.map(o => `<button class="${o.value === sel.value ? 'on' : ''}" onclick="pickAsset('${o.value}')">${o.value === fav ? '⭐ ' : ''}${o.textContent}</button>`).join('');
+  pillsBox.innerHTML = opts.map(o => `<button type="button" class="${o.value === sel.value ? 'on' : ''}" onclick="pickAsset('${o.value}')">${o.value === fav ? '⭐ ' : ''}${esc(o.textContent)}</button>`).join('');
 }
 function pickAsset(v) { if ($('asset')) $('asset').value = v; if ($('favBtn')) $('favBtn').textContent = localStorage.getItem('favAsset') === v ? '★' : '☆'; buildPills(); savePrefs(); tradeState(); }
 function savePrefs() { try { localStorage.setItem('digaTrade', JSON.stringify({ asset: $('asset')?.value, amount: $('tradeAmount')?.value, dur: tradeDur, tf: candleTF })); } catch {} }
@@ -918,8 +927,8 @@ function loadPrefs() {
 }
 function toggleSound() { soundOn = !soundOn; localStorage.setItem('digaSound', soundOn ? '1' : '0'); if ($('soundBtn')) $('soundBtn').textContent = soundOn ? '🔊' : '🔇'; syncSettingsUI(); }
 function liteMode() { document.body.classList.toggle('lite'); toast('تم تبديل الوضع الخفيف', 'info'); }
-function support() { tg?.openTelegramLink('https://t.me/' + (bot || 'DiGaBot')); }
-function chan2() { if (window._chan2) tg?.openTelegramLink('https://t.me/' + window._chan2); setTimeout(() => post('/api/channel2/claim'), 2500); }
+function support() { tg?.openTelegramLink?.('https://t.me/' + (bot || 'DiGaBot')); }
+function chan2() { if (window._chan2) tg?.openTelegramLink?.('https://t.me/' + window._chan2); setTimeout(() => post('/api/channel2/claim'), 2500); }
 
 function challengeCreate() {
   openModal('⚔️ إنشاء تحدي', `<input id="mTo" placeholder="ID الصديق أو @username (اختياري)"/><input id="mAmt" type="number" value="100" min="50" max="1000" placeholder="المبلغ 50-1000"/><div class="muted" style="margin-top:6px">رصيدك الحالي: ${(S.balance || 0).toLocaleString()}</div>`, async () => {
@@ -962,7 +971,9 @@ function banUser() {
 }
 async function backupDl() {
   const d = await api('/api/admin/backup', {}); if (!d.backup) return toast(errMsg(d), 'err');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d.backup, null, 2)], { type: 'application/json' })); a.download = 'diga-backup.json'; a.click();
+  const url = URL.createObjectURL(new Blob([JSON.stringify(d.backup, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'diga-backup.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 function setAdminFilter(f) { adminFilter = f; document.querySelectorAll('.af').forEach(b => b.classList.toggle('sec', b.dataset.af !== f)); renderHome(homeMeta); }
 async function decideWd(id, decision) {
@@ -980,7 +991,7 @@ async function decideWd(id, decision) {
 async function claimRandomBox() { if ($('randomBox')) $('randomBox').style.display = 'none'; await adPost('/api/random-box', 'random_box'); }
 async function buyStars(pack) {
   const d = await api('/api/stars/invoice', { pack });
-  if (d.invoice && tg?.openInvoice) tg.openInvoice(d.invoice, st => { if (st === 'paid') { toast('⭐ تم الدفع', 'ok'); setTimeout(() => post('/api/session'), 1200); } });
+  if (d.invoice && tg?.openInvoice) tg.openInvoice(d.invoice, st => { if (st === 'paid') { toast('⭐ تم الدفع', 'ok'); setTimeout(() => api('/api/session', { device: navigator.userAgent + '|' + screen.width + 'x' + screen.height }).then(res => { if (res?.ok) apply(res); }), 1200); } });
   else toast(errMsg(d), 'err');
 }
 function shareResult() {
@@ -1073,7 +1084,7 @@ function render() {
   if ($('achs')) $('achs').innerHTML = achs.map(a => {
     const pct = Math.min(100, Math.round((Number(a.current || 0) / Math.max(1, Number(a.target || 1))) * 100));
     const nearTag = (!a.claimed && pct >= 80) ? `<span class="badge-hot">${pct}%</span>` : '';
-    return `<div class="task"><span>${esc(a.title)}${nearTag}<br/><span class="muted">+${a.reward} (${Math.min(a.current, a.target)}/${a.target})</span></span><button class="btn ach-claim" data-ach-id="${esc(a.id)}" ${a.claimed || !a.unlocked ? 'disabled' : ''}>${a.claimed ? 'مستلم' : 'استلام'}</button></div>`;
+    return `<div class="task"><span>${esc(a.title)}${nearTag}<br/><span class="muted">+${a.reward} (${Math.min(a.current, a.target)}/${a.target})</span></span><button type="button" class="btn ach-claim" data-ach-id="${esc(a.id)}" ${a.claimed || !a.unlocked ? 'disabled' : ''}>${a.claimed ? 'مستلم' : 'استلام'}</button></div>`;
   }).join('');
 
   const reqBalOk = b >= minWithdrawPts, adsWatched = S.totalAdsWatched || 0, refsCount = S.refCount || 0;
@@ -1091,7 +1102,7 @@ function render() {
     if (gaps.length) {
       gaps.sort((x, y) => x.ratio - y.ratio);
       fixBox.style.display = 'flex'; fixBox.className = 'elig-fix row';
-      fixBox.innerHTML = `<span>الأقرب للجاهزية: <b>${gaps[0].text}</b></span><button class="btn sec" onclick="page('tasks',document.querySelector('[data-p=tasks]'))" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">المهام</button>`;
+      fixBox.innerHTML = `<span>الأقرب للجاهزية: <b>${gaps[0].text}</b></span><button type="button" class="btn sec" onclick="page('tasks',document.querySelector('[data-p=tasks]'))" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">المهام</button>`;
     } else fixBox.style.display = 'none';
   }
   updateRiskMeter(); checkAfford(); preview();
@@ -1139,7 +1150,7 @@ function renderHome(d) {
         const target = w.player_id || w.wallet || '';
         const reason = w.reason || w.note || '';
         const copyKey = target ? registerCopy(target) : '';
-        const copyBtn = copyKey ? `<button class="btn sec" style="width:auto;min-height:30px;padding:2px 8px;font-size:11px" data-copy-key="${copyKey}">نسخ</button>` : '';
+        const copyBtn = copyKey ? `<button type="button" class="btn sec" style="width:auto;min-height:30px;padding:2px 8px;font-size:11px" data-copy-key="${copyKey}">نسخ</button>` : '';
         const reasonHtml = reason ? `<div class="reason-box">سبب الرفض / ملاحظة: ${esc(reason)}</div>` : '';
         return `<div class="task" style="flex-direction:column;align-items:stretch"><div class="row"><span>${label}</span><span>${esc(w.status || 'pending')}</span></div>${target ? `<div class="row muted" style="margin-top:4px"><span>${esc(target)}</span>${copyBtn}</div>` : ''}${reasonHtml}${renderWdTimeline(w.status)}</div>`;
       };
@@ -1149,7 +1160,7 @@ function renderHome(d) {
         '<div class="empty-state">لا توجد طلبات سحب أو شحن بعد</div>';
     } else $('wds').innerHTML = '<div class="empty-state">لا توجد طلبات سحب أو شحن بعد</div>';
   }
-  if (d.friends && $('friendsList')) $('friendsList').innerHTML = d.friends.map(f => `<div class="task"><span>👤 ${esc(f.name)}</span><b>${Number(f.balance).toLocaleString()}</b></div>`).join('') || '<div class="empty-state">لا يوجد مدعوون بعد · <button class="btn sec" onclick="shareRef()" style="width:auto;min-height:34px;padding:4px 12px;margin-top:6px">دعوة صديق</button></div>';
+  if (d.friends && $('friendsList')) $('friendsList').innerHTML = d.friends.map(f => `<div class="task"><span>👤 ${esc(f.name)}</span><b>${Number(f.balance).toLocaleString()}</b></div>`).join('') || '<div class="empty-state">لا يوجد مدعوون بعد · <button type="button" class="btn sec" onclick="shareRef()" style="width:auto;min-height:34px;padding:4px 12px;margin-top:6px">دعوة صديق</button></div>';
   if (d.user && $('myId')) $('myId').textContent = 'ID: ' + (d.user.user_id || d.user.id || '');
   if (d.isAdmin && d.admin && $('adminCard')) {
     $('adminCard').style.display = 'block';
@@ -1166,8 +1177,8 @@ function renderHome(d) {
       const tag = w.game_name ? ` [🎮 ${esc(w.game_name)} · ${esc(w.package_label || '')}]` : ' [💸 سحب]';
       const pid = w.player_id || w.wallet || '';
       const copyKey = pid ? registerCopy(pid) : '';
-      const copyBtn = copyKey ? `<button class="btn sec" style="width:auto;min-height:32px;padding:2px 8px;font-size:11px" data-copy-key="${copyKey}">نسخ ID</button>` : '';
-      return `<div class="task" style="flex-direction:column;align-items:stretch"><div class="row"><span>${esc(w.user_name || '')}${uname}${tag} · ${Number(w.amount || 0).toLocaleString()}</span>${copyBtn}</div><div class="row" style="margin-top:6px"><span class="muted">${esc(pid)}</span><span><button class="btn" style="width:auto;min-height:34px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','approved')">قبول</button> <button class="btn sec" style="width:auto;min-height:34px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','rejected')">رفض</button></span></div></div>`;
+      const copyBtn = copyKey ? `<button type="button" class="btn sec" style="width:auto;min-height:32px;padding:2px 8px;font-size:11px" data-copy-key="${copyKey}">نسخ ID</button>` : '';
+      return `<div class="task" style="flex-direction:column;align-items:stretch"><div class="row"><span>${esc(w.user_name || '')}${uname}${tag} · ${Number(w.amount || 0).toLocaleString()}</span>${copyBtn}</div><div class="row" style="margin-top:6px"><span class="muted">${esc(pid)}</span><span><button type="button" class="btn" style="width:auto;min-height:34px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','approved')">قبول</button> <button type="button" class="btn sec" style="width:auto;min-height:34px;padding:2px 10px" onclick="decideWd('${esc(w.id)}','rejected')">رفض</button></span></div></div>`;
     }).join('') || '<div class="empty-state">لا توجد طلبات معلقة لهذا الفلتر</div>';
   }
   const rq = $('refQr'), rv = $('ref')?.value || '';
