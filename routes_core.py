@@ -187,7 +187,6 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
         stage = max(1, _safe_int(u.get("currentStage"), 1))
         step = max(400, _safe_int(u.get("stageStep"), 500))
         goal = stage * step
-        # الفائض يبقى محفوظاً للمرحلة الموالية، ما يضيعش
         u["stageClicks"] = _safe_int(u.get("stageClicks")) + applied
         if u["stageClicks"] >= goal and not isinstance(u.get("pendingStageBurst"), dict):
             u["pendingStageBurst"] = {"stageNumber": stage, "stageGoal": goal}
@@ -539,7 +538,8 @@ def handle_core_post(h, path, body, tg, users, u, idem_key=""):
             req = urllib.request.Request(
                 f"https://api.telegram.org/bot{BOT_TOKEN}/createInvoiceLink",
                 data=payload, headers={"Content-Type": "application/json"})
-            res = json.loads(urllib.request.urlopen(req, timeout=8).read().decode("utf-8"))
+            with urllib.request.urlopen(req, timeout=8) as r:
+                res = json.loads(r.read().decode("utf-8"))
             if not res.get("ok") or not res.get("result"):
                 h.fail(u, "invoice_failed")
                 return True
