@@ -692,4 +692,104 @@ def live_events(users):
             for x in users.values():
                 for t in (x.get("tradeHistory") or [])[:2]:
                     if t.get("result") == "win":
-                        out.append({"text": f"{x.get('name') or 'لاعب'} ربح {
+                        out.append({"text": f"{x.get('name') or 'لاعب'} ربح {t['payout'] - t['amount']} في {t['asset']}", "at": _safe_int(t.get("closedAt"))})
+            res = sorted(out, key=lambda e: -e["at"])[:6]
+        _events_cache["at"] = now
+        _events_cache["data"] = res
+        return list(res)
+
+
+def log_move(u, amount, reason):
+    if not amount:
+        return
+    u.setdefault("ledger", []).insert(0, {"amount": int(amount), "reason": reason, "at": int(time.time())})
+    u["ledger"] = u["ledger"][:50]
+
+
+def is_weekend():
+    return datetime.now(DZ).weekday() >= 5
+
+
+def earn(u, amount, reason="مكافأة", apply_weekend=True):
+    t = today_str()
+    if u.get("earnedDate") != t:
+        u["earnedDate"] = t
+        u["earnedToday"] = 0
+    amt = max(0, _safe_int(amount))
+    if apply_weekend and is_weekend():
+        amt *= 2
+    allowed = max(0, min(amt, DAILY_EARN_CAP - _safe_int(u.get("earnedToday"))))
+    u["earnedToday"] = _safe_int(u.get("earnedToday")) + allowed
+    u["balance"] = max(0, _safe_int(u.get("balance")) + allowed)
+    log_move(u, allowed, reason)
+    return allowed
+
+
+def pay_referrer(u, users, amount):
+    ref = str((u or {}).get("referredBy") or "").strip()
+    uid = str((u or {}).get("user_id") or "").strip()
+    amt = _safe_int(amount)
+    if not ref or ref == uid or amt <= 0:
+        return
+    first_id, second_id = sorted([uid, ref])
+    with user_lock(first_id):
+        with user_lock(second_id):
+            r = get_user(users, ref, create=False, sync_cloud=False)
+            if not r:
+                return
+            cut = max(1, int(amt * (0.15 if _safe_int(r.get("refCount")) >= 10 else 0.10)))
+            r["balance"] = _safe_int(r.get("balance")) + cut
+            r["refEarn"] = _safe_int(r.get("refEarn")) + cut
+            log_move(r, cut, "عمولة إحالة")
+            save_user(r, users)
+
+
+def admin_stats(users):
+    ws = load_withdraws()
+    return {
+        "users": len(users),
+        "adsToday": sum(_safe_int(x.get("adsToday")) for x in users.values()),
+        "balances": sum(_safe_int(x.get("balance")) for x in users.values()),
+        "pendingWithdraws": len([w for w in ws if w.get("status") in (None, "pending", "قيد المراجعة")]),
+        "recentWithdraws": ws[:10],
+    }
+
+
+def title_of(u):
+    n = len(u.get("claimedAchievements") or {})
+    return "👑 أسطورة" if n >= 10 else "🎯 قناص" if n >= 6 else "🏹 صياد" if n >= 3 else "🌱 مبتدئ"
+
+
+def surprise_info(u):
+    hour = 8 + int(hashlib.md5((str(u.get("user_id")) + today_str()).encode("utf-8")).hexdigest()[:4], 16) % 12
+    now = datetime.now(DZ)
+    return {"available": now.hour == hour and u.get("surpriseDate") != today_str(), "hour": hour}
+
+
+def wheel_refill(u):
+    now = int(time.time())
+    if _safe_int(u.get("wheelGrantsToday")) < 3 and now - _safe_int(u.get("lastWheelGrant")) >= 4 * 3600 and _safe_int(u.get("freeSpinsToday")) <= 0:
+        u["freeSpinsToday"] = 1
+        u["wheelGrantsToday"] = _safe_int(u.get("wheelGrantsToday")) + 1
+        u["lastWheelGrant"] = now
+    return max(0, 4 * 3600 - (now - _safe_int(u.get("lastWheelGrant"), now))) if _safe_int(u.get("freeSpinsToday")) <= 0 else 0
+
+
+def tg_send(chat, text, reply_markup=None):
+    if not BOT_TOKEN or not chat:
+        return
+    try:
+        payload = {"chat_id": chat, "text": text}
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        urllib.request.urlopen(
+            urllib.request.Request(
+                f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+                data=data,
+                headers={"Content-Type": "application/json"},
+            ),
+            timeout=4,
+        )
+    except Exception as e:
+        print(f"[tg_send] error: {e}")
