@@ -1,753 +1,528 @@
-:root {
-  --bg: #070812;
-  --surface: #101226;
-  --surface-2: #171a33;
-  --border: rgba(148, 163, 255, 0.18);
-  --text: #f4f6ff;
-  --muted: #9aa3c9;
-  --accent: #22d3ee;
-  --accent-2: #7c3aed;
-  --ok: #34d399;
-  --err: #f87171;
-  --warn: #fbbf24;
-  --radius: 22px;
-  --glass: rgba(13, 16, 34, 0.8);
-  --shadow: 0 18px 40px rgba(2, 4, 14, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-
-[data-theme="nebula"] {
-  --bg: #070613;
-  --surface: #120d29;
-  --surface-2: #1d163c;
-  --accent: #ec4899;
-  --accent-2: #8b5cf6;
-}
-
-[data-theme="matrix"] {
-  --bg: #040d0a;
-  --surface: #091b15;
-  --surface-2: #0f2b22;
-  --accent: #10b981;
-  --accent-2: #06b6d4;
-}
-
-[data-theme="solar"] {
-  --bg: #120b06;
-  --surface: #22140b;
-  --surface-2: #331d10;
-  --accent: #f59e0b;
-  --accent-2: #ef4444;
-}
-
-[data-theme="void"] {
-  --bg: #030305;
-  --surface: #0c0d12;
-  --surface-2: #161822;
-  --accent: #60a5fa;
-  --accent-2: #a855f7;
-}
-
-*, *::before, *::after {
-  box-sizing: border-box;
-}
-
-html {
-  scroll-behavior: smooth;
-}
-
-body {
-  margin: 0;
-  color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  -webkit-tap-highlight-color: transparent;
-  background:
-    radial-gradient(640px 400px at 14% -8%, color-mix(in srgb, var(--accent-2) 34%, transparent), transparent 65%),
-    radial-gradient(540px 360px at 90% 6%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 65%),
-    linear-gradient(180deg, var(--bg) 0%, #05060d 100%);
-  min-height: 100dvh;
-  overflow-x: hidden;
-}
-
-body.focus .top,
-body.focus .nav,
-body.focus #announce,
-body.focus .ticker,
-body.focus .quick-next {
-  display: none !important;
-}
-
-body.focus #focusExitBtn {
-  display: inline-flex;
-}
-
-input, select {
-  width: 100%;
-  background: rgba(6, 8, 19, 0.72);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 11px 13px;
-  font-size: 14px;
-  margin-bottom: 8px;
-  outline: none;
-}
-
-input:focus, select:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-button {
-  font-family: inherit;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: transform 0.14s ease, filter 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-}
-
-button:active {
-  transform: scale(0.97);
-}
-
-button:disabled {
-  opacity: 0.52;
-  cursor: not-allowed;
-}
-
-/* أشرطة الحالة والتركيز */
-#offlineBar, #latencyBar {
-  display: none;
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 1200;
-  padding: 8px 12px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 800;
-  backdrop-filter: blur(10px);
-}
-#offlineBar { background: rgba(185, 28, 28, 0.92); color: #fff; }
-#latencyBar { background: rgba(180, 83, 9, 0.92); color: #fff; }
-
-#focusExitBtn {
-  display: none;
-  position: fixed;
-  top: 12px;
-  left: 12px;
-  z-index: 900;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 7px 12px;
-  background: var(--glass);
-  color: var(--text);
-  font-weight: 800;
-  font-size: 12px;
-}
-
-/* الهيدر العلوي */
-.top {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 14px;
-  background: var(--glass);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  border-bottom: 1px solid var(--border);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 900;
-  font-size: 15px;
-  white-space: nowrap;
-}
-
-.brand i {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 10px;
-  font-style: normal;
-  color: #060711;
-  background: linear-gradient(135deg, var(--accent-2), var(--accent));
-  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 42%, transparent);
-}
-
-.top-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-#avatarWrap {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  padding: 2px;
-  background: conic-gradient(var(--accent), var(--accent-2), var(--accent));
-  flex-shrink: 0;
-}
-
-#avatar {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
-  display: block;
-  background: var(--surface-2);
-}
-
-.icon-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 11px;
-  border: 1px solid var(--border);
-  background: linear-gradient(145deg, var(--surface-2), var(--surface));
-  color: var(--text);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  flex-shrink: 0;
-}
-
-/* الحاوية والصفحات */
-.wrap {
-  max-width: 490px;
-  margin: 0 auto;
-  padding: 12px 12px 112px;
-}
-
-.page { display: none; }
-.page.active {
-  display: block;
-  animation: pageFade 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes pageFade {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-/* البطاقات والعناصر المشتركة */
-.card {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--surface-2) 86%, transparent), color-mix(in srgb, var(--surface) 95%, transparent));
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 15px;
-  margin-bottom: 12px;
-  box-shadow: var(--shadow);
-}
-
-.card::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
-  pointer-events: none;
-}
-
-.card h3 {
-  margin: 0 0 10px;
-  font-size: 15px;
-  font-weight: 900;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.muted {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.chip, .duo-status-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 12px;
-  padding: 6px 10px;
-  font-size: 11px;
-  font-weight: 800;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border);
-}
-
-.ticker, .quick-next, .id-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border-radius: 16px;
-  padding: 10px 12px;
-  margin-bottom: 10px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-2) 18%, var(--surface)), color-mix(in srgb, var(--accent) 12%, var(--surface)));
-  border: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.bal {
-  font-size: clamp(32px, 8.5vw, 44px);
-  font-weight: 900;
-  line-height: 1.1;
-  margin: 4px 0 10px;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 8px 26px color-mix(in srgb, var(--accent-2) 38%, transparent);
-}
-
-.btn {
-  width: 100%;
-  min-height: 44px;
-  border: 0;
-  border-radius: 15px;
-  padding: 10px 14px;
-  font-size: 14px;
-  font-weight: 900;
-  color: #fff;
-  background: linear-gradient(125deg, var(--accent-2), var(--accent));
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--accent-2) 34%, transparent);
-}
-
-.btn.sec {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border);
-  color: var(--text);
-  box-shadow: none;
-}
-
-.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-
-.stats3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 12px 0;
-}
-
-.stats3 > div {
-  background: rgba(6, 8, 18, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 15px;
-  padding: 10px 6px;
-  text-align: center;
-}
-
-.stats3 b {
-  display: block;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.streakDots {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  margin: 8px 0 12px;
-}
-
-.bar {
-  width: 100%;
-  height: 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-
-.bar .fill {
-  height: 100%;
-  width: 0%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent-2), var(--accent));
-  transition: width 0.35s ease;
-}
-
-/* مرحلة الهدية / BOSS */
-.coin-stage {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 16px auto 12px;
-  width: 170px;
-  height: 170px;
-}
-
-.combo-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  padding: 6px;
-  background: conic-gradient(var(--accent) var(--combo, 0%), rgba(255, 255, 255, 0.1) 0);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-}
-
-.coin {
-  width: 146px;
-  height: 146px;
-  border-radius: 50%;
-  border: 2px solid color-mix(in srgb, var(--accent) 48%, transparent);
-  background: radial-gradient(circle at 32% 24%, color-mix(in srgb, var(--accent) 34%, var(--surface-2)), var(--bg) 78%);
-  font-size: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 0 38px color-mix(in srgb, var(--accent-2) 34%, transparent);
-}
-
-/* المهام وعجلة الحظ */
-.task {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-.task:last-child { border-bottom: 0; }
-.task .btn { width: auto; min-width: 84px; }
-
-.wheelWrap {
-  position: relative;
-  width: 210px;
-  height: 210px;
-  margin: 12px auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.wheelPointer {
-  position: absolute;
-  top: -8px;
-  z-index: 5;
-  color: var(--accent);
-  font-size: 20px;
-  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.6));
-}
-
-.wheel {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  border: 3px solid var(--border);
-  background: conic-gradient(
-    #1e1b4b 0 45deg, #0f172a 45deg 90deg,
-    #312e81 90deg 135deg, #083344 135deg 180deg,
-    #4c1d95 180deg 225deg, #0f172a 225deg 270deg,
-    #1e3a8a 270deg 315deg, #134e4a 315deg 360deg
-  );
-  transition: transform 3.4s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.wlab {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  font-size: 11px;
-  font-weight: 900;
-  margin: -10px 0 0 -16px;
-}
-
-.whub {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 900;
-  font-size: 12px;
-  color: #fff;
-  background: linear-gradient(135deg, var(--accent-2), var(--accent));
-}
-
-/* التداول */
-.sticky-trade {
-  display: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 9px 12px;
-  margin-bottom: 10px;
-  border-radius: 14px;
-  background: var(--surface-2);
-  border: 1px solid var(--accent);
-}
-
-.assetPills {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 6px;
-  margin-bottom: 8px;
-}
-
-#chart, #curve {
-  width: 100%;
-  border-radius: 16px;
-  background: rgba(5, 7, 16, 0.85);
-  border: 1px solid var(--border);
-  display: block;
-}
-
-.recenter-btn, .mini-close {
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-  border-radius: 10px;
-  padding: 4px 9px;
-  font-size: 11px;
-  font-weight: 800;
-}
-
-.recenter-btn {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 3;
-}
-
-.risk-meter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-}
-.risk-track {
-  flex: 1;
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-.risk-fill { height: 100%; width: 0%; background: var(--ok); }
-
-.dur-row, .trade-cta {
-  display: grid;
-  gap: 8px;
-  margin-top: 8px;
-}
-.dur-row { grid-template-columns: repeat(3, 1fr); }
-.trade-cta { grid-template-columns: repeat(2, 1fr); }
-
-.dur-btn small, .trade-cta button small {
-  display: block;
-  font-size: 10px;
-  opacity: 0.85;
-}
-
-#buyBtn, #sellBtn {
-  min-height: 54px;
-  border: 0;
-  border-radius: 16px;
-  color: #fff;
-  font-weight: 900;
-  font-size: 15px;
-}
-#buyBtn { background: linear-gradient(135deg, #059669, #34d399); }
-#sellBtn { background: linear-gradient(135deg, #dc2626, #f87171); }
-
-/* السحب والبطاقة البنكية */
-.bankCard {
-  position: relative;
-  overflow: hidden;
-  border-radius: 24px;
-  padding: 18px;
-  margin-bottom: 12px;
-  background: linear-gradient(135deg, #1d1448, #0d2b45 55%, #091324);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: var(--shadow);
-}
-
-.chipSim {
-  width: 40px;
-  height: 28px;
-  border-radius: 8px;
-  margin: 12px 0;
-  background: linear-gradient(135deg, #facc15, #ca8a04);
-}
-
-.wd-preview-box, .elig-fix {
-  background: rgba(6, 8, 18, 0.55);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 10px 12px;
-  margin: 8px 0 10px;
-}
-
-/* النوافذ والتنبيهات */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 800;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(2, 4, 12, 0.74);
-  backdrop-filter: blur(10px);
-}
-.modal-backdrop.open { display: flex; }
-
-.modal-box {
-  width: 100%;
-  max-width: 420px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 22px;
-  padding: 16px;
-  box-shadow: var(--shadow);
-}
-
-.setRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.theme-swatches {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-.swatch {
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-}
-
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: 92px;
-  transform: translateX(-50%) translateY(16px);
-  z-index: 950;
-  opacity: 0;
-  pointer-events: none;
-  padding: 10px 16px;
-  border-radius: 14px;
-  background: var(--surface-2);
-  border: 1px solid var(--accent);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 800;
-  transition: all 0.22s ease;
-}
-.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-
-#randomBox {
-  position: fixed;
-  left: 14px;
-  bottom: 94px;
-  z-index: 35;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  border: 1px solid var(--accent);
-  background: linear-gradient(135deg, var(--accent-2), var(--accent));
-  font-size: 20px;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
-}
-
-.signature {
-  text-align: center;
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 1.4px;
-  margin-top: 14px;
-}
-
-/* شريط التنقل السفلي */
-.nav {
-  position: fixed;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
-  z-index: 40;
-  max-width: 470px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
-  padding: 6px;
-  border-radius: 22px;
-  background: var(--glass);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
-}
-
-.nav button {
-  position: relative;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  border-radius: 16px;
-  padding: 7px 4px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  font-size: 11px;
-  font-weight: 800;
-}
-
-.nav svg {
-  width: 19px;
-  height: 19px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.nav button.active {
-  color: #fff;
-  background: linear-gradient(140deg, color-mix(in srgb, var(--accent-2) 72%, transparent), color-mix(in srgb, var(--accent) 55%, transparent));
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent-2) 35%, transparent);
-}
-
-.notifDot {
-  position: absolute;
-  top: 5px;
-  right: 18px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ok);
-  display: none;
-}
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8"/>
+<meta name="theme-color" content="#070812"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>DiGa Coin</title>
+<link rel="preconnect" href="https://telegram.org"/>
+<link rel="preconnect" href="https://sad.adsgram.ai"/>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://sad.adsgram.ai/js/sad.min.js"></script>
+<link rel="stylesheet" href="/style.css"/>
+</head>
+<body data-page="home" data-theme="holo">
+<div id="offlineBar">لا يوجد اتصال بالإنترنت، سنعيد المحاولة تلقائياً</div>
+<div id="latencyBar">بطء في الشبكة — جاري مزامنة الطلبات…</div>
+<button id="focusExitBtn" onclick="document.body.classList.remove('focus')">✕ خروج من التركيز</button>
+<div id="splash" style="position:fixed;inset:0;background:#070812;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1400;transition:opacity .35s">
+ <div style="font-size:42px;font-weight:900;background:linear-gradient(90deg,#22d3ee,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent">DiGa</div>
+ <div class="muted">2127</div>
+</div>
+<div id="announce" class="chip" style="display:none;margin:8px 12px 0;min-height:34px"></div>
+
+<header class="top">
+ <div class="brand"><i>◈</i><span>DiGa Coin</span></div>
+ <div class="top-actions">
+ <span id="avatarWrap"><img id="avatar" alt=""/></span>
+ <span class="muted" id="pageTitle">الرئيسية</span>
+ <span id="rank" style="font-size:12px">🥉 برونزي</span>
+ <button class="icon-btn" onclick="openSettings()" title="الإعدادات">⚙️</button>
+ <button class="icon-btn" id="soundBtn" onclick="toggleSound()" title="الصوت">🔊</button>
+ <span class="muted" id="user">...</span>
+ </div>
+</header>
+
+<div class="toast" id="toast"></div>
+<div id="achPop"></div>
+<button id="randomBox" onclick="claimRandomBox()" title="صندوق مفاجئ">🎁</button>
+
+<div class="modal-backdrop" id="modalBackdrop">
+ <div class="modal-box">
+ <div class="row" style="margin-bottom:8px">
+ <b id="modalTitle">نافذة</b>
+ <button class="icon-btn" onclick="closeModal()">✕</button>
+ </div>
+ <div id="modalBody"></div>
+ <div class="grid2" style="margin-top:12px">
+ <button class="btn" id="modalOk">تأكيد</button>
+ <button class="btn sec" onclick="closeModal()">إلغاء</button>
+ </div>
+ </div>
+</div>
+
+<div class="modal-backdrop" id="settingsModal">
+ <div class="modal-box">
+ <div class="row" style="margin-bottom:8px">
+ <b>⚙️ الإعدادات</b>
+ <button class="icon-btn" onclick="closeSettings()">✕</button>
+ </div>
+ <div class="setRow"><span>الصوت</span><input type="checkbox" data-set="0" style="width:auto" checked/></div>
+ <div class="setRow"><span>الاهتزاز</span><input type="checkbox" data-set="1" style="width:auto" checked/></div>
+ <div class="setRow"><span>الإشعارات</span><input type="checkbox" data-set="2" style="width:auto" checked/></div>
+ <div class="setRow">
+ <span>لون اللمسات</span>
+ <select id="accentSel" style="width:auto;margin:0">
+ <option value="0">سماوي / بنفسجي</option>
+ <option value="1">أزرق كهربائي</option>
+ <option value="2">وردي نيون</option>
+ <option value="3">أخضر زمردي</option>
+ </select>
+ </div>
+ <div class="theme-swatches" aria-hidden="true">
+ <span class="swatch" style="background:linear-gradient(135deg,#22d3ee,#7c3aed)"></span>
+ <span class="swatch" style="background:linear-gradient(135deg,#38bdf8,#2563eb)"></span>
+ <span class="swatch" style="background:linear-gradient(135deg,#f472b6,#9333ea)"></span>
+ <span class="swatch" style="background:linear-gradient(135deg,#34d399,#0d9488)"></span>
+ </div>
+ <button class="btn sec" style="margin-top:12px" onclick="liteMode()">🪫 تبديل الوضع الخفيف</button>
+ </div>
+</div>
+
+<main class="wrap">
+ <!-- ===== الرئيسية ===== -->
+ <section class="page active" id="p-home">
+ <div class="ticker"><span id="tickerTxt">🏆 آخر الرابحين يظهرون هنا</span></div>
+ <div class="quick-next" id="quickNextCard">
+ <span id="quickNextTxt">⚡ أسرع مهمة الآن: تسجيل الدخول اليومي</span>
+ <button class="btn sec" id="quickNextBtn" onclick="quickNextAction()" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">ابدأ</button>
+ </div>
+
+ <div class="card" id="balCard">
+ <div class="row"><b>الرصيد</b><span class="muted" id="usdt" dir="ltr">0.000 USDT</span></div>
+ <div class="bal" id="balance">0</div>
+ <div class="row muted" style="margin-bottom:8px">
+ <span>إعلانات اليوم <b id="ads" dir="ltr">0/20</b></span>
+ <span>الحد الأدنى للسحب: <b id="homeMinWd">250,000</b></span>
+ </div>
+ <button class="btn" id="watchAdBtn" onclick="task('watch_ad')" style="min-height:50px;font-size:15px">📺 مشاهدة إعلان (+50)</button>
+
+ <div class="stats3">
+ <div><b id="todayEarn" dir="ltr">0</b><span class="muted">ربح اليوم</span></div>
+ <div><b id="todayTrades">0</b><span class="muted">صفقات رابحة</span></div>
+ <div><b id="todayStreak">0</b><span class="muted">سلسلة أيام</span></div>
+ </div>
+ <div class="streakDots" id="streakDots"></div>
+
+ <div class="row muted"><span>🎯 هدف 500 اليومي</span><span id="goalTxt" dir="ltr">0/500</span></div>
+ <div class="bar" style="margin:5px 0 8px"><div class="fill" id="goalFill"></div></div>
+ <button class="btn sec" id="goalBtn" onclick="post('/api/goal/claim')">استلام جائزة الهدف (+100)</button>
+
+ <div class="row muted" style="margin-top:10px"><span>💸 التقدم نحو السحب</span><span id="wdProgTxt" dir="ltr">0/250,000</span></div>
+ <div class="bar" style="margin-top:5px"><div class="fill" id="wdProgFill"></div></div>
+ </div>
+
+ <div class="card" id="stageCard">
+ <div class="row">
+ <b id="stageTxt">المرحلة 1</b>
+ <span class="muted" id="stageReward"></span>
+ </div>
+ <div class="bar" style="margin:8px 0"><div class="fill" id="stageFill"></div></div>
+ <div class="row muted"><span id="stageProg" dir="ltr">0/500</span><span id="streak">انفجارات اليوم 0🔥</span></div>
+ <div class="coin-stage">
+ <div class="combo-ring" id="comboRing" style="--combo:0%"></div>
+ <button class="coin" id="coin">🎁</button>
+ </div>
+ <div class="grid2">
+ <button class="btn" id="burstBtn" onclick="adPost('/api/stage-burst/claim','stage_burst')" style="display:none">📺 استلام الجائزة</button>
+ <button class="btn sec" id="doubleBtn" onclick="adPost('/api/stage-burst/double-ad','double_burst')" style="display:none">⚡ ×2 بإعلان</button>
+ </div>
+ <button class="btn sec" id="turboBtn" onclick="turbo()" style="margin-top:8px">🚀 توربو 30ث ×2 بإعلان</button>
+ </div>
+
+ <div class="card">
+ <div class="row"><b id="titleTxt">مبتدئ</b><span class="muted" id="xpTxt">مستوى 1</span></div>
+ <div class="bar" style="margin:7px 0"><div class="fill" id="xpFill"></div></div>
+ <p class="muted" id="weekendTxt"></p>
+ <button class="btn" id="surpriseBtn" style="display:none;margin-bottom:8px" onclick="post('/api/surprise/claim')">🎁 صندوق مفاجأة! استلم الآن</button>
+ <div class="grid2">
+ <button class="btn sec" onclick="support()">🆘 الدعم</button>
+ <button class="btn sec" id="chan2Btn" style="display:none" onclick="chan2()">📣 مهمة قناة +30</button>
+ </div>
+ <div class="row muted" style="margin-top:10px"><span>🔥 سلسلة الأيام</span><span id="streakDays"></span></div>
+ <p class="muted" id="missionTxt"></p>
+ <p class="muted" id="eventsTxt">✨ البوت جاهز، ابدأ واربح</p>
+ <div id="ledgerTxt" class="muted"></div>
+ </div>
+
+ <div class="card">
+ <div class="row"><b>⚔️ تحدي صديق · رهان 25</b><span class="muted" id="onlineTxt"></span></div>
+ <p class="muted" id="challengeTxt">تنافس مع صديقك خلال 24 ساعة</p>
+ <div class="grid2">
+ <button class="btn" onclick="challengeCreate()">إنشاء تحدي</button>
+ <button class="btn sec" onclick="challengeAccept()">قبول بكود</button>
+ </div>
+ <button class="btn sec" style="margin-top:6px" onclick="post('/api/challenge/settle')">استلام نتيجة التحدي</button>
+ <p class="muted" id="weeklyTxt"></p>
+ <button class="btn sec" id="weeklyBtn" onclick="post('/api/weekly-mission/claim')">📅 مهمة أسبوعية: 30 إعلان = +300</button>
+ <div class="grid2" style="margin-top:8px">
+ <button class="btn sec" onclick="post('/api/streak-freeze/buy')">🧊 تجميد سلسلة 100</button>
+ <button class="btn sec" onclick="gift()">🎁 هدية لصديق</button>
+ </div>
+ </div>
+
+ <div class="card">
+ <div class="row"><b>🏆 بطولة التداول الأسبوعية</b><span class="muted" id="winsTxt"></span></div>
+ <div id="tournamentTxt" class="muted">لا توجد أرباح هذا الأسبوع بعد</div>
+ <button class="btn sec" style="margin-top:8px" onclick="post('/api/trade-mission/claim')">🎯 مهمة: اربح 3 صفقات اليوم = +50</button>
+ <p class="muted">🛡️ أول 3 صفقات محمية: إذا خسرت يرجع مبلغك</p>
+ </div>
+
+ <div class="card">
+ <h3>الإحالة (+50 و10% من النشاط)</h3>
+ <input id="ref" readonly/>
+ <img id="refQr" alt="QR" style="width:124px;height:124px;border-radius:14px;margin:8px auto;display:none;background:#fff;padding:6px" onerror="this.style.display='none'"/>
+ <div class="grid2">
+ <button class="btn" onclick="copyRef()">نسخ</button>
+ <button class="btn sec" onclick="shareRef()">مشاركة</button>
+ </div>
+ <p class="muted" id="refTxt"></p>
+ <p class="muted" id="refLevelTxt"></p>
+ <div id="friendsList"></div>
+ <button class="btn sec" onclick="shareCard()">🖼️ بطاقة مشاركة</button>
+ </div>
+
+ <div class="card">
+ <h3>⭐ متجر النجوم</h3>
+ <div class="grid3">
+ <button class="btn sec" onclick="buyStars(50)">50⭐<br/><small>5,000</small></button>
+ <button class="btn sec" onclick="buyStars(120)">120⭐<br/><small>15,000</small></button>
+ <button class="btn sec" onclick="buyStars(250)">250⭐<br/><small>40,000</small></button>
+ </div>
+ </div>
+
+ <div class="card" id="adminCard" style="display:none">
+ <h3>🛠️ لوحة الإدارة</h3>
+ <div id="adminTxt" class="muted"></div>
+ <div class="grid3" style="margin:8px 0">
+ <button class="btn sec af" data-af="all" onclick="setAdminFilter('all')" style="min-height:36px;padding:4px;font-size:11px">الكل</button>
+ <button class="btn sec af" data-af="game" onclick="setAdminFilter('game')" style="min-height:36px;padding:4px;font-size:11px">ألعاب</button>
+ <button class="btn sec af" data-af="wd" onclick="setAdminFilter('wd')" style="min-height:36px;padding:4px;font-size:11px">سحب</button>
+ </div>
+ <div id="adminWds"></div>
+ <button class="btn sec" onclick="broadcast()">📢 رسالة جماعية</button>
+ <div class="grid2">
+ <button class="btn sec" onclick="announceSet()">📣 شريط إعلان</button>
+ <button class="btn sec" id="maintBtn" onclick="maintToggle()">🛠️ وضع صيانة</button>
+ </div>
+ <div class="grid2">
+ <button class="btn sec" onclick="banUser()">🚫 حظر/رفع حظر</button>
+ <button class="btn sec" onclick="backupDl()">💾 نسخة احتياطية</button>
+ </div>
+ </div>
+
+ <p class="muted" id="myId" style="text-align:center;font-size:11px"></p>
+ <div class="signature">◈ DiGa Coin · 2127</div>
+ </section>
+
+ <!-- ===== المهام ===== -->
+ <section class="page" id="p-tasks">
+ <div class="card" id="duoCard">
+ <div class="row">
+ <h3>🎁 صندوق الثنائي (Duo Chest)</h3>
+ <span class="duo-status-pill" id="duoStatusBadge">غير مفعل</span>
+ </div>
+ <div class="id-bar">
+ <span class="muted">معرّفك للدعوة: <b id="duoMyId">--</b></span>
+ <button class="btn sec" onclick="copyMyId()" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">نسخ ID</button>
+ </div>
+ <p class="muted" style="margin:0 0 10px">
+ أكمل أنت وصديقك 100 ضغطة + صفقة واحدة خلال 24 ساعة لربح 150 نقطة لكل منكما.
+ </p>
+ <div id="duoCreateRow" class="row">
+ <input id="duoPartnerInput" type="text" placeholder="أدخل ID الصديق" style="flex:1;margin:0"/>
+ <button class="btn" id="duoCreateBtn" onclick="duoCreate()" style="width:auto;min-height:42px;padding:0 16px">دعوة</button>
+ </div>
+ <div id="duoProgressBox" style="display:none;margin-top:10px;font-size:13px">
+ <div class="duo-meter">
+ <div class="duo-label"><span id="duoMeLine">أنت: 0/100 ضغطة · 0/1 صفقة</span><b id="duoMePct">0%</b></div>
+ <div class="bar"><div class="fill" id="duoMeFill"></div></div>
+ <div class="duo-label muted"><span id="duoPartnerLine">الصديق: 0/100 ضغطة · 0/1 صفقة</span><b id="duoPartnerPct">0%</b></div>
+ <div class="bar"><div class="fill" id="duoPartnerFill"></div></div>
+ </div>
+ <div id="duoTimerLine" class="muted" style="margin-top:6px"></div>
+ <div class="grid2" style="margin-top:10px">
+ <button class="btn" id="duoAcceptBtn" onclick="duoAccept()" style="display:none">قبول الصندوق</button>
+ <button class="btn" id="duoClaimBtn" onclick="duoClaim()" style="display:none">فتح الصندوق (+150)</button>
+ <button class="btn sec" style="grid-column:1/-1" onclick="duoLoad(true)">تحديث</button>
+ </div>
+ </div>
+ </div>
+
+ <div class="card">
+ <h3>المهام اليومية</h3>
+ <div class="task"><span>🃏 بطاقة حظ اليوم<br/><span class="muted">مكافأة يومية</span></span><button class="btn" id="luckBtn" onclick="post('/api/daily-luck-card/claim')">كشف</button></div>
+ <div class="task"><span>تسجيل يومي<br/><span class="muted" id="checkTxt">+25</span></span><button class="btn" id="checkBtn" onclick="task('daily_checkin')">استلام</button></div>
+ <div class="task"><span>الانضمام للقناة<br/><span class="muted">+50 مرة واحدة</span></span><button class="btn" id="chanBtn" onclick="task('join_channel')">إتمام</button></div>
+ <div class="task"><span>مشاهدة إعلان<br/><span class="muted">+50 لكل إعلان</span></span><button class="btn" onclick="task('watch_ad')">مشاهدة</button></div>
+ </div>
+
+ <div class="card">
+ <div class="row"><h3>🎡 عجلة الحظ</h3><span>لفات <b id="spins">1</b></span></div>
+ <p class="muted">كل 5 لفات مكافأة إضافية بإعلان (<span id="mile" dir="ltr">0/5</span>)</p>
+ <div class="wheelWrap">
+ <div class="wheelPointer">▼</div>
+ <div class="wheel" id="wheel">
+ <span class="wlab" style="transform:rotate(22.5deg) translateY(-84px)">+10</span>
+ <span class="wlab" style="transform:rotate(67.5deg) translateY(-84px)">+15</span>
+ <span class="wlab" style="transform:rotate(112.5deg) translateY(-84px)">+25</span>
+ <span class="wlab" style="transform:rotate(157.5deg) translateY(-84px)">+40</span>
+ <span class="wlab" style="transform:rotate(202.5deg) translateY(-84px)">+80</span>
+ <span class="wlab" style="transform:rotate(247.5deg) translateY(-84px)">+20</span>
+ <span class="wlab" style="transform:rotate(292.5deg) translateY(-84px)">+12</span>
+ <span class="wlab" style="transform:rotate(337.5deg) translateY(-84px)">+5</span>
+ <span class="whub">DiGa</span>
+ </div>
+ </div>
+ <div class="grid2">
+ <button class="btn" id="spinBtn" onclick="spin()">لف</button>
+ <button class="btn sec" onclick="adPost('/api/spin/grant-ad','ad_spin')">لفة بإعلان</button>
+ </div>
+ <button class="btn sec" disabled id="mileBtn" style="margin-top:8px" onclick="adPost('/api/spin/claim-milestone','wheel_milestone')">جائزة 5 لفات</button>
+ </div>
+
+ <div class="card">
+ <h3>🎁 صندوق اليوم</h3>
+ <p class="muted" id="boxTxt"></p>
+ <div class="grid2">
+ <button class="btn" id="boxBtn" onclick="post('/api/mystery-box/open')">فتح</button>
+ <button class="btn sec" id="boxDouble" onclick="adPost('/api/mystery-box/double-ad','double_box')">×2 بإعلان</button>
+ </div>
+ </div>
+
+ <div class="card">
+ <h3>⚡ تحدي اليوم</h3>
+ <p class="muted" id="chalTxt">100 ضغطة + لفة عجلة</p>
+ <button class="btn" disabled id="chalBtn" onclick="post('/api/daily-challenge/claim')">غير مكتمل</button>
+ </div>
+
+ <div class="card"><h3>🏆 الإنجازات</h3><div id="achs"></div></div>
+ </section>
+
+ <!-- ===== التداول ===== -->
+ <section class="page" id="p-trade">
+ <div class="sticky-trade" id="stickyTradeStrip">
+ <div>
+ <b id="stickyTradeMeta">صفقة نشطة</b>
+ <div class="muted" id="stickyTradePrice">--</div>
+ </div>
+ <div class="row" style="gap:6px">
+ <b id="stickyTradeTimer" style="color:var(--accent)">0ث</b>
+ <button class="mini-close" onclick="tradeState()">تحديث</button>
+ </div>
+ </div>
+
+ <div class="card" style="padding:12px">
+ <div class="ticker" style="margin-bottom:8px"><span id="priceTickerTxt">جاري تحميل الأسعار…</span></div>
+ <div class="assetPills" id="assetPills"></div>
+ <select id="asset" style="display:none" onchange="savePrefs();tradeState()">
+ <option value="EURUSD">EUR/USD</option>
+ <option value="GBPUSD">GBP/USD</option>
+ <option value="BTCUSD">BTC/USD</option>
+ <option value="ETHUSD">ETH/USD</option>
+ <option value="XAUUSD">XAU/USD الذهب</option>
+ <option value="GBPJPY">GBP/JPY</option>
+ <option value="US30">US30 داو جونز</option>
+ </select>
+
+ <div class="row">
+ <div>
+ <div class="muted">رصيدك <b id="tradeBal">0</b></div>
+ <div id="price" style="font-size:22px;font-weight:900;transition:color .2s" dir="ltr">--</div>
+ <div class="muted" id="payoutTxt" dir="ltr">العائد +80%</div>
+ </div>
+ <button class="icon-btn" id="favBtn" onclick="favAsset()">☆</button>
+ </div>
+
+ <div class="row" style="margin:8px 0 4px;flex-wrap:wrap">
+ <div style="display:flex;gap:4px">
+ <button class="btn tf" data-tf="15" onclick="setTF(15,this)" style="width:auto;min-height:34px;padding:4px 10px">15ث</button>
+ <button class="btn sec tf" data-tf="30" onclick="setTF(30,this)" style="width:auto;min-height:34px;padding:4px 10px">30ث</button>
+ <button class="btn sec tf" data-tf="60" onclick="setTF(60,this)" style="width:auto;min-height:34px;padding:4px 10px">1د</button>
+ <button class="btn sec tf" data-tf="300" onclick="setTF(300,this)" style="width:auto;min-height:34px;padding:4px 10px">5د</button>
+ </div>
+ <div style="display:flex;gap:4px">
+ <button class="icon-btn" id="lineBtn" onclick="toggleLine()">📈</button>
+ <button class="icon-btn" onclick="zoomChart(-6)">＋</button>
+ <button class="icon-btn" onclick="zoomChart(6)">－</button>
+ <button class="icon-btn" onclick="document.body.classList.toggle('focus')">🎯</button>
+ <button class="icon-btn" onclick="candleColors()">🎨</button>
+ </div>
+ </div>
+
+ <div class="row muted" style="margin-bottom:4px;min-height:18px">
+ <span id="candleCd"></span>
+ <span id="aiSignal"></span>
+ </div>
+ <div class="bar" style="margin-bottom:6px"><div class="fill" id="tradeCountdown"></div></div>
+
+ <div style="position:relative">
+ <button class="recenter-btn" id="recenterBtn" onclick="recenterChart()">↩ آخر شمعة</button>
+ <div id="resultPop" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:30px;font-weight:900;z-index:4;text-shadow:0 4px 18px #000"></div>
+ <canvas id="chart" width="420" height="215"></canvas>
+ </div>
+ <div class="row muted" style="margin-top:4px">
+ <span><b style="color:#38bdf8">— MA7</b> · <b style="color:#f59e0b">— MA25</b></span>
+ <span>خط الدخول أخضر/أحمر</span>
+ </div>
+
+ <div class="row" style="margin-top:8px">
+ <input id="tradeAmount" type="number" value="50" min="1" style="width:36%;margin:0" oninput="previewProfit()"/>
+ <input id="amtSlider" type="range" min="10" max="500" step="10" value="50" style="flex:1;margin:0" oninput="setAmt(+this.value)"/>
+ </div>
+ <div class="risk-meter">
+ <div class="risk-track"><div class="risk-fill" id="riskFill"></div></div>
+ <span class="muted" id="riskTxt">0% من الرصيد</span>
+ </div>
+ <div class="grid3" style="grid-template-columns:repeat(5,1fr);gap:5px;margin-top:6px">
+ <button class="btn sec" onclick="setAmt(10)" style="min-height:36px;padding:2px">10</button>
+ <button class="btn sec" onclick="setAmt(25)" style="min-height:36px;padding:2px">25</button>
+ <button class="btn sec" onclick="setAmt(50)" style="min-height:36px;padding:2px">50</button>
+ <button class="btn sec" onclick="setAmt(100)" style="min-height:36px;padding:2px">100</button>
+ <button class="btn sec" onclick="setAmt(Math.min(S.balance||0, 5000))" style="min-height:36px;padding:2px">الكل</button>
+ </div>
+
+ <div class="dur-row">
+ <button type="button" class="dur-btn sec" data-dur="15" onclick="setDur(15,this)">15ث<small>+70%</small></button>
+ <button type="button" class="dur-btn" data-dur="30" onclick="setDur(30,this)">30ث<small>+80%</small></button>
+ <button type="button" class="dur-btn sec" data-dur="60" onclick="setDur(60,this)">60ث<small>+90%</small></button>
+ </div>
+
+ <div class="trade-cta">
+ <button id="buyBtn" onclick="openTrade('up')">⬆ شراء<small>+40 · 80%</small></button>
+ <button id="sellBtn" onclick="openTrade('down')">⬇ بيع<small>+40 · 80%</small></button>
+ </div>
+
+ <div class="row" style="margin-top:8px;min-height:20px">
+ <span class="muted" id="tradeStatus">اختر الاتجاه وافتح صفقة</span>
+ <span class="muted">الربح <b id="profit" style="color:var(--ok)" dir="ltr">+40</b></span>
+ </div>
+
+ <div class="grid2" style="margin-top:8px">
+ <button class="btn sec" onclick="doubleWin()">×2 الربح بإعلان</button>
+ <button class="btn sec" onclick="boostTrade()">⚡ عائد +5% بإعلان</button>
+ </div>
+
+ <div id="tradeDots" style="text-align:center;font-size:14px;margin:8px 0"></div>
+ <canvas id="curve" width="420" height="62"></canvas>
+ <div id="pending"></div>
+ <div id="tradeHistory"></div>
+
+ <div class="grid3" style="margin-top:8px">
+ <div class="chip">الاتجاه<br/><b id="trendTxt">--</b></div>
+ <div class="chip">RSI<br/><b id="rsiTxt">--</b></div>
+ <div class="chip">نسبة الربح<br/><b id="winRate" dir="ltr">--</b></div>
+ </div>
+ </div>
+
+ <div class="card">
+ <h3>👑 صفقات رابحة للنسخ</h3>
+ <div id="topTrades" class="muted">
+ <div class="empty-state">لا توجد صفقات رابحة بعد · افتح أول صفقة للظهور هنا</div>
+ </div>
+ </div>
+ </section>
+
+ <!-- ===== السحب ===== -->
+ <section class="page" id="p-withdraw">
+ <div class="bankCard">
+ <div class="row"><b>DiGa Coin</b><span class="muted">USDT</span></div>
+ <div class="chipSim"></div>
+ <div class="muted">رصيدك</div>
+ <b id="bankBal" style="font-size:24px">0</b> <span class="muted" id="bankUsdt" dir="ltr"></span>
+ </div>
+ <div class="card">
+ <h3>طلب سحب</h3>
+ <p class="muted" id="wdRulesTxt">50,000 نقطة = 1.000 USDT · الحد الأدنى 250,000 نقطة · 50 إعلان + 5 إحالات</p>
+ <div class="grid3">
+ <div class="chip" id="reqBal"></div>
+ <div class="chip" id="reqAds"></div>
+ <div class="chip" id="reqRef"></div>
+ </div>
+ <div class="elig-fix" id="eligFixBox"></div>
+ <select id="method" onchange="saveWdMethod();preview()">
+ <option value="binance">Binance USDT</option>
+ <option value="ccp">CCP</option>
+ </select>
+ <input id="wallet" oninput="validateWalletField()" placeholder="Binance ID / محفظة / CCP + المفتاح"/>
+ <input id="amount" oninput="preview()" placeholder="المبلغ بالنقاط (مثال 250000)" type="number"/>
+ <label class="muted" style="display:flex;align-items:center;gap:6px;margin:4px 0 8px">
+ <input type="checkbox" id="fastWd" onchange="preview()" style="width:auto;margin:0"/> ⚡ سحب سريع (رسوم 2%)
+ </label>
+ <div class="wd-preview-box" id="wdDetailBox">
+ <div class="row"><span class="muted">المستحق التقديري</span><b id="prev" dir="ltr">0.000 USDT</b></div>
+ <div class="row muted" style="margin-top:4px"><span>رسوم السريع</span><b id="wdFeeTxt" dir="ltr">0</b></div>
+ <div class="row muted" style="margin-top:4px"><span>الصافي بالنقاط</span><b id="wdNetTxt" dir="ltr">0</b></div>
+ <div class="row muted" style="margin-top:4px"><span>الفرق عن العادي</span><b id="wdDiffTxt" dir="ltr">0.000 USDT</b></div>
+ </div>
+ <button class="btn" id="wdBtn" onclick="withdraw()">إرسال طلب السحب</button>
+ </div>
+
+ <div class="card" id="gameTopupCard">
+ <h3>🎮 شحن الألعاب (Free Fire / PES / PUBG)</h3>
+ <p class="muted">يتطلب إكمال شرط الإعلانات (50 إعلان) ويتم خصم النقاط عند إرسال الطلب.</p>
+ <label class="muted" style="display:block;margin-bottom:2px">اختر اللعبة</label>
+ <select id="gtGame" onchange="onGameChange()">
+ <option value="freefire">Free Fire (جواهر)</option>
+ <option value="pes">eFootball / PES (كوينز)</option>
+ <option value="pubg">PUBG Mobile (UC)</option>
+ </select>
+ <div class="pkg-grid" id="gtPkgCards"></div>
+ <select id="gtPkg" style="display:none" onchange="renderGamePackages()"></select>
+ <label id="gtIdLabel" class="muted" style="display:block;margin-bottom:2px">Player ID</label>
+ <input id="gtPlayerId" type="text" oninput="saveGamePrefs()" placeholder="أدخل ID اللاعب"/>
+ <input id="gtServer" type="text" oninput="saveGamePrefs()" placeholder="السيرفر / المنطقة (اختياري)"/>
+ <button class="btn" id="gtSubmitBtn" type="button" onclick="submitGameTopup()">إرسال طلب الشحن</button>
+ <div id="gtStatus" class="muted" style="margin-top:8px"></div>
+ </div>
+
+ <div class="card">
+ <h3>سجل السحب والشحن</h3>
+ <div id="pubWds" class="muted"></div>
+ <div class="muted" id="wds">لا يوجد</div>
+ </div>
+ </section>
+
+ <!-- ===== الترتيب ===== -->
+ <section class="page" id="p-leader">
+ <div class="card">
+ <div class="row">
+ <h3>الترتيب</h3>
+ <button class="btn sec" onclick="leader()" style="width:auto">تحديث</button>
+ </div>
+ <div id="board"></div>
+ </div>
+ </section>
+</main>
+
+<nav class="nav">
+ <button class="active" data-p="home" onclick="page('home',this)"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>الرئيسية</button>
+ <button data-p="tasks" onclick="page('tasks',this)"><i class="notifDot" id="notifDot"></i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>المهام</button>
+ <button data-p="trade" onclick="page('trade',this)"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>التداول</button>
+ <button data-p="withdraw" onclick="page('withdraw',this)"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12h.01"/></svg>السحب</button>
+ <button data-p="leader" onclick="page('leader',this)"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/></svg>الترتيب</button>
+</nav>
+
+<script>
+(() => {
+  const splash = document.getElementById('splash');
+  const hideSplashSafety = () => {
+    if (!splash || splash.dataset.done) return;
+    splash.dataset.done = '1';
+    splash.style.opacity = '0';
+    setTimeout(() => { try { splash.remove(); } catch {} }, 360);
+  };
+  const fallbackTimer = setTimeout(hideSplashSafety, 4500);
+  window.addEventListener('diga:session-ready', () => {
+    clearTimeout(fallbackTimer);
+    hideSplashSafety();
+  });
+  window.addEventListener('error', () => {
+    clearTimeout(fallbackTimer);
+    hideSplashSafety();
+  });
+})();
+</script>
+<script src="/app.js"></script>
+</body>
+</html>
