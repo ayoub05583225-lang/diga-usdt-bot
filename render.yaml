@@ -2,7 +2,7 @@ services:
   - type: web
     name: diga-usdt-bot
     runtime: python
-    plan: free                        # ⚠️ ارفعه إلى starter ($7) للإنتاج
+    plan: free                        # ⚠️ ارفعه إلى starter للإنتاج
     autoDeploy: false                 # ✅ نشر يدوي فقط (أكثر أماناً)
     buildCommand: pip install --upgrade pip && pip install -r requirements.txt
     startCommand: python server.py
@@ -13,8 +13,6 @@ services:
         value: "3.11.10"
       - key: PYTHONUNBUFFERED
         value: "1"
-      - key: PORT
-        value: "10000"
 
       # ==================== البوت (أسرار) ====================
       - key: BOT_TOKEN
@@ -45,17 +43,20 @@ services:
         value: diga_audit
       - key: SUPABASE_DUO_TABLE
         value: diga_duo
+      - key: SUPABASE_SETTINGS_TABLE
+        value: diga_settings
+      - key: SUPABASE_PAYMENTS_TABLE
+        value: diga_payments
 
       # ==================== الـ URL (أسرار) ====================
       - key: WEBHOOK_URL
         sync: false
-      # ⚠️ RENDER_EXTERNAL_URL: احذفه — Render يضيفه تلقائياً
 
       # ==================== النقاط والسحب ====================
       - key: POINTS_PER_USDT
-        value: "50000"                # ✅ 50,000 نقطة = 1 USDT
+        value: "50000"
       - key: MIN_WITHDRAW
-        value: "250000"               # ✅ 250,000 = 5 USDT
+        value: "250000"
       - key: DZD_PER_USDT
         value: "240"
       - key: FAST_WITHDRAW_FEE_RATE
@@ -67,7 +68,7 @@ services:
 
       # ==================== الربح اليومي ====================
       - key: DAILY_EARN_CAP
-        value: "4000"                 # ✅ 4000 نقطة/يوم حسب طلبك
+        value: "4000"
       - key: DAILY_AD_LIMIT
         value: "20"
       - key: ADSGRAM_BLOCK_ID
