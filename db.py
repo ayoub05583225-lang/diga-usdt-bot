@@ -221,7 +221,6 @@ def write_json(p, d):
 
 
 def _get_lock_from_map(lock_map, key):
-    # لا نحذف أقفالاً أبداً: حذف قفل مشدود يخلق قفلين لنفس المستخدم
     k = str(key)
     with DB_LOCK:
         lk = lock_map.get(k)
@@ -298,7 +297,6 @@ def _fetch_users_remote():
 
 
 def load_all_users(force=False):
-    """نسخة سطحية من الكاش. التحديث من الشبكة يصرا خارج DB_LOCK."""
     global _USERS_CACHE, _USERS_CACHE_AT
     now = time.time()
     with DB_LOCK:
@@ -320,7 +318,6 @@ def load_all_users(force=False):
                 _USERS_CACHE = local if isinstance(local, dict) else {}
             _USERS_CACHE_AT = time.time()
             return dict(_USERS_CACHE)
-        # نحافظ على أي تعديل محلي أحدث صرا أثناء الجلب
         for uid, cur in (_USERS_CACHE or {}).items():
             if _ts_of(cur) > _ts_of(fetched.get(uid)):
                 fetched[uid] = cur
@@ -343,11 +340,6 @@ def load_cloud_user(uid):
 
 
 def save_user(u, users=None, sync=True):
-    """
-    يحدّث مستخدماً واحداً فقط.
-    sync=True للعمليات المالية (سحب، إحالة، دفعات).
-    sync=False للضغطات واللفات: الكتابة تروح للطابور والرد ما يستناش.
-    """
     global _USERS_CACHE
     if not isinstance(u, dict):
         return False
@@ -375,7 +367,6 @@ def save_user(u, users=None, sync=True):
         return _enqueue_supa("POST", USERS_TABLE, payload=payload)
     ok, _ = supa("POST", USERS_TABLE, payload=payload, retries=1)
     if not ok:
-        # نعيد المحاولة في الخلفية ونحتفظ بنسخة محلية
         _enqueue_supa("POST", USERS_TABLE, payload=payload)
         try:
             with DB_LOCK:
@@ -536,7 +527,6 @@ def duo_key(a, b):
 
 
 def _load_duo_chests():
-    """يرجع الكاش الحي. الجلب من الشبكة خارج DUO_LOCK."""
     global DUO_CHESTS, _DUO_CACHE_AT
     now = time.time()
     with DUO_LOCK:
@@ -580,7 +570,7 @@ def load_duo_chests(force=False):
 
 
 def save_duo_chest(key, ch, sync=True):
-    global _DUO_CACHE_AT
+    global _DUO_CACHE_AT, DUO_CHESTS
     if not isinstance(ch, dict):
         return False
     ch_copy = copy.deepcopy(ch)
@@ -588,7 +578,7 @@ def save_duo_chest(key, ch, sync=True):
     with DUO_LOCK:
         chests = DUO_CHESTS if DUO_CHESTS is not None else {}
         chests[key] = ch_copy
-        globals()["DUO_CHESTS"] = chests
+        DUO_CHESTS = chests
         _DUO_CACHE_AT = time.time()
         snap_all = dict(chests)
     _DUO_PERSIST_AT[key] = time.time()
@@ -660,7 +650,6 @@ def duo_track_progress(uid, taps_inc=0, trades_inc=0):
             ready = a_done and b_done
             if ready:
                 ch["status"] = "ready"
-            # الكتابة كل 15 ثانية كحد أقصى، إلا عند الاكتمال
             if ready or now - _DUO_PERSIST_AT.get(key, 0) >= 15:
                 to_save.append((key, dict(ch), ready))
     for key, ch, urgent in to_save:
@@ -745,7 +734,6 @@ def save_settings(d):
 
 # ==================== دفعات Stars ====================
 def payment_seen_db(charge_id):
-    """True إذا الدفعة عولجت من قبل. None إذا تعذر التحقق."""
     cid = str(charge_id or "").strip()
     if not cid:
         return False
