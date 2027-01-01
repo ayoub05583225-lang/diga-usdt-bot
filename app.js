@@ -1,4 +1,4 @@
-Const tg = window.Telegram?.WebApp;
+const tg = window.Telegram?.WebApp;
 try { tg?.ready?.(); tg?.expand?.(); } catch {}
 
 let S = {}, spinI = {}, box = {}, chal = {}, achs = [], costs = {}, bot = '', channel = '@ayoubhub', adBlockId = '65466';
