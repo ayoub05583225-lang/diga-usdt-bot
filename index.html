@@ -14,7 +14,7 @@
 <body data-page="home" data-theme="holo">
 <div id="offlineBar">لا يوجد اتصال بالإنترنت، سنعيد المحاولة تلقائياً</div>
 <div id="latencyBar">بطء في الشبكة — جاري مزامنة الطلبات…</div>
-<button id="focusExitBtn" onclick="document.body.classList.remove('focus')">✕ خروج من التركيز</button>
+<button id="focusExitBtn" type="button" onclick="document.body.classList.remove('focus')">✕ خروج من التركيز</button>
 <div id="splash" style="position:fixed;inset:0;background:#070812;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1400;transition:opacity .35s">
  <div style="font-size:42px;font-weight:900;background:linear-gradient(90deg,#22d3ee,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent">DiGa</div>
  <div class="muted">2127</div>
@@ -24,29 +24,29 @@
 <header class="top">
  <div class="brand"><i>◈</i><span>DiGa Coin</span></div>
  <div class="top-actions">
- <span id="avatarWrap"><img id="avatar" alt=""/></span>
+ <span id="avatarWrap"><img id="avatar" alt="" referrerpolicy="no-referrer"/></span>
  <span class="muted" id="pageTitle">الرئيسية</span>
  <span id="rank" style="font-size:12px">🥉 برونزي</span>
- <button class="icon-btn" onclick="openSettings()" title="الإعدادات">⚙️</button>
- <button class="icon-btn" id="soundBtn" onclick="toggleSound()" title="الصوت">🔊</button>
+ <button class="icon-btn" type="button" onclick="openSettings()" title="الإعدادات">⚙️</button>
+ <button class="icon-btn" type="button" id="soundBtn" onclick="toggleSound()" title="الصوت">🔊</button>
  <span class="muted" id="user">...</span>
  </div>
 </header>
 
 <div class="toast" id="toast"></div>
 <div id="achPop"></div>
-<button id="randomBox" onclick="claimRandomBox()" title="صندوق مفاجئ">🎁</button>
+<button id="randomBox" type="button" onclick="claimRandomBox()" title="صندوق مفاجئ">🎁</button>
 
 <div class="modal-backdrop" id="modalBackdrop">
  <div class="modal-box">
  <div class="row" style="margin-bottom:8px">
  <b id="modalTitle">نافذة</b>
- <button class="icon-btn" onclick="closeModal()">✕</button>
+ <button class="icon-btn" type="button" onclick="closeModal()">✕</button>
  </div>
  <div id="modalBody"></div>
  <div class="grid2" style="margin-top:12px">
- <button class="btn" id="modalOk">تأكيد</button>
- <button class="btn sec" onclick="closeModal()">إلغاء</button>
+ <button class="btn" type="button" id="modalOk">تأكيد</button>
+ <button class="btn sec" type="button" onclick="closeModal()">إلغاء</button>
  </div>
  </div>
 </div>
@@ -55,7 +55,7 @@
  <div class="modal-box">
  <div class="row" style="margin-bottom:8px">
  <b>⚙️ الإعدادات</b>
- <button class="icon-btn" onclick="closeSettings()">✕</button>
+ <button class="icon-btn" type="button" onclick="closeSettings()">✕</button>
  </div>
  <div class="setRow"><span>الصوت</span><input type="checkbox" data-set="0" style="width:auto" checked/></div>
  <div class="setRow"><span>الاهتزاز</span><input type="checkbox" data-set="1" style="width:auto" checked/></div>
@@ -75,7 +75,7 @@
  <span class="swatch" style="background:linear-gradient(135deg,#f472b6,#9333ea)"></span>
  <span class="swatch" style="background:linear-gradient(135deg,#34d399,#0d9488)"></span>
  </div>
- <button class="btn sec" style="margin-top:12px" onclick="liteMode()">🪫 تبديل الوضع الخفيف</button>
+ <button class="btn sec" type="button" style="margin-top:12px" onclick="liteMode()">🪫 تبديل الوضع الخفيف</button>
  </div>
 </div>
 
@@ -85,7 +85,7 @@
  <div class="ticker"><span id="tickerTxt">🏆 آخر الرابحين يظهرون هنا</span></div>
  <div class="quick-next" id="quickNextCard">
  <span id="quickNextTxt">⚡ أسرع مهمة الآن: تسجيل الدخول اليومي</span>
- <button class="btn sec" id="quickNextBtn" onclick="quickNextAction()" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">ابدأ</button>
+ <button class="btn sec" type="button" id="quickNextBtn" onclick="quickNextAction()" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">ابدأ</button>
  </div>
 
  <div class="card bal-hero" id="balCard">
@@ -95,7 +95,7 @@
  <span>إعلانات اليوم <b id="ads" dir="ltr">0/20</b></span>
  <span>الحد الأدنى للسحب: <b id="homeMinWd">250,000</b></span>
  </div>
- <button class="btn" id="watchAdBtn" onclick="task('watch_ad')" style="min-height:50px;font-size:15px">📺 مشاهدة إعلان (+50)</button>
+ <button class="btn" type="button" id="watchAdBtn" onclick="task('watch_ad')" style="min-height:50px;font-size:15px">📺 مشاهدة إعلان (+50)</button>
 
  <div class="stats3">
  <div><b id="todayEarn" dir="ltr">0</b><span class="muted">ربح اليوم</span></div>
@@ -106,7 +106,7 @@
 
  <div class="row muted"><span>🎯 هدف 500 اليومي</span><span id="goalTxt" dir="ltr">0/500</span></div>
  <div class="bar" style="margin:5px 0 8px"><div class="fill" id="goalFill"></div></div>
- <button class="btn sec" id="goalBtn" onclick="post('/api/goal/claim')">استلام جائزة الهدف (+100)</button>
+ <button class="btn sec" type="button" id="goalBtn" onclick="post('/api/goal/claim')">استلام جائزة الهدف (+100)</button>
 
  <div class="row muted" style="margin-top:10px"><span>💸 التقدم نحو السحب</span><span id="wdProgTxt" dir="ltr">0/250,000</span></div>
  <div class="bar" style="margin-top:5px"><div class="fill" id="wdProgFill"></div></div>
@@ -121,23 +121,23 @@
  <div class="row muted"><span id="stageProg" dir="ltr">0/500</span><span id="streak">انفجارات اليوم 0🔥</span></div>
  <div class="coin-stage">
  <div class="combo-ring" id="comboRing" style="--combo:0%"></div>
- <button class="coin" id="coin">🎁</button>
+ <button class="coin" type="button" id="coin">🎁</button>
  </div>
  <div class="grid2">
- <button class="btn" id="burstBtn" onclick="adPost('/api/stage-burst/claim','stage_burst')" style="display:none">📺 استلام الجائزة</button>
- <button class="btn sec" id="doubleBtn" onclick="adPost('/api/stage-burst/double-ad','double_burst')" style="display:none">⚡ ×2 بإعلان</button>
+ <button class="btn" type="button" id="burstBtn" onclick="adPost('/api/stage-burst/claim','stage_burst')" style="display:none">📺 استلام الجائزة</button>
+ <button class="btn sec" type="button" id="doubleBtn" onclick="adPost('/api/stage-burst/double-ad','double_burst')" style="display:none">⚡ ×2 بإعلان</button>
  </div>
- <button class="btn sec" id="turboBtn" onclick="turbo()" style="margin-top:8px">🚀 توربو 30ث ×2 بإعلان</button>
+ <button class="btn sec" type="button" id="turboBtn" onclick="turbo()" style="margin-top:8px">🚀 توربو 30ث ×2 بإعلان</button>
  </div>
 
  <div class="card compact">
  <div class="row"><b id="titleTxt">مبتدئ</b><span class="muted" id="xpTxt">مستوى 1</span></div>
  <div class="bar" style="margin:7px 0"><div class="fill" id="xpFill"></div></div>
  <p class="muted" id="weekendTxt"></p>
- <button class="btn" id="surpriseBtn" style="display:none;margin-bottom:8px" onclick="post('/api/surprise/claim')">🎁 صندوق مفاجأة! استلم الآن</button>
+ <button class="btn" type="button" id="surpriseBtn" style="display:none;margin-bottom:8px" onclick="post('/api/surprise/claim')">🎁 صندوق مفاجأة! استلم الآن</button>
  <div class="grid2">
- <button class="btn sec" onclick="support()">🆘 الدعم</button>
- <button class="btn sec" id="chan2Btn" style="display:none" onclick="chan2()">📣 مهمة قناة +30</button>
+ <button class="btn sec" type="button" onclick="support()">🆘 الدعم</button>
+ <button class="btn sec" type="button" id="chan2Btn" style="display:none" onclick="chan2()">📣 مهمة قناة +30</button>
  </div>
  <div class="row muted" style="margin-top:10px"><span>🔥 سلسلة الأيام</span><span id="streakDays"></span></div>
  <p class="muted" id="missionTxt"></p>
@@ -149,45 +149,45 @@
  <div class="row"><b>⚔️ تحدي صديق · رهان 25</b><span class="muted" id="onlineTxt"></span></div>
  <p class="muted" id="challengeTxt">تنافس مع صديقك خلال 24 ساعة</p>
  <div class="grid2">
- <button class="btn" onclick="challengeCreate()">إنشاء تحدي</button>
- <button class="btn sec" onclick="challengeAccept()">قبول بكود</button>
+ <button class="btn" type="button" onclick="challengeCreate()">إنشاء تحدي</button>
+ <button class="btn sec" type="button" onclick="challengeAccept()">قبول بكود</button>
  </div>
- <button class="btn sec" style="margin-top:6px" onclick="post('/api/challenge/settle')">استلام نتيجة التحدي</button>
+ <button class="btn sec" type="button" style="margin-top:6px" onclick="post('/api/challenge/settle')">استلام نتيجة التحدي</button>
  <p class="muted" id="weeklyTxt"></p>
- <button class="btn sec" id="weeklyBtn" onclick="post('/api/weekly-mission/claim')">📅 مهمة أسبوعية: 30 إعلان = +300</button>
+ <button class="btn sec" type="button" id="weeklyBtn" onclick="post('/api/weekly-mission/claim')">📅 مهمة أسبوعية: 30 إعلان = +300</button>
  <div class="grid2" style="margin-top:8px">
- <button class="btn sec" onclick="post('/api/streak-freeze/buy')">🧊 تجميد سلسلة 100</button>
- <button class="btn sec" onclick="gift()">🎁 هدية لصديق</button>
+ <button class="btn sec" type="button" onclick="post('/api/streak-freeze/buy')">🧊 تجميد سلسلة 100</button>
+ <button class="btn sec" type="button" onclick="gift()">🎁 هدية لصديق</button>
  </div>
  </div>
 
  <div class="card compact">
  <div class="row"><b>🏆 بطولة التداول الأسبوعية</b><span class="muted" id="winsTxt"></span></div>
  <div id="tournamentTxt" class="muted">لا توجد أرباح هذا الأسبوع بعد</div>
- <button class="btn sec" style="margin-top:8px" onclick="post('/api/trade-mission/claim')">🎯 مهمة: اربح 3 صفقات اليوم = +50</button>
+ <button class="btn sec" type="button" style="margin-top:8px" onclick="post('/api/trade-mission/claim')">🎯 مهمة: اربح 3 صفقات اليوم = +50</button>
  <p class="muted">🛡️ أول 3 صفقات محمية: إذا خسرت يرجع مبلغك</p>
  </div>
 
  <div class="card">
  <h3>الإحالة (+50 و10% من النشاط)</h3>
  <input id="ref" readonly/>
- <img id="refQr" alt="QR" style="width:124px;height:124px;border-radius:14px;margin:8px auto;display:none;background:#fff;padding:6px" onerror="this.style.display='none'"/>
+ <img id="refQr" alt="QR" referrerpolicy="no-referrer" style="width:124px;height:124px;border-radius:14px;margin:8px auto;display:none;background:#fff;padding:6px" onerror="this.style.display='none'"/>
  <div class="grid2">
- <button class="btn" onclick="copyRef()">نسخ</button>
- <button class="btn sec" onclick="shareRef()">مشاركة</button>
+ <button class="btn" type="button" onclick="copyRef()">نسخ</button>
+ <button class="btn sec" type="button" onclick="shareRef()">مشاركة</button>
  </div>
  <p class="muted" id="refTxt"></p>
  <p class="muted" id="refLevelTxt"></p>
  <div id="friendsList"></div>
- <button class="btn sec" onclick="shareCard()">🖼️ بطاقة مشاركة</button>
+ <button class="btn sec" type="button" onclick="shareCard()">🖼️ بطاقة مشاركة</button>
  </div>
 
  <div class="card compact">
  <h3>⭐ متجر النجوم</h3>
  <div class="grid3">
- <button class="btn sec" onclick="buyStars(50)">50⭐<br/><small>5,000</small></button>
- <button class="btn sec" onclick="buyStars(120)">120⭐<br/><small>15,000</small></button>
- <button class="btn sec" onclick="buyStars(250)">250⭐<br/><small>40,000</small></button>
+ <button class="btn sec" type="button" onclick="buyStars(50)">50⭐<br/><small>5,000</small></button>
+ <button class="btn sec" type="button" onclick="buyStars(120)">120⭐<br/><small>15,000</small></button>
+ <button class="btn sec" type="button" onclick="buyStars(250)">250⭐<br/><small>40,000</small></button>
  </div>
  </div>
 
@@ -195,19 +195,19 @@
  <h3>🛠️ لوحة الإدارة</h3>
  <div id="adminTxt" class="muted"></div>
  <div class="grid3" style="margin:8px 0">
- <button class="btn sec af" data-af="all" onclick="setAdminFilter('all')" style="min-height:36px;padding:4px;font-size:11px">الكل</button>
- <button class="btn sec af" data-af="game" onclick="setAdminFilter('game')" style="min-height:36px;padding:4px;font-size:11px">ألعاب</button>
- <button class="btn sec af" data-af="wd" onclick="setAdminFilter('wd')" style="min-height:36px;padding:4px;font-size:11px">سحب</button>
+ <button class="btn sec af" type="button" data-af="all" onclick="setAdminFilter('all')" style="min-height:36px;padding:4px;font-size:11px">الكل</button>
+ <button class="btn sec af" type="button" data-af="game" onclick="setAdminFilter('game')" style="min-height:36px;padding:4px;font-size:11px">ألعاب</button>
+ <button class="btn sec af" type="button" data-af="wd" onclick="setAdminFilter('wd')" style="min-height:36px;padding:4px;font-size:11px">سحب</button>
  </div>
  <div id="adminWds"></div>
- <button class="btn sec" onclick="broadcast()">📢 رسالة جماعية</button>
+ <button class="btn sec" type="button" onclick="broadcast()">📢 رسالة جماعية</button>
  <div class="grid2">
- <button class="btn sec" onclick="announceSet()">📣 شريط إعلان</button>
- <button class="btn sec" id="maintBtn" onclick="maintToggle()">🛠️ وضع صيانة</button>
+ <button class="btn sec" type="button" onclick="announceSet()">📣 شريط إعلان</button>
+ <button class="btn sec" type="button" id="maintBtn" onclick="maintToggle()">🛠️ وضع صيانة</button>
  </div>
  <div class="grid2">
- <button class="btn sec" onclick="banUser()">🚫 حظر/رفع حظر</button>
- <button class="btn sec" onclick="backupDl()">💾 نسخة احتياطية</button>
+ <button class="btn sec" type="button" onclick="banUser()">🚫 حظر/رفع حظر</button>
+ <button class="btn sec" type="button" onclick="backupDl()">💾 نسخة احتياطية</button>
  </div>
  </div>
 
@@ -224,14 +224,14 @@
  </div>
  <div class="id-bar">
  <span class="muted">معرّفك للدعوة: <b id="duoMyId">--</b></span>
- <button class="btn sec" onclick="copyMyId()" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">نسخ ID</button>
+ <button class="btn sec" type="button" onclick="copyMyId()" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">نسخ ID</button>
  </div>
  <p class="muted" style="margin:0 0 10px">
  أكمل أنت وصديقك 100 ضغطة + صفقة واحدة خلال 24 ساعة لربح 150 نقطة لكل منكما.
  </p>
  <div id="duoCreateRow" class="row">
- <input id="duoPartnerInput" type="text" placeholder="أدخل ID الصديق" style="flex:1;margin:0"/>
- <button class="btn" id="duoCreateBtn" onclick="duoCreate()" style="width:auto;min-height:42px;padding:0 16px">دعوة</button>
+ <input id="duoPartnerInput" type="text" inputmode="numeric" placeholder="أدخل ID الصديق" style="flex:1;margin:0"/>
+ <button class="btn" type="button" id="duoCreateBtn" onclick="duoCreate()" style="width:auto;min-height:42px;padding:0 16px">دعوة</button>
  </div>
  <div id="duoProgressBox" style="display:none;margin-top:10px;font-size:13px">
  <div class="duo-meter">
@@ -242,19 +242,19 @@
  </div>
  <div id="duoTimerLine" class="muted" style="margin-top:6px"></div>
  <div class="grid2" style="margin-top:10px">
- <button class="btn" id="duoAcceptBtn" onclick="duoAccept()" style="display:none">قبول الصندوق</button>
- <button class="btn" id="duoClaimBtn" onclick="duoClaim()" style="display:none">فتح الصندوق (+150)</button>
- <button class="btn sec" style="grid-column:1/-1" onclick="duoLoad(true)">تحديث</button>
+ <button class="btn" type="button" id="duoAcceptBtn" onclick="duoAccept()" style="display:none">قبول الصندوق</button>
+ <button class="btn" type="button" id="duoClaimBtn" onclick="duoClaim()" style="display:none">فتح الصندوق (+150)</button>
+ <button class="btn sec" type="button" style="grid-column:1/-1" onclick="duoLoad(true)">تحديث</button>
  </div>
  </div>
  </div>
 
  <div class="card">
  <h3>المهام اليومية</h3>
- <div class="task"><span>🃏 بطاقة حظ اليوم<br/><span class="muted">مكافأة يومية</span></span><button class="btn" id="luckBtn" onclick="post('/api/daily-luck-card/claim')">كشف</button></div>
- <div class="task"><span>تسجيل يومي<br/><span class="muted" id="checkTxt">+25</span></span><button class="btn" id="checkBtn" onclick="task('daily_checkin')">استلام</button></div>
- <div class="task"><span>الانضمام للقناة<br/><span class="muted">+50 مرة واحدة</span></span><button class="btn" id="chanBtn" onclick="task('join_channel')">إتمام</button></div>
- <div class="task"><span>مشاهدة إعلان<br/><span class="muted">+50 لكل إعلان</span></span><button class="btn" onclick="task('watch_ad')">مشاهدة</button></div>
+ <div class="task"><span>🃏 بطاقة حظ اليوم<br/><span class="muted">مكافأة يومية</span></span><button class="btn" type="button" id="luckBtn" onclick="post('/api/daily-luck-card/claim')">كشف</button></div>
+ <div class="task"><span>تسجيل يومي<br/><span class="muted" id="checkTxt">+25</span></span><button class="btn" type="button" id="checkBtn" onclick="task('daily_checkin')">استلام</button></div>
+ <div class="task"><span>الانضمام للقناة<br/><span class="muted">+50 مرة واحدة</span></span><button class="btn" type="button" id="chanBtn" onclick="task('join_channel')">إتمام</button></div>
+ <div class="task"><span>مشاهدة إعلان<br/><span class="muted">+50 لكل إعلان</span></span><button class="btn" type="button" onclick="task('watch_ad')">مشاهدة</button></div>
  </div>
 
  <div class="card">
@@ -275,25 +275,25 @@
  </div>
  </div>
  <div class="grid2">
- <button class="btn" id="spinBtn" onclick="spin()">لف</button>
- <button class="btn sec" onclick="adPost('/api/spin/grant-ad','ad_spin')">لفة بإعلان</button>
+ <button class="btn" type="button" id="spinBtn" onclick="spin()">لف</button>
+ <button class="btn sec" type="button" onclick="adPost('/api/spin/grant-ad','ad_spin')">لفة بإعلان</button>
  </div>
- <button class="btn sec" disabled id="mileBtn" style="margin-top:8px" onclick="adPost('/api/spin/claim-milestone','wheel_milestone')">جائزة 5 لفات</button>
+ <button class="btn sec" type="button" disabled id="mileBtn" style="margin-top:8px" onclick="adPost('/api/spin/claim-milestone','wheel_milestone')">جائزة 5 لفات</button>
  </div>
 
  <div class="card">
  <h3>🎁 صندوق اليوم</h3>
  <p class="muted" id="boxTxt"></p>
  <div class="grid2">
- <button class="btn" id="boxBtn" onclick="post('/api/mystery-box/open')">فتح</button>
- <button class="btn sec" id="boxDouble" onclick="adPost('/api/mystery-box/double-ad','double_box')">×2 بإعلان</button>
+ <button class="btn" type="button" id="boxBtn" onclick="post('/api/mystery-box/open')">فتح</button>
+ <button class="btn sec" type="button" id="boxDouble" onclick="adPost('/api/mystery-box/double-ad','double_box')">×2 بإعلان</button>
  </div>
  </div>
 
  <div class="card">
  <h3>⚡ تحدي اليوم</h3>
  <p class="muted" id="chalTxt">100 ضغطة + لفة عجلة</p>
- <button class="btn" disabled id="chalBtn" onclick="post('/api/daily-challenge/claim')">غير مكتمل</button>
+ <button class="btn" type="button" disabled id="chalBtn" onclick="post('/api/daily-challenge/claim')">غير مكتمل</button>
  </div>
 
  <div class="card"><h3>🏆 الإنجازات</h3><div id="achs"></div></div>
@@ -308,7 +308,7 @@
  </div>
  <div class="row" style="gap:6px">
  <b id="stickyTradeTimer" style="color:var(--accent)">0ث</b>
- <button class="mini-close" onclick="tradeState()">تحديث</button>
+ <button class="mini-close" type="button" onclick="tradeState()">تحديث</button>
  </div>
  </div>
 
@@ -331,22 +331,22 @@
  <div id="price" style="font-size:22px;font-weight:900;transition:color .2s" dir="ltr">--</div>
  <div class="muted" id="payoutTxt" dir="ltr">العائد +80%</div>
  </div>
- <button class="icon-btn" id="favBtn" onclick="favAsset()">☆</button>
+ <button class="icon-btn" type="button" id="favBtn" onclick="favAsset()">☆</button>
  </div>
 
  <div class="row" style="margin:8px 0 4px;flex-wrap:wrap">
  <div style="display:flex;gap:4px">
- <button class="btn tf" data-tf="15" onclick="setTF(15,this)" style="width:auto;min-height:34px;padding:4px 10px">15ث</button>
- <button class="btn sec tf" data-tf="30" onclick="setTF(30,this)" style="width:auto;min-height:34px;padding:4px 10px">30ث</button>
- <button class="btn sec tf" data-tf="60" onclick="setTF(60,this)" style="width:auto;min-height:34px;padding:4px 10px">1د</button>
- <button class="btn sec tf" data-tf="300" onclick="setTF(300,this)" style="width:auto;min-height:34px;padding:4px 10px">5د</button>
+ <button class="btn tf" type="button" data-tf="15" onclick="setTF(15,this)" style="width:auto;min-height:34px;padding:4px 10px">15ث</button>
+ <button class="btn sec tf" type="button" data-tf="30" onclick="setTF(30,this)" style="width:auto;min-height:34px;padding:4px 10px">30ث</button>
+ <button class="btn sec tf" type="button" data-tf="60" onclick="setTF(60,this)" style="width:auto;min-height:34px;padding:4px 10px">1د</button>
+ <button class="btn sec tf" type="button" data-tf="300" onclick="setTF(300,this)" style="width:auto;min-height:34px;padding:4px 10px">5د</button>
  </div>
  <div style="display:flex;gap:4px">
- <button class="icon-btn" id="lineBtn" onclick="toggleLine()">📈</button>
- <button class="icon-btn" onclick="zoomChart(-6)">＋</button>
- <button class="icon-btn" onclick="zoomChart(6)">－</button>
- <button class="icon-btn" onclick="document.body.classList.toggle('focus')">🎯</button>
- <button class="icon-btn" onclick="candleColors()">🎨</button>
+ <button class="icon-btn" type="button" id="lineBtn" onclick="toggleLine()">📈</button>
+ <button class="icon-btn" type="button" onclick="zoomChart(-6)">＋</button>
+ <button class="icon-btn" type="button" onclick="zoomChart(6)">－</button>
+ <button class="icon-btn" type="button" onclick="document.body.classList.toggle('focus')">🎯</button>
+ <button class="icon-btn" type="button" onclick="candleColors()">🎨</button>
  </div>
  </div>
 
@@ -357,7 +357,7 @@
  <div class="bar" style="margin-bottom:6px"><div class="fill" id="tradeCountdown"></div></div>
 
  <div style="position:relative">
- <button class="recenter-btn" id="recenterBtn" onclick="recenterChart()">↩ آخر شمعة</button>
+ <button class="recenter-btn" type="button" id="recenterBtn" onclick="recenterChart()">↩ آخر شمعة</button>
  <div id="resultPop" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:30px;font-weight:900;z-index:4;text-shadow:0 4px 18px #000"></div>
  <canvas id="chart" width="420" height="215"></canvas>
  </div>
@@ -367,7 +367,7 @@
  </div>
 
  <div class="row" style="margin-top:8px">
- <input id="tradeAmount" type="number" value="50" min="1" style="width:36%;margin:0" oninput="previewProfit()"/>
+ <input id="tradeAmount" type="number" inputmode="numeric" value="50" min="1" style="width:36%;margin:0" oninput="previewProfit()"/>
  <input id="amtSlider" type="range" min="10" max="500" step="10" value="50" style="flex:1;margin:0" oninput="setAmt(+this.value)"/>
  </div>
  <div class="risk-meter">
@@ -375,11 +375,11 @@
  <span class="muted" id="riskTxt" dir="ltr">0% من الرصيد</span>
  </div>
  <div class="grid3" style="grid-template-columns:repeat(5,1fr);gap:5px;margin-top:6px">
- <button class="btn sec" onclick="setAmt(10)" style="min-height:36px;padding:2px">10</button>
- <button class="btn sec" onclick="setAmt(25)" style="min-height:36px;padding:2px">25</button>
- <button class="btn sec" onclick="setAmt(50)" style="min-height:36px;padding:2px">50</button>
- <button class="btn sec" onclick="setAmt(100)" style="min-height:36px;padding:2px">100</button>
- <button class="btn sec" onclick="setAmt(Math.min(S.balance||0, 5000))" style="min-height:36px;padding:2px">الكل</button>
+ <button class="btn sec" type="button" onclick="setAmt(10)" style="min-height:36px;padding:2px">10</button>
+ <button class="btn sec" type="button" onclick="setAmt(25)" style="min-height:36px;padding:2px">25</button>
+ <button class="btn sec" type="button" onclick="setAmt(50)" style="min-height:36px;padding:2px">50</button>
+ <button class="btn sec" type="button" onclick="setAmt(100)" style="min-height:36px;padding:2px">100</button>
+ <button class="btn sec" type="button" onclick="setAmt(Math.min(S.balance||0, 5000))" style="min-height:36px;padding:2px">الكل</button>
  </div>
 
  <div class="dur-row">
@@ -390,8 +390,8 @@
 
  <div class="trade-cta-dock">
  <div class="trade-cta" style="margin-top:0">
- <button id="buyBtn" onclick="openTrade('up')">⬆ شراء<small>+40 · 80%</small></button>
- <button id="sellBtn" onclick="openTrade('down')">⬇ بيع<small>+40 · 80%</small></button>
+ <button type="button" id="buyBtn" onclick="openTrade('up')">⬆ شراء<small>+40 · 80%</small></button>
+ <button type="button" id="sellBtn" onclick="openTrade('down')">⬇ بيع<small>+40 · 80%</small></button>
  </div>
  </div>
 
@@ -401,8 +401,8 @@
  </div>
 
  <div class="grid2" style="margin-top:8px">
- <button class="btn sec" onclick="doubleWin()">×2 الربح بإعلان</button>
- <button class="btn sec" onclick="boostTrade()">⚡ عائد +5% بإعلان</button>
+ <button class="btn sec" type="button" onclick="doubleWin()">×2 الربح بإعلان</button>
+ <button class="btn sec" type="button" onclick="boostTrade()">⚡ عائد +5% بإعلان</button>
  </div>
 
  <div id="tradeDots" style="text-align:center;font-size:14px;margin:8px 0"></div>
@@ -447,7 +447,7 @@
  <option value="ccp">CCP</option>
  </select>
  <input id="wallet" oninput="validateWalletField()" placeholder="Binance ID / محفظة / CCP + المفتاح"/>
- <input id="amount" oninput="preview()" placeholder="المبلغ بالنقاط (مثال 250000)" type="number"/>
+ <input id="amount" inputmode="numeric" oninput="preview()" placeholder="المبلغ بالنقاط (مثال 250000)" type="number"/>
  <label class="muted" style="display:flex;align-items:center;gap:6px;margin:4px 0 8px">
  <input type="checkbox" id="fastWd" onchange="preview()" style="width:auto;margin:0"/> ⚡ سحب سريع (رسوم 2%)
  </label>
@@ -457,7 +457,7 @@
  <div class="row muted" style="margin-top:4px"><span>الصافي بالنقاط</span><b id="wdNetTxt" dir="ltr">0</b></div>
  <div class="row muted" style="margin-top:4px"><span>الفرق عن العادي</span><b id="wdDiffTxt" dir="ltr">0.000 USDT</b></div>
  </div>
- <button class="btn" id="wdBtn" onclick="withdraw()">إرسال طلب السحب</button>
+ <button class="btn" type="button" id="wdBtn" onclick="withdraw()">إرسال طلب السحب</button>
  </div>
 
  <div class="card" id="gameTopupCard">
@@ -474,7 +474,7 @@
  <label id="gtIdLabel" class="muted" style="display:block;margin-bottom:2px">Player ID</label>
  <input id="gtPlayerId" type="text" oninput="saveGamePrefs()" placeholder="أدخل ID اللاعب"/>
  <input id="gtServer" type="text" oninput="saveGamePrefs()" placeholder="السيرفر / المنطقة (اختياري)"/>
- <button class="btn" id="gtSubmitBtn" type="button" onclick="submitGameTopup()">إرسال طلب الشحن</button>
+ <button class="btn" type="button" id="gtSubmitBtn" onclick="submitGameTopup()">إرسال طلب الشحن</button>
  <div id="gtStatus" class="muted" style="margin-top:8px"></div>
  </div>
 
@@ -490,7 +490,7 @@
  <div class="card">
  <div class="row">
  <h3>الترتيب</h3>
- <button class="btn sec" onclick="leader()" style="width:auto">تحديث</button>
+ <button class="btn sec" type="button" onclick="leader()" style="width:auto">تحديث</button>
  </div>
  <div id="board"></div>
  </div>
@@ -498,11 +498,11 @@
 </main>
 
 <nav class="nav">
- <button class="active" data-p="home" onclick="page('home',this)"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>الرئيسية</button>
- <button data-p="tasks" onclick="page('tasks',this)"><i class="notifDot" id="notifDot"></i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>المهام</button>
- <button data-p="trade" onclick="page('trade',this)"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>التداول</button>
- <button data-p="withdraw" onclick="page('withdraw',this)"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12h.01"/></svg>السحب</button>
- <button data-p="leader" onclick="page('leader',this)"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/></svg>الترتيب</button>
+ <button class="active" type="button" data-p="home" onclick="page('home',this)"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>الرئيسية</button>
+ <button type="button" data-p="tasks" onclick="page('tasks',this)"><i class="notifDot" id="notifDot"></i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>المهام</button>
+ <button type="button" data-p="trade" onclick="page('trade',this)"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>التداول</button>
+ <button type="button" data-p="withdraw" onclick="page('withdraw',this)"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12h.01"/></svg>السحب</button>
+ <button type="button" data-p="leader" onclick="page('leader',this)"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/></svg>الترتيب</button>
 </nav>
 
 <script>
@@ -520,6 +520,10 @@
     hideSplashSafety();
   });
   window.addEventListener('error', () => {
+    clearTimeout(fallbackTimer);
+    hideSplashSafety();
+  });
+  window.addEventListener('pagehide', () => {
     clearTimeout(fallbackTimer);
     hideSplashSafety();
   });
