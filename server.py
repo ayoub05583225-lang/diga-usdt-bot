@@ -1,8 +1,8 @@
 import gzip
 import hashlib
-import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import mimetypes
 import os
 import sys
 import threading
@@ -22,7 +22,7 @@ from config import (
     WEBHOOK_SECRET,
 )
 from db import (
-    duo_serialize, get_db_health, get_or_clean_duo, load_all_users,
+    duo_serialize, get_or_clean_duo, load_all_users,
     load_settings, load_withdraws, save_user, supa_on, user_lock,
 )
 from routes_admin import handle_admin_post, handle_webhook
@@ -31,8 +31,8 @@ from routes_trade import handle_trade_post
 from services import (
     achievements, admin_stats, badges_info, box_info, challenge_info,
     display_user, get_user, idem_get, idem_set, is_admin_uid, is_weekend,
-    league_info, level_info, live_events, next_checkin, norm_username,
-    normalize, rank_info, rate_allow, spin_info, surprise_info,
+    league_info, level_info, live_events, next_checkin,
+    rank_info, rate_allow, spin_info, surprise_info,
     themes_info, title_of, today_str, upgrade_costs, user_withdraws,
     verify,
 )
@@ -204,8 +204,13 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
 
 def _index_bytes():
     here = os.path.dirname(os.path.abspath(__file__))
-    for name in ("index.html", "diga_index_2127.html"):
-        p = os.path.join(here, name)
+    candidates = [
+        os.path.join(here, "index.html"),
+        os.path.join(here, "diga_index_2127.html"),
+        os.path.join(here, "static", "index.html"),
+        os.path.join(here, "public", "index.html"),
+    ]
+    for p in candidates:
         if not os.path.exists(p):
             continue
         mtime = os.path.getmtime(p)
@@ -217,6 +222,19 @@ def _index_bytes():
             _INDEX_CACHE.update(path=p, mtime=mtime, raw=raw)
             return raw
     return None
+
+
+def _resolve_static_file(req_path):
+    """خدمة آمنة لملفات الواجهة المقسمة داخل static/ أو public/."""
+    here = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+    rel = req_path.lstrip("/")
+    for folder in ("static", "public"):
+        base = os.path.realpath(os.path.join(here, folder))
+        candidate = os.path.realpath(os.path.join(base, rel))
+        if candidate.startswith(base + os.sep) and os.path.isfile(candidate):
+            ctype, _ = mimetypes.guess_type(candidate)
+            return candidate, (ctype or "application/octet-stream")
+    return None, None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -247,8 +265,6 @@ class Handler(BaseHTTPRequestHandler):
         if length < 0:
             return None, "invalid_content_length"
         if length > max_bytes:
-            # ما نقراوش الجسم: نغلق الاتصال باش ما يبقاش باقي
-            # الجسم يتفسر كطلب جديد على نفس الاتصال
             self.close_connection = True
             return None, "payload_too_large"
         raw = self.rfile.read(length) if length else b""
@@ -304,7 +320,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self, path):
         if path == "/healthz":
-            # بلا تفاصيل قاعدة البيانات: هذا رابط عام
             self.send_json(200, {"ok": True, "service": "diga",
                                  "ts": int(time.time())})
             return
@@ -369,8 +384,7 @@ class Handler(BaseHTTPRequestHandler):
             payload = {
                 "ok": True, "weekly": weekly,
                 "leaderboard": [
-                    {"name": display_user(normalize(dict(u)),
-                                          str(u.get("user_id") or "")),
+                    {"name": display_user(dict(u), str(u.get("user_id") or "")),
                      "balance": score(u),
                      "rank": rank_info(_safe_int(u.get("balance")))["name"],
                      "league": league_info(u),
@@ -384,6 +398,15 @@ class Handler(BaseHTTPRequestHandler):
                 _LEADER_CACHE[cache_key] = (now_m + ttl, payload)
             self.send_json(200, payload)
             return
+
+        static_path, ctype = _resolve_static_file(path)
+        if static_path:
+            with open(static_path, "rb") as f:
+                raw = f.read()
+            self._send_bytes(200, ctype, raw, "public, max-age=3600",
+                             gzip_ok=True)
+            return
+
         self.send_json(404, {"ok": False, "error": "not_found"})
 
     def do_POST(self):
@@ -432,8 +455,6 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             with user_lock(tg["id"]):
-                # فحص التكرار داخل القفل: طلبين متزامنين بنفس
-                # المفتاح كانو يعدّيو الزوج وينفذو مرتين
                 if self._idem_cache_key:
                     cached = idem_get(self._idem_cache_key)
                     if cached is not None:
