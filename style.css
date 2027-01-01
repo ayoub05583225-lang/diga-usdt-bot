@@ -845,3 +845,61 @@ button:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+/* إصلاح أزرار الأصول والمدد لتكون داكنة ومتناسقة */
+.assetPills button {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  background: rgba(15, 18, 38, 0.85);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.assetPills button.on {
+  color: #fff;
+  border-color: var(--accent);
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+}
+
+.dur-btn {
+  border: 1px solid var(--border) !important;
+  background: rgba(15, 18, 38, 0.88) !important;
+  color: var(--text) !important;
+  border-radius: 14px;
+  padding: 10px 8px;
+  font-weight: 900;
+}
+.dur-btn:not(.sec) {
+  border-color: var(--accent) !important;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-2) 75%, transparent), color-mix(in srgb, var(--accent) 55%, transparent)) !important;
+  color: #fff !important;
+}
+
+/* إصلاح اتجاه النسب والأرقام */
+#payoutTxt,
+#riskTxt,
+.dur-btn small {
+  unicode-bidi: isolate;
+  direction: ltr;
+  display: inline-block;
+}
+
+/* إبعاد زر الصندوق العائم عن أزرار المدد والتنقل */
+#randomBox {
+  bottom: 156px;
+  left: 12px;
+  width: 42px;
+  height: 42px;
+  font-size: 18px;
+}
+
+/* تحسين شريط الأسعار داخل التداول */
+.card .ticker {
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.card .ticker::-webkit-scrollbar { display: none; }
+
