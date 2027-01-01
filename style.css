@@ -1,7 +1,7 @@
 :root {
   --bg: #070812;
   --surface: #101226;
-  --surface-2: #171a33;
+  --surface-2: #181c38;
   --border: rgba(148, 163, 255, 0.18);
   --text: #f4f6ff;
   --muted: #9aa3c9;
@@ -11,8 +11,44 @@
   --err: #f87171;
   --warn: #fbbf24;
   --radius: 22px;
-  --glass: rgba(13, 16, 34, 0.8);
-  --shadow: 0 18px 40px rgba(2, 4, 14, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --glass: rgba(13, 16, 34, 0.82);
+  --shadow: 0 18px 40px rgba(2, 4, 14, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+body[data-theme="holo"],
+[data-theme="holo"] {
+  --bg: #070812;
+  --surface: #101226;
+  --surface-2: #181c38;
+  --accent: #22d3ee;
+  --accent-2: #7c3aed;
+}
+
+[data-theme="gold"] {
+  --bg: #090806;
+  --surface: #16130d;
+  --surface-2: #241e14;
+  --accent: #f59e0b;
+  --accent-2: #b45309;
+  --border: rgba(245, 158, 11, 0.24);
+}
+
+[data-theme="trade"] {
+  --bg: #050b14;
+  --surface: #0b1626;
+  --surface-2: #12233b;
+  --accent: #10b981;
+  --accent-2: #0284c7;
+  --border: rgba(56, 189, 248, 0.22);
+}
+
+[data-theme="arcade"] {
+  --bg: #080512;
+  --surface: #140c26;
+  --surface-2: #22133d;
+  --accent: #ec4899;
+  --accent-2: #8b5cf6;
+  --border: rgba(236, 72, 153, 0.24);
 }
 
 [data-theme="nebula"] {
@@ -82,7 +118,7 @@ body.focus #focusExitBtn {
 
 input, select {
   width: 100%;
-  background: rgba(6, 8, 19, 0.72);
+  background: rgba(6, 8, 19, 0.74);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -127,8 +163,8 @@ button:disabled {
   font-weight: 800;
   backdrop-filter: blur(10px);
 }
-#offlineBar { background: rgba(185, 28, 28, 0.92); color: #fff; }
-#latencyBar { background: rgba(180, 83, 9, 0.92); color: #fff; }
+#offlineBar { background: rgba(185, 28, 28, 0.94); color: #fff; }
+#latencyBar { background: rgba(180, 83, 9, 0.94); color: #fff; }
 
 #focusExitBtn {
   display: none;
@@ -227,7 +263,7 @@ button:disabled {
 .wrap {
   max-width: 490px;
   margin: 0 auto;
-  padding: 12px 12px 112px;
+  padding: 12px 12px 116px;
 }
 
 .page { display: none; }
@@ -262,6 +298,14 @@ button:disabled {
   pointer-events: none;
 }
 
+.card.compact { padding: 12px 14px; }
+
+.bal-hero {
+  background:
+    radial-gradient(340px 150px at 50% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
+    linear-gradient(165deg, var(--surface-2), var(--surface));
+}
+
 .card h3 {
   margin: 0 0 10px;
   font-size: 15px;
@@ -290,6 +334,16 @@ button:disabled {
   font-weight: 800;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--border);
+}
+
+.req-ok {
+  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
+  color: var(--ok);
+}
+
+.req-pending {
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  color: var(--warn);
 }
 
 .ticker, .quick-next, .id-bar {
@@ -416,6 +470,15 @@ button:disabled {
   align-items: center;
   justify-content: center;
   box-shadow: 0 0 38px color-mix(in srgb, var(--accent-2) 34%, transparent);
+}
+
+.coin.ready {
+  animation: readyPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes readyPulse {
+  0%, 100% { box-shadow: 0 0 26px color-mix(in srgb, var(--accent) 35%, transparent); }
+  50% { box-shadow: 0 0 46px color-mix(in srgb, var(--ok) 55%, transparent); }
 }
 
 /* المهام وعجلة الحظ */
@@ -559,6 +622,17 @@ button:disabled {
 .dur-row { grid-template-columns: repeat(3, 1fr); }
 .trade-cta { grid-template-columns: repeat(2, 1fr); }
 
+.trade-cta-dock {
+  position: sticky;
+  bottom: 82px;
+  z-index: 25;
+  padding: 8px;
+  border-radius: 20px;
+  background: rgba(9, 11, 20, 0.9);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+}
+
 .dur-btn small, .trade-cta button small {
   display: block;
   font-size: 10px;
@@ -596,7 +670,7 @@ button:disabled {
   background: linear-gradient(135deg, #facc15, #ca8a04);
 }
 
-.wd-preview-box, .elig-fix {
+.wd-preview-box, .elig-fix, .empty-state {
   background: rgba(6, 8, 18, 0.55);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -689,6 +763,19 @@ button:disabled {
   margin-top: 14px;
 }
 
+/* هيكل التحميل */
+.skeleton {
+  background: linear-gradient(90deg, rgba(255,255,255,0.05), rgba(255,255,255,0.14), rgba(255,255,255,0.05));
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite;
+  border-radius: 10px;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 /* شريط التنقل السفلي */
 .nav {
   position: fixed;
@@ -750,4 +837,11 @@ button:disabled {
   border-radius: 50%;
   background: var(--ok);
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
