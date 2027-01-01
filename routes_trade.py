@@ -20,7 +20,6 @@ from services import (
 
 CHALLENGE_TTL_SEC = 1800
 GIFT_MAX = 10000
-# التسوية والإغلاق يبقاو خدامين حتى في الصيانة، وإلا الصفقات تعلق
 _MAINTENANCE_ALLOWED = {"/api/trade/state", "/api/trade/settle",
                         "/api/trade/close-early"}
 
@@ -170,7 +169,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
                 h.fail(u, "already")
                 return True
             amt = _safe_int(ch.get("amount"), 100)
-            ch["accepted_by"] = uid  # حجز داخل القفل قبل الخصم
+            ch["accepted_by"] = uid
         with user_lock(uid):
             if _safe_int(u.get("balance")) < amt:
                 with CHALLENGE_LOCK:
@@ -303,20 +302,22 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
                         save=False, idem_key=idem_key)
                 return True
             reward = _safe_int(target.get("reward_pts"), DUO_CHEST_REWARD_PTS)
+            prev_status = target.get("status")
             claimed.append(uid)
             target["claimed_by"] = claimed
             if len(claimed) >= 2:
                 target["status"] = "claimed"
-            # نسجل المطالبة قبل الإضافة باش ما تتكررش
             save_duo_chest(key, target)
             with user_lock(uid):
-                prev = _safe_int(u.get("balance"))
+                prev_bal = _safe_int(u.get("balance"))
+                prev_ledger = copy.deepcopy(u.get("ledger") or [])
                 got = _add_balance_direct(
                     u, reward, f"صندوق الثنائي ({target['id']})")
                 if not save_user(u, users):
-                    u["balance"] = prev
+                    u["balance"] = prev_bal
+                    u["ledger"] = prev_ledger
                     target["claimed_by"] = [x for x in claimed if x != uid]
-                    target["status"] = "ready"
+                    target["status"] = prev_status
                     save_duo_chest(key, target)
                     h.fail(u, "save_failed")
                     return True
