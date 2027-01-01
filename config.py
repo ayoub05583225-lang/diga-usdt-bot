@@ -187,7 +187,6 @@ DUO_CHEST_REWARD_PTS = _env_int("DUO_CHEST_REWARD_PTS", 150, 1)
 DUO_CHEST_TTL_SEC = _env_int("DUO_CHEST_TTL_SEC", 24 * 3600, 300)
 
 # ==================== عجلة الحظ ====================
-# الترتيب هنا لازم يطابق ترتيب القطاعات في index.html بالضبط
 WHEEL_PRIZES = [
     {"label": "+10", "coins": 10, "weight": 24},
     {"label": "+15", "coins": 15, "weight": 20},
@@ -244,7 +243,6 @@ THEMES = {
     "solar": {"name": "شمسي فاتح", "price": 1200},
     "void": {"name": "فراغ أسود", "price": 2000},
 }
-# المفاتيح هي بادئات id الإنجازات: taps_100 -> taps
 BADGE_ICONS = {"taps": "👆", "ads": "📺", "refs": "👥", "bal": "💎", "trades": "📈"}
 
 # ==================== الأقفال ====================
