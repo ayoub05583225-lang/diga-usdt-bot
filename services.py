@@ -146,6 +146,21 @@ def seen_payment(charge_id):
         return False
 
 
+def is_payment_seen(charge_id):
+    """
+    ✅ جديد: التحقق من معالجة الدفع WITHOUT تعليمه كـ "تم".
+    يُستخدم في routes_admin لمعالجة دفعات Telegram Stars بطريقة retry-safe:
+    - إذا فشل الحفظ، يمكن إعادة المحاولة (لأن الدفع لم يُعلَّم)
+    - إذا نجح الحفظ، نستخدم seen_payment() لتعليمه
+    """
+    cid = str(charge_id or "").strip()
+    if not cid:
+        return False
+    with DB_LOCK:
+        _prune_dict_by_age(_SEEN_PAYMENTS, 86400 * 7, time.time(), _MAX_SEEN_PAYMENTS)
+        return cid in _SEEN_PAYMENTS
+
+
 def idem_get(key):
     if not key:
         return None
