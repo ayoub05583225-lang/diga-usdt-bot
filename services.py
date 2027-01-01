@@ -168,7 +168,6 @@ def is_payment_seen(charge_id):
         _prune_dict_by_age(_SEEN_PAYMENTS, 86400 * 7, time.time(), _MAX_SEEN_PAYMENTS)
         if cid in _SEEN_PAYMENTS:
             return True
-    # الذاكرة تضيع مع إعادة التشغيل، القاعدة هي المرجع
     return payment_seen_db(cid) is True
 
 
@@ -181,7 +180,8 @@ def seen_payment(charge_id, uid="", points=0):
         _prune_dict_by_age(_SEEN_PAYMENTS, 86400 * 7, now, _MAX_SEEN_PAYMENTS)
         already = cid in _SEEN_PAYMENTS
         _SEEN_PAYMENTS[cid] = now
-    mark_payment_db(cid, uid=uid, points=points)
+    if not mark_payment_db(cid, uid=uid, points=points):
+        print(f"[payments] warning: failed to persist charge_id={cid}")
     return already
 
 
@@ -301,7 +301,6 @@ def normalize(u, name=None, username=None):
     if u.get("lastBoxDate") != t:
         u.update(lastBoxDate=t, boxOpenedToday=False,
                  boxDoubledToday=False, lastBoxCoinsReward=0)
-    # لا نصفّر سلسلة الدخول هنا: التجميد لازم يفحص قبل التصفير
     u["balance"] = max(0, _safe_int(u.get("balance")))
     if not isinstance(u.get("pendingTrades"), list):
         u["pendingTrades"] = []
@@ -311,22 +310,25 @@ def normalize(u, name=None, username=None):
 
 
 def invalidate_cloud_user(uid):
-    _cloud_user_cache.pop(str(uid), None)
+    with _STATE_LOCK:
+        _cloud_user_cache.pop(str(uid), None)
 
 
 def get_user(users, uid, name="لاعب", create=True, username="", sync_cloud=True):
     uid = str(uid)
     if sync_cloud and uid not in users:
         now = time.time()
-        cached = _cloud_user_cache.get(uid)
+        with _STATE_LOCK:
+            cached = _cloud_user_cache.get(uid)
         if cached and now - cached[1] < 30:
             cloud = cached[0]
         else:
             cloud = load_cloud_user(uid)
-            _cloud_user_cache[uid] = (cloud, now)
-            if len(_cloud_user_cache) > 2000:
-                for k in [k for k, v in _cloud_user_cache.items() if now - v[1] >= 30]:
-                    _cloud_user_cache.pop(k, None)
+            with _STATE_LOCK:
+                _cloud_user_cache[uid] = (cloud, now)
+                if len(_cloud_user_cache) > 2000:
+                    for k in [k for k, v in _cloud_user_cache.items() if now - v[1] >= 30]:
+                        _cloud_user_cache.pop(k, None)
         if cloud:
             users[uid] = merge_user_dict(users.get(uid), cloud)
     if uid not in users:
@@ -498,7 +500,8 @@ def channel_member(uid, channel=None):
     uid_s = str(uid)
     key = f"{chan}:{uid_s}"
     now = time.time()
-    cached = _member_cache.get(key)
+    with _STATE_LOCK:
+        cached = _member_cache.get(key)
     if cached:
         ttl = 300 if cached[0] else 15
         if now - cached[1] < ttl:
@@ -512,10 +515,11 @@ def channel_member(uid, channel=None):
             "creator", "administrator", "member", "restricted")
     except Exception:
         result = False
-    _member_cache[key] = (result, now)
-    if len(_member_cache) > 5000:
-        for k in [k for k, v in _member_cache.items() if now - v[1] >= 300]:
-            _member_cache.pop(k, None)
+    with _STATE_LOCK:
+        _member_cache[key] = (result, now)
+        if len(_member_cache) > 5000:
+            for k in [k for k, v in _member_cache.items() if now - v[1] >= 300]:
+                _member_cache.pop(k, None)
     return result
 
 
@@ -537,7 +541,6 @@ def issue_ad(uid, purpose):
     uid_s, purpose_s = str(uid), str(purpose)
     with _STATE_LOCK:
         _prune_dict_by_age(AD_TOKENS, AD_TOKEN_TTL_SEC, now, _MAX_AD_TOKENS)
-        # توكن نشط واحد لكل مستخدم وغرض: لا تخزين
         old = [k for k, v in AD_TOKENS.items()
                if v.get("uid") == uid_s and v.get("purpose") == purpose_s]
         for k in old:
@@ -720,7 +723,6 @@ def log_move(u, amount, reason):
 
 
 def is_weekend():
-    # الجمعة والسبت في الجزائر
     return datetime.now(DZ).weekday() in (4, 5)
 
 
@@ -740,8 +742,6 @@ def earn(u, amount, reason="مكافأة", apply_weekend=True):
 
 
 def pay_referrer(u, users, amount):
-    """العمولة تتنفذ في خيط منفصل: الطلب الحالي شاد قفل المستخدم،
-    وشد قفل المحيل هنا يخلق تعليقاً متبادلاً."""
     ref = str((u or {}).get("referredBy") or "").strip()
     uid = str((u or {}).get("user_id") or "").strip()
     amt = _safe_int(amount)
@@ -815,11 +815,13 @@ def tg_send(chat, text, reply_markup=None, sync=False):
             if reply_markup:
                 payload["reply_markup"] = reply_markup
             data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            urllib.request.urlopen(
+            with urllib.request.urlopen(
                 urllib.request.Request(
                     f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
                     data=data, headers={"Content-Type": "application/json"}),
-                timeout=4)
+                timeout=4,
+            ):
+                pass
         except Exception as e:
             print(f"[tg_send] error: {e}")
 
