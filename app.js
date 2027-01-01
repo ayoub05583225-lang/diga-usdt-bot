@@ -55,6 +55,45 @@ const isSelfTarget = v => {
 const makeIdemKey = path => path + ':' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2, 8);
 const makeReqId = () => 'req_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
 
+const SKELETON_TARGETS = [
+  { id: 'balance', h: '42px', w: '190px' },
+  { id: 'usdt', h: '16px', w: '92px' },
+  { id: 'bankBal', h: '28px', w: '130px' },
+  { id: 'board', h: '120px', w: '' }
+];
+function setLoadingSkeleton(isLoading) {
+  SKELETON_TARGETS.forEach(({ id, h, w }) => {
+    const el = $(id);
+    if (!el) return;
+    if (isLoading) {
+      if (!el.dataset.prevDisplay) el.dataset.prevDisplay = el.style.display || '';
+      el.classList.add('skeleton');
+      el.style.minHeight = h;
+      if (w) el.style.width = w;
+      if (id !== 'board') el.style.display = 'inline-block';
+    } else {
+      el.classList.remove('skeleton');
+      el.style.minHeight = '';
+      el.style.width = '';
+      if (id !== 'board') el.style.display = el.dataset.prevDisplay || '';
+      delete el.dataset.prevDisplay;
+    }
+  });
+}
+function syncGiftReadyState(pctStage = 0) {
+  const coinBtn = $('coin');
+  if (!coinBtn) return;
+  const isReady = Boolean(
+    S.pendingStageBurst ||
+    (!box.openedToday && box.ready) ||
+    pctStage >= 100
+  );
+  coinBtn.classList.toggle('ready', isReady);
+  coinBtn.dataset.ready = isReady ? '1' : '0';
+}
+window.DiGaUI = Object.assign(window.DiGaUI || {}, { setLoadingSkeleton, syncGiftReadyState });
+setLoadingSkeleton(true);
+
 async function copyTextSafe(txt) {
   if (!txt) return false;
   try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(txt); return true; } } catch {}
@@ -84,7 +123,7 @@ function hideSplash() {
 }
 
 function applyTheme(themeId) {
-  const allowed = ['holo', 'nebula', 'matrix', 'solar', 'void'];
+  const allowed = ['holo', 'gold', 'trade', 'arcade', 'nebula', 'matrix', 'solar', 'void'];
   const val = allowed.includes(themeId) ? themeId : 'holo';
   document.body.dataset.theme = val;
 }
@@ -616,7 +655,7 @@ async function leader() {
     }
     if ($('board')) $('board').innerHTML = (d.leaderboard || []).map((u, i) => `<div class="task ${i < 3 ? 'top' + (i + 1) : ''} ${u.name === S.name ? 'me' : ''}"><span>#${i + 1} ${esc(u.name)}<br/><span class="muted">${esc(u.rank)}</span></span><b>${Number(u.balance).toLocaleString()}</b></div>`).join('') || '<div class="empty-state">لا توجد بيانات ترتيب حالياً</div>';
   } catch { if ($('board')) $('board').innerHTML = '<div class="empty-state">تعذر تحميل الترتيب</div>'; }
-  finally { leaderLoading = false; }
+  finally { setLoadingSkeleton(false); leaderLoading = false; }
 }
 
 function setTF(v, b) { candleTF = v; savePrefs(); if (init()) tradeState(); document.querySelectorAll('.tf').forEach(x => x.classList.toggle('sec', b ? x !== b : Number(x.dataset.tf) !== v)); drawChart(); }
@@ -972,6 +1011,7 @@ function renderWdTimeline(status) {
 }
 
 function render() {
+  setLoadingSkeleton(false);
   const b = S.balance || 0;
   if ($('balance')) $('balance').textContent = b.toLocaleString();
   if ($('usdt')) $('usdt').textContent = (b / pointsPerUsdt).toFixed(3) + ' USDT';
@@ -1008,6 +1048,7 @@ function render() {
   if ($('streak')) $('streak').textContent = `انفجارات اليوم ${S.dailyBurstStreak || 0}🔥`;
   if ($('burstBtn')) $('burstBtn').style.display = S.pendingStageBurst ? 'block' : 'none';
   if ($('doubleBtn')) $('doubleBtn').style.display = (!S.pendingStageBurst && !S.lastStageBurstDoubled && S.lastStageBurstReward > 0) ? 'block' : 'none';
+  syncGiftReadyState(pctStage);
   const turboLeft = Math.max(0, Math.round((S.turboUntil || 0) - serverNowSec()));
   if (turboLeft > 0 && !turboShownAt) turboShownAt = Date.now();
   if (turboLeft <= 0) turboShownAt = 0;
@@ -1147,10 +1188,10 @@ async function initSession() {
       page(lastP, document.querySelector(`[data-p="${lastP}"]`), false);
     }
   } catch {}
-  if (!init()) { if ($('user')) $('user').textContent = 'افتح من تيليغرام'; hideSplash(); return; }
+  if (!init()) { if ($('user')) $('user').textContent = 'افتح من تيليغرام'; setLoadingSkeleton(false); hideSplash(); return; }
   try {
     const d = await api('/api/session', { device: navigator.userAgent + '|' + screen.width + 'x' + screen.height });
-    if (!d.ok) { if ($('user')) $('user').textContent = 'خطأ جلسة'; hideSplash(); return; }
+    if (!d.ok) { if ($('user')) $('user').textContent = 'خطأ جلسة'; setLoadingSkeleton(false); hideSplash(); return; }
     bot = d.botUsername || ''; channel = d.channel || channel;
     if (typeof d.maintenance === 'boolean') isMaintenance = d.maintenance;
     if (d.admin && typeof d.admin.maintenance === 'boolean') isMaintenance = d.admin.maintenance;
@@ -1159,7 +1200,7 @@ async function initSession() {
     startPeriodicAdLoop();
     const sp = tg?.initDataUnsafe?.start_param || '';
     if (sp.startsWith('ref_') && !S.referredBy) { const r = await api('/api/referral', { referrerId: sp.slice(4) }); apply(r); }
-  } catch { if ($('user')) $('user').textContent = 'أخطاء اتصال'; }
+  } catch { if ($('user')) $('user').textContent = 'أخطاء اتصال'; setLoadingSkeleton(false); }
   finally { hideSplash(); }
 }
 
@@ -1192,5 +1233,5 @@ async function initSession() {
 })();
 
 addEventListener('beforeunload', () => { if (pending) flush(); clearInterval(tradePoll); clearInterval(tickUiPoll); clearInterval(periodicAdTimer); clearTimeout(spinTimer); });
-setTimeout(hideSplash, 2200);
+setTimeout(() => { setLoadingSkeleton(false); hideSplash(); }, 2200);
 initSession();
