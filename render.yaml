@@ -2,18 +2,21 @@ services:
   - type: web
     name: diga-usdt-bot
     runtime: python
-    plan: free
-    autoDeploy: true
+    plan: free                        # ⚠️ ارفعه إلى starter ($7) للإنتاج
+    autoDeploy: false                 # ✅ نشر يدوي فقط (أكثر أماناً)
     buildCommand: pip install --upgrade pip && pip install -r requirements.txt
     startCommand: python server.py
     healthCheckPath: /healthz
     envVars:
+      # ==================== أساسيات ====================
       - key: PYTHON_VERSION
         value: "3.11.10"
       - key: PYTHONUNBUFFERED
         value: "1"
       - key: PORT
         value: "10000"
+
+      # ==================== البوت (أسرار) ====================
       - key: BOT_TOKEN
         sync: false
       - key: BOT_USERNAME
@@ -22,10 +25,14 @@ services:
         sync: false
       - key: ADMIN_ID
         sync: false
+
+      # ==================== القنوات ====================
       - key: CHANNEL_USERNAME
         value: "@ayoubhub"
       - key: CHANNEL2_USERNAME
         sync: false
+
+      # ==================== Supabase (أسرار) ====================
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_KEY
@@ -38,22 +45,35 @@ services:
         value: diga_audit
       - key: SUPABASE_DUO_TABLE
         value: diga_duo
+
+      # ==================== الـ URL (أسرار) ====================
       - key: WEBHOOK_URL
         sync: false
-      - key: RENDER_EXTERNAL_URL
-        sync: false
-      - key: MIN_WITHDRAW
-        value: "250000"
+      # ⚠️ RENDER_EXTERNAL_URL: احذفه — Render يضيفه تلقائياً
+
+      # ==================== النقاط والسحب ====================
       - key: POINTS_PER_USDT
-        value: "100000"
+        value: "50000"                # ✅ 50,000 نقطة = 1 USDT
+      - key: MIN_WITHDRAW
+        value: "250000"               # ✅ 250,000 = 5 USDT
       - key: DZD_PER_USDT
         value: "240"
       - key: FAST_WITHDRAW_FEE_RATE
         value: "0.02"
+      - key: MIN_ADS_FOR_WITHDRAW
+        value: "50"
+      - key: MIN_REFS_FOR_WITHDRAW
+        value: "5"
+
+      # ==================== الربح اليومي ====================
+      - key: DAILY_EARN_CAP
+        value: "4000"                 # ✅ 4000 نقطة/يوم حسب طلبك
       - key: DAILY_AD_LIMIT
         value: "20"
       - key: ADSGRAM_BLOCK_ID
         value: "65466"
+
+      # ==================== الأداء ====================
       - key: LEADERBOARD_CACHE_SEC
         value: "15"
       - key: REQUEST_BODY_MAX_BYTES
