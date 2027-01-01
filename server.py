@@ -300,7 +300,7 @@ class Handler(BaseHTTPRequestHandler):
                          "no-store", gzip_ok=True)
 
     def _send_bytes(self, code, content_type, raw, cache_control="no-cache",
-                    gzip_ok=False):
+                    gzip_ok=False, etag=None):
         req_id = self._ensure_req_id()
         try:
             self.send_response(code)
@@ -309,6 +309,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Cache-Control", cache_control)
+            if etag:
+                self.send_header("ETag", etag)
             if gzip_ok and len(raw) > 1024 and "gzip" in (
                     self.headers.get("Accept-Encoding") or ""):
                 raw = gzip.compress(raw, 6)
@@ -355,7 +357,7 @@ class Handler(BaseHTTPRequestHandler):
                           if c.isalnum() or c == "_")
             html = (
                 "<!doctype html><html lang=ar dir=rtl><meta charset=utf-8>"
-                "<meta name=viewport content='width=device-width,initial-scale=1'>"
+                "<meta name=viewport content='width=device-width,initial=1'>"
                 "<title>DiGa Coin</title><body style='margin:0;background:#05050c;"
                 "color:#fff;font-family:system-ui;text-align:center;padding:48px 20px'>"
                 "<h1 style='font-size:44px'>◈ DiGa Coin</h1>"
@@ -376,8 +378,9 @@ class Handler(BaseHTTPRequestHandler):
             if raw is None:
                 self.send_json(404, {"ok": False, "error": "index_not_found"})
             else:
+                etag = f'"{hashlib.md5(raw).hexdigest()}"'
                 self._send_bytes(200, "text/html; charset=utf-8", raw,
-                                 "no-cache", gzip_ok=True)
+                                 "no-cache, must-revalidate", gzip_ok=True, etag=etag)
             return
         if path == "/api/leaderboard":
             weekly = "type=weekly" in self.path
@@ -420,8 +423,9 @@ class Handler(BaseHTTPRequestHandler):
         if static_path:
             with open(static_path, "rb") as f:
                 raw = f.read()
-            self._send_bytes(200, ctype, raw, "public, max-age=3600",
-                             gzip_ok=True)
+            etag = f'"{hashlib.md5(raw).hexdigest()}"'
+            cache_hdr = "no-cache, must-revalidate" if path in ("/style.css", "/app.js") else "public, max-age=300"
+            self._send_bytes(200, ctype, raw, cache_hdr, gzip_ok=True, etag=etag)
             return
 
         self.send_json(404, {"ok": False, "error": "not_found"})
