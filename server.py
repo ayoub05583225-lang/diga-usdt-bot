@@ -144,6 +144,7 @@ def _session_payload(h, uid, users, u):
         "fastWithdrawFeeRate": getattr(cfg, "FAST_WITHDRAW_FEE_RATE", 0.02),
         "dailyAdLimit": getattr(cfg, "DAILY_AD_LIMIT", 20),
         "adBlockId": str(getattr(cfg, "ADSGRAM_BLOCK_ID", "65466")),
+        "adIntervalSec": int(getattr(cfg, "AD_INTERVAL_SEC", 180)),
         "gameCatalog": GAME_TOPUP_PACKAGES,
         "gameTopupCatalog": GAME_TOPUP_PACKAGES,
         "nextCheckinReward": next_checkin(u),
