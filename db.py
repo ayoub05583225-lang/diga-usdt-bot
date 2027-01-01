@@ -38,6 +38,7 @@ _WITHDRAWS_CACHE = None
 _WITHDRAWS_CACHE_AT = 0.0
 _SETTINGS_CACHE = None
 _SETTINGS_CACHE_AT = 0.0
+_SETTINGS_LOCK = threading.RLock()
 _USER_LOCKS = {}
 _DUO_PAIR_LOCKS = {}
 _DUO_PERSIST_AT = {}
@@ -582,9 +583,8 @@ def save_duo_chest(key, ch, sync=True):
         chests[key] = ch_copy
         DUO_CHESTS = chests
         _DUO_CACHE_AT = time.time()
-        snap_all = dict(chests)
-    with DUO_LOCK:
         _DUO_PERSIST_AT[key] = time.time()
+        snap_all = dict(chests)
     try:
         write_json(DUO_FILE, snap_all)
         ok_local = True
@@ -698,8 +698,9 @@ def duo_serialize(uid, ch):
 def load_settings():
     global _SETTINGS_CACHE, _SETTINGS_CACHE_AT
     now = time.time()
-    if _SETTINGS_CACHE is not None and now - _SETTINGS_CACHE_AT < 10:
-        return dict(_SETTINGS_CACHE)
+    with _SETTINGS_LOCK:
+        if _SETTINGS_CACHE is not None and now - _SETTINGS_CACHE_AT < 10:
+            return dict(_SETTINGS_CACHE)
     data = None
     if supa_on():
         ok, rows = supa("GET", SETTINGS_TABLE,
@@ -710,16 +711,18 @@ def load_settings():
     if data is None:
         local = read_json(SETTINGS_FILE, {})
         data = local if isinstance(local, dict) else {}
-    _SETTINGS_CACHE = dict(data)
-    _SETTINGS_CACHE_AT = time.time()
-    return dict(data)
+    with _SETTINGS_LOCK:
+        _SETTINGS_CACHE = dict(data)
+        _SETTINGS_CACHE_AT = time.time()
+        return dict(_SETTINGS_CACHE)
 
 
 def save_settings(d):
     global _SETTINGS_CACHE, _SETTINGS_CACHE_AT
     data = copy.deepcopy(d) if isinstance(d, dict) else {}
-    _SETTINGS_CACHE = dict(data)
-    _SETTINGS_CACHE_AT = time.time()
+    with _SETTINGS_LOCK:
+        _SETTINGS_CACHE = dict(data)
+        _SETTINGS_CACHE_AT = time.time()
     try:
         write_json(SETTINGS_FILE, data)
         ok_local = True
