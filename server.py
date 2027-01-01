@@ -1,4 +1,4 @@
-import gzip
+Import gzip
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -50,6 +50,8 @@ _INDEX_CACHE = {"path": "", "mtime": 0.0, "raw": b""}
 _INDEX_LOCK = threading.Lock()
 _STATS_CACHE = {"at": 0.0, "online": 0, "tournament": []}
 _STATS_LOCK = threading.Lock()
+_SQUADS_LOCK = threading.Lock()
+_SQUADS = {}
 
 
 def _safe_int(val, default=0):
@@ -115,6 +117,76 @@ def _global_stats(users, now_ts):
     return online, list(tournament)
 
 
+def _flash_drop_info(now_ts):
+    window_sec = 900
+    period_sec = 3600
+    rem = period_sec - (now_ts % period_sec)
+    active = (now_ts % period_sec) < window_sec
+    slot = now_ts // period_sec
+    return {
+        "active": active,
+        "remainingSec": rem if active else (period_sec - window_sec + rem),
+        "reward": 120 + (slot % 3) * 30,
+        "slot": slot,
+    }
+
+
+def _season_info(u):
+    xp = max(0, _safe_int(u.get("seasonXp")) + _safe_int(u.get("totalAdsWatched")) * 25)
+    level = (xp // 500) + 1
+    need = 500
+    prog = xp % need
+    claimed_lvl = _safe_int(u.get("seasonClaimedLevel"))
+    return {
+        "level": level,
+        "xp": prog,
+        "xpNeed": need,
+        "canClaim": level > claimed_lvl,
+        "reward": 150 * level,
+    }
+
+
+def _vault_info(u, now_ts):
+    v = u.get("vault") if isinstance(u.get("vault"), dict) else {}
+    amt = _safe_int(v.get("amount"))
+    unlock_at = _safe_int(v.get("unlockAt"))
+    if amt <= 0:
+        return {"locked": False, "amount": 0, "ready": False, "remainingSec": 0}
+    rem = max(0, unlock_at - now_ts)
+    return {
+        "locked": True,
+        "amount": amt,
+        "ready": rem == 0,
+        "remainingSec": rem,
+        "reward": int(amt * 0.08),
+    }
+
+
+def _squad_info(uid, users):
+    uid_s = str(uid)
+    with _SQUADS_LOCK:
+        for code, sq in _SQUADS.items():
+            if uid_s in sq["members"]:
+                pts = sum(
+                    _safe_int(users.get(m, {}).get("balance")) // 1000
+                    for m in sq["members"]
+                )
+                return {
+                    "code": code,
+                    "points": pts,
+                    "members": [
+                        display_user(users.get(m, {}), m) for m in sq["members"]
+                    ],
+                }
+    return None
+
+
+def _add_ledger(u, reason, amount, now_ts):
+    ledger = list(u.get("ledger") or [])
+    ledger.insert(0, {"reason": reason, "amount": int(amount), "at": now_ts})
+    u["ledger"] = ledger[:40]
+
+
 def _session_payload(h, uid, users, u):
     now_ts = int(time.time())
     if now_ts - _safe_int(u.get("lastSeen")) >= 60:
@@ -151,6 +223,16 @@ def _session_payload(h, uid, users, u):
         "spin": spin_meta,
         "mysteryBox": box_meta,
         "dailyChallenge": challenge_info(u),
+        "flashDrop": _flash_drop_info(now_ts),
+        "season": _season_info(u),
+        "vault": _vault_info(u, now_ts),
+        "squad": _squad_info(uid, users),
+        "riskCard": {"claimedDate": u.get("riskCardDate") or ""},
+        "bestMoments": {
+            "bestTradeProfit": _safe_int(u.get("bestTradeProfit")),
+            "bestBurstStreak": _safe_int(u.get("dailyBurstStreak")),
+            "fastestStage": _safe_int(u.get("currentStage"), 1),
+        },
         "progressHints": {
             "remainingToBox": max(0, 100 - _safe_int(box_meta.get("dailyTaps"))),
             "remainingToGoal": max(0, 500 - today_earn),
@@ -188,6 +270,172 @@ def _session_payload(h, uid, users, u):
     }
 
 
+def _handle_gamification_post(h, path, body, tg, users, u, idem_key=""):
+    now_ts = int(time.time())
+    uid_s = str(tg["id"])
+    t_str = today_str()
+
+    if path == "/api/flash-drop/claim":
+        fd = _flash_drop_info(now_ts)
+        if not fd["active"]:
+            h.fail(u, "not_ready", {"message": "ساعة الذروة غير مفعلة الآن"})
+            return True
+        if _safe_int(u.get("lastFlashSlot")) == fd["slot"]:
+            h.fail(u, "already_claimed", {"message": "تم اقتناص هذه الجولة مسبقاً"})
+            return True
+        u["lastFlashSlot"] = fd["slot"]
+        u["balance"] = _safe_int(u.get("balance")) + fd["reward"]
+        _add_ledger(u, "ساعة الذروة", fd["reward"], now_ts)
+        h.reply(u, users, {"reward": fd["reward"], "flashDrop": fd,
+                            "message": f"⚡ اقتنصت +{fd['reward']} نقطة!"},
+                idem_key=idem_key)
+        return True
+
+    if path == "/api/season/claim":
+        sn = _season_info(u)
+        if not sn["canClaim"]:
+            h.fail(u, "not_ready", {"message": "لا توجد مكافأة موسم جاهزة"})
+            return True
+        u["seasonClaimedLevel"] = sn["level"]
+        u["balance"] = _safe_int(u.get("balance")) + sn["reward"]
+        _add_ledger(u, f"موسم مستوى {sn['level']}", sn["reward"], now_ts)
+        h.reply(u, users, {"reward": sn["reward"], "season": _season_info(u),
+                            "message": f"🏅 استلمت +{sn['reward']} نقطة!"},
+                idem_key=idem_key)
+        return True
+
+    if path == "/api/vault/lock":
+        amt = _safe_int(body.get("amount"))
+        if amt < 100 or amt > _safe_int(u.get("balance")):
+            h.fail(u, "invalid_amount_or_balance",
+                   {"message": "أدخل مبلغاً صالحاً (الحد الأدنى 100)"})
+            return True
+        v = _vault_info(u, now_ts)
+        if v["locked"]:
+            h.fail(u, "already", {"message": "الخزنة مقفلة بالفعل"})
+            return True
+        u["balance"] = _safe_int(u.get("balance")) - amt
+        u["vault"] = {"amount": amt, "unlockAt": now_ts + 86400}
+        _add_ledger(u, "رهن الخزنة 24س", -amt, now_ts)
+        h.reply(u, users, {"vault": _vault_info(u, now_ts),
+                            "message": f"🏦 تم رهن {amt} نقطة لـ 24 ساعة"},
+                idem_key=idem_key)
+        return True
+
+    if path == "/api/vault/claim":
+        v = _vault_info(u, now_ts)
+        if not v["locked"] or not v["ready"]:
+            h.fail(u, "not_ready", {"message": "الخزنة لم تكتمل بعد"})
+            return True
+        total = v["amount"] + v["reward"]
+        u["balance"] = _safe_int(u.get("balance")) + total
+        u["vault"] = {}
+        _add_ledger(u, "فك الخزنة + فائدة", total, now_ts)
+        h.reply(u, users, {"vault": _vault_info(u, now_ts),
+                            "message": f"🏦 استلمت {total} نقطة!"},
+                idem_key=idem_key)
+        return True
+
+    if path == "/api/boost/buy":
+        btype = str(body.get("type") or "")
+        if btype == "trade_2x_10m":
+            cost = 300
+            if _safe_int(u.get("balance")) < cost:
+                h.fail(u, "insufficient_balance")
+                return True
+            u["balance"] = _safe_int(u.get("balance")) - cost
+            u["tradeBoostUntil"] = now_ts + 600
+            _add_ledger(u, "مضاعف تداول 10د", -cost, now_ts)
+            h.reply(u, users, {"message": "📈 تم تفعيل مضاعف التداول لـ 10 دقائق"},
+                    idem_key=idem_key)
+            return True
+        if btype == "fee_waiver_1":
+            cost = 500
+            if _safe_int(u.get("balance")) < cost:
+                h.fail(u, "insufficient_balance")
+                return True
+            u["balance"] = _safe_int(u.get("balance")) - cost
+            u["feeWaiverCredits"] = _safe_int(u.get("feeWaiverCredits")) + 1
+            _add_ledger(u, "إلغاء عمولة سحب", -cost, now_ts)
+            h.reply(u, users, {"message": "🎟️ حصلت على تذكرة إلغاء عمولة واحدة"},
+                    idem_key=idem_key)
+            return True
+        h.fail(u, "not_available")
+        return True
+
+    if path in ("/api/squad/create", "/api/squad/join"):
+        raw_code = "".join(
+            c for c in str(body.get("code") or "").upper()
+            if c.isalnum() or c in "-_")[:16]
+        with _SQUADS_LOCK:
+            if path == "/api/squad/create":
+                code = raw_code or f"SQ{uuid.uuid4().hex[:6].upper()}"
+                if code in _SQUADS:
+                    h.fail(u, "already", {"message": "الكود مستخدم بالفعل"})
+                    return True
+                for sq in _SQUADS.values():
+                    sq["members"].discard(uid_s)
+                _SQUADS[code] = {"members": {uid_s}}
+                msg = f"🛡️ تم إنشاء الفريق {code}"
+            else:
+                if not raw_code or raw_code not in _SQUADS:
+                    h.fail(u, "not_available", {"message": "الفريق غير موجود"})
+                    return True
+                sq = _SQUADS[raw_code]
+                if len(sq["members"]) >= 5 and uid_s not in sq["members"]:
+                    h.fail(u, "not_available", {"message": "الفريق مكتمل (5 أعضاء)"})
+                    return True
+                for other in _SQUADS.values():
+                    other["members"].discard(uid_s)
+                sq["members"].add(uid_s)
+                msg = f"🛡️ انضممت للفريق {raw_code}"
+        h.reply(u, users, {"squad": _squad_info(uid_s, users), "message": msg},
+                idem_key=idem_key)
+        return True
+
+    if path == "/api/risk-card/claim":
+        if u.get("riskCardDate") == t_str:
+            h.fail(u, "already_claimed")
+            return True
+        mode = "high" if body.get("mode") == "high" else "safe"
+        if mode == "safe":
+            reward = 75
+        else:
+            reward = 220 if (now_ts % 2 == 0) else 15
+        u["riskCardDate"] = t_str
+        u["balance"] = _safe_int(u.get("balance")) + reward
+        _add_ledger(u, f"بطاقة مخاطر ({mode})", reward, now_ts)
+        h.reply(u, users, {
+            "reward": reward,
+            "riskCard": {"claimedDate": t_str},
+            "message": f"🎲 نتيجة البطاقة: +{reward} نقطة",
+        }, idem_key=idem_key)
+        return True
+
+    if path == "/api/coop/join":
+        code = "".join(
+            c for c in str(body.get("code") or "").upper()
+            if c.isalnum() or c in "-_")[:16]
+        if len(code) < 3:
+            h.fail(u, "not_available", {"message": "أدخل كوداً صالحاً"})
+            return True
+        used = list(u.get("coopCodes") or [])
+        if code in used:
+            h.fail(u, "already_claimed", {"message": "استخدمت هذا الكود مسبقاً"})
+            return True
+        used.append(code)
+        u["coopCodes"] = used[-30:]
+        reward = 60
+        u["balance"] = _safe_int(u.get("balance")) + reward
+        _add_ledger(u, f"مهمة تعاونية {code}", reward, now_ts)
+        h.reply(u, users, {"reward": reward,
+                            "message": f"🤝 تم تفعيل الكود +{reward} نقطة"},
+                idem_key=idem_key)
+        return True
+
+    return False
+
+
 def handle_post_route(h, path, body, tg, users, u, idem_key=""):
     if path == "/api/session":
         dev = str(body.get("device") or "")[:64]
@@ -195,6 +443,8 @@ def handle_post_route(h, path, body, tg, users, u, idem_key=""):
             u["device"] = dev
             save_user(u, users, sync=False)
         h.send_json(200, _session_payload(h, str(tg["id"]), users, u))
+        return True
+    if _handle_gamification_post(h, path, body, tg, users, u, idem_key):
         return True
     if handle_core_post(h, path, body, tg, users, u, idem_key):
         return True
@@ -383,8 +633,11 @@ class Handler(BaseHTTPRequestHandler):
                                  "no-cache, must-revalidate", gzip_ok=True, etag=etag)
             return
         if path == "/api/leaderboard":
-            weekly = "type=weekly" in self.path
-            cache_key = "weekly" if weekly else "all"
+            lb_type = "balance"
+            if "type=" in self.path:
+                lb_type = self.path.split("type=", 1)[1].split("&", 1)[0] or "balance"
+            weekly = lb_type == "weekly"
+            cache_key = lb_type
             now_m = time.monotonic()
             with _LEADER_CACHE_LOCK:
                 cached = _LEADER_CACHE.get(cache_key)
@@ -394,6 +647,10 @@ class Handler(BaseHTTPRequestHandler):
             users = load_all_users()
 
             def score(x):
+                if lb_type == "trader":
+                    return _safe_int(x.get("weekTradeProfit"))
+                if lb_type == "refs":
+                    return _safe_int(x.get("refCount"))
                 bal = _safe_int(x.get("balance"))
                 return bal - _safe_int(x.get("weekStartBalance")) \
                     if weekly else bal
@@ -402,7 +659,7 @@ class Handler(BaseHTTPRequestHandler):
                 (x for x in users.values() if isinstance(x, dict)),
                 key=score, reverse=True)[:25]
             payload = {
-                "ok": True, "weekly": weekly,
+                "ok": True, "type": lb_type, "weekly": weekly,
                 "leaderboard": [
                     {"name": display_user(dict(u), str(u.get("user_id") or "")),
                      "balance": score(u),
@@ -516,19 +773,26 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(200, payload)
 
     def _state_payload(self, u, users=None):
+        now_ts = int(time.time())
         bal = _safe_int(u.get("balance"))
+        uid_s = str(u.get("user_id") or "")
         p = {
             "ok": True, "requestId": self._ensure_req_id(),
             "user": _public_user(u), "balance": bal, "rank": rank_info(bal),
             "spin": spin_info(u), "mysteryBox": box_info(u),
             "dailyChallenge": challenge_info(u),
+            "flashDrop": _flash_drop_info(now_ts),
+            "season": _season_info(u),
+            "vault": _vault_info(u, now_ts),
+            "riskCard": {"claimedDate": u.get("riskCardDate") or ""},
             "achievements": achievements(u), "upgradeCosts": upgrade_costs(u),
             "nextCheckinReward": next_checkin(u), "level": level_info(u),
             "league": league_info(u), "badges": badges_info(u),
             "themes": themes_info(u),
         }
         if users is not None:
-            p["friends"] = _build_friends(users, str(u.get("user_id") or ""))
+            p["friends"] = _build_friends(users, uid_s)
+            p["squad"] = _squad_info(uid_s, users)
         return p
 
     def reply(self, u, users, extra=None, save=True, idem_key=""):
