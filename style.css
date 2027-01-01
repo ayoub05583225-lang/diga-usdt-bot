@@ -104,6 +104,17 @@ body {
   overflow-x: hidden;
 }
 
+body.lite,
+body.lite .card,
+body.lite .top,
+body.lite .nav,
+body.lite .modal-backdrop,
+body.lite .trade-cta-dock {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
 body.focus .top,
 body.focus .nav,
 body.focus #announce,
@@ -116,7 +127,8 @@ body.focus #focusExitBtn {
   display: inline-flex;
 }
 
-input, select {
+input:not([type="checkbox"]):not([type="range"]),
+select {
   width: 100%;
   background: rgba(6, 8, 19, 0.74);
   color: var(--text);
@@ -128,9 +140,22 @@ input, select {
   outline: none;
 }
 
+input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 input:focus, select:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.invalid-field {
+  border-color: var(--err) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--err) 20%, transparent) !important;
 }
 
 button {
@@ -144,7 +169,8 @@ button:active {
   transform: scale(0.97);
 }
 
-button:disabled {
+button:disabled,
+button.busy {
   opacity: 0.52;
   cursor: not-allowed;
 }
@@ -263,7 +289,7 @@ button:disabled {
 .wrap {
   max-width: 490px;
   margin: 0 auto;
-  padding: 12px 12px 116px;
+  padding: 12px 12px calc(116px + env(safe-area-inset-bottom, 0px));
 }
 
 .page { display: none; }
@@ -336,6 +362,18 @@ button:disabled {
   border: 1px solid var(--border);
 }
 
+.badge-boss, .badge-hot {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  padding: 2px 6px;
+  margin-inline-start: 6px;
+  font-size: 10px;
+  font-weight: 900;
+}
+.badge-boss { background: rgba(248, 113, 113, 0.18); color: var(--err); border: 1px solid rgba(248, 113, 113, 0.35); }
+.badge-hot { background: rgba(251, 191, 36, 0.16); color: var(--warn); border: 1px solid rgba(251, 191, 36, 0.35); }
+
 .ok-chip, .req-ok {
   border-color: color-mix(in srgb, var(--ok) 55%, transparent);
   color: var(--ok);
@@ -375,6 +413,9 @@ button:disabled {
   font-variant-numeric: tabular-nums;
   text-shadow: 0 8px 26px color-mix(in srgb, var(--accent-2) 38%, transparent);
 }
+
+.price-flash-up { color: var(--ok) !important; }
+.price-flash-down { color: var(--err) !important; }
 
 .btn {
   width: 100%;
@@ -425,6 +466,16 @@ button:disabled {
   justify-content: center;
   gap: 6px;
   margin: 8px 0 12px;
+}
+.streakDots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+}
+.streakDots i.on {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
 }
 
 .bar {
@@ -479,8 +530,27 @@ button:disabled {
   box-shadow: 0 0 38px color-mix(in srgb, var(--accent-2) 34%, transparent);
 }
 
+.coin.turbo-active {
+  border-color: var(--warn);
+  box-shadow: 0 0 44px color-mix(in srgb, var(--warn) 55%, transparent);
+}
+
 .coin.ready {
   animation: readyPulse 1.6s ease-in-out infinite;
+}
+
+.tap-float {
+  position: absolute;
+  font-weight: 900;
+  font-size: 16px;
+  color: var(--accent);
+  pointer-events: none;
+  animation: floatUp 0.72s ease-out forwards;
+}
+
+@keyframes floatUp {
+  from { opacity: 1; transform: translateY(0) scale(0.95); }
+  to { opacity: 0; transform: translateY(-46px) scale(1.15); }
 }
 
 @keyframes readyPulse {
@@ -499,6 +569,10 @@ button:disabled {
 }
 .task:last-child { border-bottom: 0; }
 .task .btn { width: auto; min-width: 84px; }
+.task.top1 { border-right: 3px solid #facc15; padding-inline-start: 8px; }
+.task.top2 { border-right: 3px solid #cbd5e1; padding-inline-start: 8px; }
+.task.top3 { border-right: 3px solid #d97706; padding-inline-start: 8px; }
+.task.me { background: rgba(34, 211, 238, 0.07); border-radius: 12px; padding-inline: 8px; }
 
 .wheelWrap {
   position: relative;
@@ -573,6 +647,8 @@ button:disabled {
   border: 1px solid var(--accent);
 }
 .sticky-trade.active { display: flex; }
+.sticky-trade.pnl-up { border-color: var(--ok); }
+.sticky-trade.pnl-down { border-color: var(--err); }
 
 .assetPills {
   display: flex;
@@ -673,7 +749,7 @@ button:disabled {
 
 .trade-cta-dock {
   position: sticky;
-  bottom: 82px;
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
   z-index: 25;
   padding: 8px;
   border-radius: 20px;
@@ -699,7 +775,7 @@ button:disabled {
 #buyBtn { background: linear-gradient(135deg, #059669, #34d399); }
 #sellBtn { background: linear-gradient(135deg, #dc2626, #f87171); }
 
-/* السحب والبطاقة البنكية */
+/* السحب والبطاقة البنكية وشحن الألعاب */
 .bankCard {
   position: relative;
   overflow: hidden;
@@ -718,6 +794,55 @@ button:disabled {
   margin: 12px 0;
   background: linear-gradient(135deg, #facc15, #ca8a04);
 }
+
+.pkg-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: right;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: rgba(6, 8, 18, 0.65);
+  color: var(--text);
+}
+.pkg-card.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface-2)); }
+.pkg-card.locked { opacity: 0.72; }
+.pkg-tag { font-size: 9px; font-weight: 900; color: var(--accent); }
+
+.hist-section-title {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--muted);
+  margin: 10px 0 6px;
+}
+
+.reason-box {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  color: var(--err);
+  background: rgba(248, 113, 113, 0.1);
+  border: 1px solid rgba(248, 113, 113, 0.25);
+}
+
+.wd-timeline {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 10px;
+  text-align: center;
+  color: var(--muted);
+}
+.wd-timeline span { padding: 3px 4px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); }
+.wd-timeline span.done { color: var(--ok); background: rgba(52, 211, 153, 0.14); }
+.wd-timeline span.rej { color: var(--err); background: rgba(248, 113, 113, 0.16); }
 
 .wd-preview-box, .elig-fix, .empty-state {
   background: rgba(6, 8, 18, 0.55);
@@ -774,7 +899,7 @@ button:disabled {
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 92px;
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%) translateY(16px);
   z-index: 950;
   opacity: 0;
@@ -793,7 +918,7 @@ button:disabled {
 #randomBox {
   position: fixed;
   left: 12px;
-  bottom: 156px;
+  bottom: calc(156px + env(safe-area-inset-bottom, 0px));
   z-index: 35;
   width: 42px;
   height: 42px;
@@ -830,7 +955,7 @@ button:disabled {
   position: fixed;
   left: 10px;
   right: 10px;
-  bottom: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   z-index: 40;
   max-width: 470px;
   margin: 0 auto;
