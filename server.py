@@ -112,11 +112,8 @@ def _global_stats(users, now_ts):
 
 def _session_payload(h, uid, users, u):
     now_ts = int(time.time())
-    changed = False
     if now_ts - _safe_int(u.get("lastSeen")) >= 60:
         u["lastSeen"] = now_ts
-        changed = True
-    if changed:
         save_user(u, users, sync=False)
     ws = load_withdraws()
     is_admin = is_admin_uid(uid)
@@ -247,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _reset_request_ctx(self):
-        incoming = (self.headers.get("X-Request-Id") or "").strip()
+        incoming = (self.headers.get("X-Request-ID") or "").strip()
         sanitized = "".join(
             c for c in incoming if c.isalnum() or c in "-_")[:40]
         self.req_id = sanitized or uuid.uuid4().hex[:12]
@@ -288,7 +285,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.send_response(code)
             self.send_header("Content-Type", content_type)
-            self.send_header("X-Request-Id", req_id)
+            self.send_header("X-Request-ID", req_id)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Cache-Control", cache_control)
@@ -415,7 +412,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/telegram-webhook":
             raw_body, err = self._read_body_safely(2 * 1024 * 1024)
             if err:
-                self.send_json(413, {"ok": False, "error": err})
+                code = 413 if err == "payload_too_large" else 400
+                self.send_json(code, {"ok": False, "error": err})
                 return
             try:
                 handle_webhook(self, self.headers, raw_body)
@@ -533,25 +531,30 @@ def setup_webhook():
     if not WEBHOOK_SECRET:
         print("[DiGa][WEBHOOK] WEBHOOK_SECRET ناقص، الويبهوك يرفض كلش")
         return
-    try:
-        payload = {
-            "url": base + "/api/telegram-webhook",
-            "allowed_updates": ["message", "pre_checkout_query"],
-            "secret_token": WEBHOOK_SECRET,
-            "max_connections": 20,
-        }
-        data = json.dumps(payload).encode("utf-8")
-        with urllib.request.urlopen(
-                urllib.request.Request(
-                    f"https://api.telegram.org/bot{BOT_TOKEN}/setWebhook",
-                    data=data,
-                    headers={"Content-Type": "application/json"}),
-                timeout=10) as r:
-            res = json.loads(r.read().decode("utf-8") or "{}")
-        print(f"[DiGa][WEBHOOK] set ok={res.get('ok')} "
-              f"{res.get('description') or ''}")
-    except Exception as exc:
-        print(f"[DiGa][WEBHOOK] setup failed: {type(exc).__name__}: {exc}")
+    payload = {
+        "url": base + "/api/telegram-webhook",
+        "allowed_updates": ["message", "pre_checkout_query"],
+        "secret_token": WEBHOOK_SECRET,
+        "max_connections": 20,
+    }
+    data = json.dumps(payload).encode("utf-8")
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(
+                    urllib.request.Request(
+                        f"https://api.telegram.org/bot{BOT_TOKEN}/setWebhook",
+                        data=data,
+                        headers={"Content-Type": "application/json"}),
+                    timeout=10) as r:
+                res = json.loads(r.read().decode("utf-8") or "{}")
+            print(f"[DiGa][WEBHOOK] set ok={res.get('ok')} "
+                  f"{res.get('description') or ''}")
+            return
+        except Exception as exc:
+            if attempt == 0:
+                time.sleep(2)
+                continue
+            print(f"[DiGa][WEBHOOK] setup failed: {type(exc).__name__}: {exc}")
 
 
 if __name__ == "__main__":
