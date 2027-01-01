@@ -579,7 +579,9 @@ function withdraw() {
 async function leader() {
   if (leaderLoading) return; leaderLoading = true;
   try {
-    const r = await fetch('/api/leaderboard'); const d = await r.json();
+    const r = await fetch('/api/leaderboard');
+    if (!r.ok) throw new Error('http_' + r.status);
+    const d = await r.json();
     if ($('tickerTxt') && d.leaderboard?.length) {
       $('tickerTxt').textContent = '🏆 ' + d.leaderboard.slice(0, 5).map(u => `${esc(u.name)} · ${Number(u.balance).toLocaleString()}`).join(' ✦ ');
     }
@@ -831,9 +833,9 @@ function zoomChart(d) { window._zoomN = Math.max(8, Math.min(60, (window._zoomN 
 function candleColors() { const c = localStorage.getItem('candleAlt') === '1'; localStorage.setItem('candleAlt', c ? '0' : '1'); drawChart(); }
 function favAsset() { const a = $('asset')?.value; if (!a) return; localStorage.setItem('favAsset', a); if ($('favBtn')) $('favBtn').textContent = '★'; buildPills(); }
 function buildPills() {
-  const sel = $('asset'), box = $('assetPills'); if (!sel || !box) return;
+  const sel = $('asset'), pillsBox = $('assetPills'); if (!sel || !pillsBox) return;
   const fav = localStorage.getItem('favAsset'), opts = [...sel.options].sort((a, b) => (b.value === fav) - (a.value === fav));
-  box.innerHTML = opts.map(o => `<button class="${o.value === sel.value ? 'on' : ''}" onclick="pickAsset('${o.value}')">${o.value === fav ? '⭐ ' : ''}${o.textContent}</button>`).join('');
+  pillsBox.innerHTML = opts.map(o => `<button class="${o.value === sel.value ? 'on' : ''}" onclick="pickAsset('${o.value}')">${o.value === fav ? '⭐ ' : ''}${o.textContent}</button>`).join('');
 }
 function pickAsset(v) { if ($('asset')) $('asset').value = v; if ($('favBtn')) $('favBtn').textContent = localStorage.getItem('favAsset') === v ? '★' : '☆'; buildPills(); savePrefs(); tradeState(); }
 function savePrefs() { try { localStorage.setItem('digaTrade', JSON.stringify({ asset: $('asset')?.value, amount: $('tradeAmount')?.value, dur: tradeDur, tf: candleTF })); } catch {} }
