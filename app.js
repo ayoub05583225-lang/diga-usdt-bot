@@ -301,9 +301,9 @@ function toast(msg, kind = 'info') {
   if (!el) return;
   el.textContent = msg;
   el.style.borderColor = kind === 'err' ? 'var(--err)' : kind === 'ok' ? 'var(--ok)' : 'var(--accent)';
-  el.style.display = 'block';
+  el.classList.add('show');
   clearTimeout(window._toastT);
-  window._toastT = setTimeout(() => { el.style.display = 'none'; }, 2600);
+  window._toastT = setTimeout(() => { el.classList.remove('show'); }, 2600);
 }
 
 function page(p, btn, save = true) {
