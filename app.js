@@ -1,14 +1,14 @@
-const tg = window.Telegram?.WebApp;
+Const tg = window.Telegram?.WebApp;
 try { tg?.ready?.(); tg?.expand?.(); } catch {}
 
 let S = {}, spinI = {}, box = {}, chal = {}, achs = [], costs = {}, bot = '', channel = '@ayoubhub', adBlockId = '65466';
 let adIntervalSec = 180, periodicAdTimer = null, periodicAdShowing = false;
-let homeMeta = {}, currentDuoChest = null, isMaintenance = false, adminFilter = 'all';
+let homeMeta = {}, currentDuoChest = null, isMaintenance = false, adminFilter = 'all', leaderTab = 'balance';
 let minWithdrawPts = 250000, pointsPerUsdt = 50000, dzdPerUsdt = 240, fastWithdrawFeeRate = 0.02, dailyAdLimit = 20;
 let pending = 0, comboCount = 0, lastComboReset = 0, timer = null, spinTimer = null, angle = 0, busy = false, flushing = false, tradeOpening = false;
 let tradeSyncing = false, settling = false, clockOffsetSec = 0, lastDuoSync = 0, turboShownAt = 0, lastPriceSeen = null, leaderLoading = false;
 let assets = {}, tradePoll = null, tickUiPoll = null, candleTF = 15, tradeDur = 30, payouts = { 15: 0.7, 30: 0.8, 60: 0.9 }, pendingTrades = [];
-let chartHover = null, chartScrubbed = false;
+let chartHover = null, chartScrubbed = false, flashTimer = null;
 let soundOn = localStorage.getItem('digaSound') !== '0';
 let hapticOn = localStorage.getItem('digaHaptic') !== '0';
 let notifyOn = localStorage.getItem('digaNotify') !== '0';
@@ -476,6 +476,89 @@ function quickNextAction() {
   if (act === 'checkin') return task('daily_checkin');
   return task('watch_ad');
 }
+async function startQuick60() {
+  toast('⚡ بدء جلسة 60 ثانية', 'info');
+  if (S.lastCheckinDate !== todayDZ()) await post('/api/task', { taskId: 'daily_checkin' });
+  pending += 15;
+  await flush();
+  page('trade', document.querySelector('[data-p=trade]'));
+}
+
+function renderGamification(d) {
+  const fd = d.flashDrop;
+  if (fd && $('flashDesc') && $('flashClaimBtn') && $('flashTimer')) {
+    $('flashDesc').textContent = fd.active
+      ? `نافذة نشطة الآن! المكافأة +${fd.reward} نقطة.`
+      : 'النافذة القادمة قريباً، تابع العداد.';
+    $('flashClaimBtn').disabled = !fd.active;
+    clearInterval(flashTimer);
+    let rem = Math.max(0, Number(fd.remainingSec || 0));
+    const paint = () => {
+      const m = String(Math.floor(rem / 60)).padStart(2, '0');
+      const s = String(rem % 60).padStart(2, '0');
+      if ($('flashTimer')) $('flashTimer').textContent = `${m}:${s}`;
+      rem = Math.max(0, rem - 1);
+    };
+    paint();
+    flashTimer = setInterval(paint, 1000);
+  }
+
+  const sn = d.season;
+  if (sn) {
+    if ($('seasonLvl')) $('seasonLvl').textContent = `المستوى ${sn.level || 1}`;
+    if ($('seasonFill')) $('seasonFill').style.width = Math.min(100, ((sn.xp || 0) / Math.max(1, sn.xpNeed || 500)) * 100) + '%';
+    if ($('seasonXpTxt')) $('seasonXpTxt').textContent = `${sn.xp || 0}/${sn.xpNeed || 500} XP`;
+    if ($('seasonClaimBtn')) {
+      $('seasonClaimBtn').disabled = !sn.canClaim;
+      $('seasonClaimBtn').textContent = sn.canClaim ? `استلام +${sn.reward}` : 'مكتمل';
+    }
+  }
+
+  const v = d.vault;
+  if (v) {
+    if ($('vaultStatus')) {
+      if (!v.locked) $('vaultStatus').textContent = 'فارغة';
+      else if (v.ready) $('vaultStatus').textContent = `جاهزة (+${v.reward})`;
+      else $('vaultStatus').textContent = `مقفلة (${Math.ceil((v.remainingSec || 0) / 3600)}س)`;
+    }
+    if ($('vaultLockBtn')) $('vaultLockBtn').disabled = Boolean(v.locked);
+    if ($('vaultClaimBtn')) $('vaultClaimBtn').style.display = (v.locked && v.ready) ? 'block' : 'none';
+  }
+
+  const sq = d.squad;
+  if ($('squadPts')) $('squadPts').textContent = sq ? `${sq.code} · ${Number(sq.points || 0).toLocaleString()} نقطة` : 'غير منضم';
+  if ($('squadMembers')) $('squadMembers').textContent = sq?.members?.length ? `الأعضاء: ${sq.members.join('، ')}` : 'أنشئ فريقاً من 3–5 لاعبين لرفع الإحالات.';
+
+  if (d.riskCard && $('riskSafeBtn') && $('riskHighBtn')) {
+    const done = d.riskCard.claimedDate === todayDZ();
+    $('riskSafeBtn').disabled = done;
+    $('riskHighBtn').disabled = done;
+  }
+
+  if (d.bestMoments && $('bestMomentsTxt')) {
+    $('bestMomentsTxt').textContent = `🏅 أفضل لحظاتك: أعلى صفقة +${d.bestMoments.bestTradeProfit || 0} · سلسلة انفجارات ${d.bestMoments.bestBurstStreak || 0}`;
+  }
+
+  if ($('titlesVault')) {
+    const unlocked = (achs || []).filter(a => a.unlocked || a.claimed).map(a => `🏅 ${a.title}`);
+    if ((S.tradesWon || 0) >= 3) unlocked.unshift('📈 قناص التداول');
+    if ((S.checkinStreak || 0) >= 7) unlocked.unshift('🔥 ملك المواظبة');
+    $('titlesVault').innerHTML = unlocked.length ? unlocked.map(t => `<span class="chip" style="display:inline-block;margin:2px">${esc(t)}</span>`).join('') : 'تُفتح تلقائياً بالإنجازات والبطولات';
+  }
+}
+
+async function lockVault() {
+  const amount = Math.floor(+($('vaultAmt')?.value) || 0);
+  if (amount < 100) return toast('الحد الأدنى للرهن 100 نقطة', 'err');
+  const d = await post('/api/vault/lock', { amount });
+  if (d?.ok) renderGamification({ ...homeMeta, ...d });
+}
+async function squadAction(action) {
+  const code = ($('squadCodeInput')?.value || '').trim();
+  const path = action === 'create' ? '/api/squad/create' : '/api/squad/join';
+  const d = await post(path, { code });
+  if (d?.ok) renderGamification({ ...homeMeta, ...d });
+}
 
 function apply(d) {
   if (!d || typeof d !== 'object') return;
@@ -503,6 +586,7 @@ function apply(d) {
   if (d.nextCheckinReward && $('checkTxt')) $('checkTxt').textContent = '+' + d.nextCheckinReward;
   homeMeta = { ...homeMeta, ...d };
   render();
+  renderGamification(homeMeta);
   if (d.withdraws || d.publicWithdraws || d.ledger || d.admin) renderHome(homeMeta);
 }
 
@@ -653,16 +737,22 @@ function withdraw() {
   }, () => { if (btn) { btn.disabled = false; btn.classList.remove('busy'); } });
 }
 
+function setLeaderTab(tab) {
+  leaderTab = ['balance', 'trader', 'refs'].includes(tab) ? tab : 'balance';
+  document.querySelectorAll('.lb-tab').forEach(b => b.classList.toggle('sec', b.dataset.lb !== leaderTab));
+  leader();
+}
 async function leader() {
   if (leaderLoading) return; leaderLoading = true;
   try {
-    const r = await fetch('/api/leaderboard');
+    const r = await fetch(`/api/leaderboard?type=${encodeURIComponent(leaderTab)}`);
     if (!r.ok) throw new Error('http_' + r.status);
     const d = await r.json();
     if ($('tickerTxt') && d.leaderboard?.length) {
       $('tickerTxt').textContent = '🏆 ' + d.leaderboard.slice(0, 5).map(u => `${esc(u.name)} · ${Number(u.balance).toLocaleString()}`).join(' ✦ ');
     }
-    if ($('board')) $('board').innerHTML = (d.leaderboard || []).map((u, i) => `<div class="task ${i < 3 ? 'top' + (i + 1) : ''} ${u.name === S.name ? 'me' : ''}"><span>#${i + 1} ${esc(u.name)}<br/><span class="muted">${esc(u.rank)}</span></span><b>${Number(u.balance).toLocaleString()}</b></div>`).join('') || '<div class="empty-state">لا توجد بيانات ترتيب حالياً</div>';
+    const unit = leaderTab === 'trader' ? 'ربح' : leaderTab === 'refs' ? 'إحالة' : 'نقطة';
+    if ($('board')) $('board').innerHTML = (d.leaderboard || []).map((u, i) => `<div class="task ${i < 3 ? 'top' + (i + 1) : ''} ${u.name === S.name ? 'me' : ''}"><span>#${i + 1} ${esc(u.name)}<br/><span class="muted">${esc(u.rank)}</span></span><b>${Number(u.balance).toLocaleString()} ${unit}</b></div>`).join('') || '<div class="empty-state">لا توجد بيانات ترتيب حالياً</div>';
   } catch { if ($('board')) $('board').innerHTML = '<div class="empty-state">تعذر تحميل الترتيب</div>'; }
   finally { setLoadingSkeleton(false); leaderLoading = false; }
 }
@@ -685,8 +775,9 @@ function updateRiskMeter() {
   if (txt) txt.textContent = pct > 50 ? `مخاطرة عالية (${pct}%)` : `${pct}% من الرصيد`;
 }
 function previewProfit() {
-  const pr = Math.round((+($('tradeAmount')?.value) || 0) * (payouts[tradeDur] || 0.8));
-  const pct = Math.round((payouts[tradeDur] || 0.8) * 100);
+  const mult = (serverNowSec() < (S.tradeBoostUntil || 0)) ? 1.15 : 1;
+  const pr = Math.round((+($('tradeAmount')?.value) || 0) * (payouts[tradeDur] || 0.8) * mult);
+  const pct = Math.round((payouts[tradeDur] || 0.8) * 100 * mult);
   if ($('profit')) $('profit').textContent = '+' + pr;
   if ($('buyBtn')) $('buyBtn').innerHTML = `⬆ شراء<small>+${pr} · ${pct}%</small>`;
   if ($('sellBtn')) $('sellBtn').innerHTML = `⬇ بيع<small>+${pr} · ${pct}%</small>`;
@@ -1027,6 +1118,7 @@ function render() {
   if ($('balance')) $('balance').textContent = b.toLocaleString();
   if ($('usdt')) $('usdt').textContent = (b / pointsPerUsdt).toFixed(3) + ' USDT';
   if ($('tradeBal')) $('tradeBal').textContent = b.toLocaleString();
+  if ($('tradeStreakBadge')) $('tradeStreakBadge').textContent = S.tradesWon || 0;
   if ($('bankBal')) $('bankBal').textContent = b.toLocaleString() + ' نقطة';
   if ($('bankUsdt')) $('bankUsdt').textContent = '≈ ' + (b / pointsPerUsdt).toFixed(3) + ' USDT';
   if ($('user')) $('user').textContent = S.name || 'لاعب';
@@ -1243,6 +1335,6 @@ async function initSession() {
   if (u?.photo_url && $('avatar') && $('avatarWrap')) { $('avatar').src = u.photo_url; $('avatarWrap').style.display = 'inline-block'; }
 })();
 
-addEventListener('beforeunload', () => { if (pending) flush(); clearInterval(tradePoll); clearInterval(tickUiPoll); clearInterval(periodicAdTimer); clearTimeout(spinTimer); });
+addEventListener('beforeunload', () => { if (pending) flush(); clearInterval(tradePoll); clearInterval(tickUiPoll); clearInterval(periodicAdTimer); clearInterval(flashTimer); clearTimeout(spinTimer); });
 setTimeout(() => { setLoadingSkeleton(false); hideSplash(); }, 2200);
 initSession();
