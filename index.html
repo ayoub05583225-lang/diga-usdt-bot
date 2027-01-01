@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://sad.adsgram.ai"/>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
-<link rel="stylesheet" href="/style.css"/>
+<link rel="stylesheet" href="/style.css?v=2129"/>
 </head>
 <body data-page="home" data-theme="holo">
 <div id="offlineBar">لا يوجد اتصال بالإنترنت، سنعيد المحاولة تلقائياً</div>
@@ -88,7 +88,7 @@
  <button class="btn sec" id="quickNextBtn" onclick="quickNextAction()" style="width:auto;min-height:34px;padding:4px 12px;font-size:11px">ابدأ</button>
  </div>
 
- <div class="card" id="balCard">
+ <div class="card bal-hero" id="balCard">
  <div class="row"><b>الرصيد</b><span class="muted" id="usdt" dir="ltr">0.000 USDT</span></div>
  <div class="bal" id="balance">0</div>
  <div class="row muted" style="margin-bottom:8px">
@@ -130,7 +130,7 @@
  <button class="btn sec" id="turboBtn" onclick="turbo()" style="margin-top:8px">🚀 توربو 30ث ×2 بإعلان</button>
  </div>
 
- <div class="card">
+ <div class="card compact">
  <div class="row"><b id="titleTxt">مبتدئ</b><span class="muted" id="xpTxt">مستوى 1</span></div>
  <div class="bar" style="margin:7px 0"><div class="fill" id="xpFill"></div></div>
  <p class="muted" id="weekendTxt"></p>
@@ -145,7 +145,7 @@
  <div id="ledgerTxt" class="muted"></div>
  </div>
 
- <div class="card">
+ <div class="card compact">
  <div class="row"><b>⚔️ تحدي صديق · رهان 25</b><span class="muted" id="onlineTxt"></span></div>
  <p class="muted" id="challengeTxt">تنافس مع صديقك خلال 24 ساعة</p>
  <div class="grid2">
@@ -161,7 +161,7 @@
  </div>
  </div>
 
- <div class="card">
+ <div class="card compact">
  <div class="row"><b>🏆 بطولة التداول الأسبوعية</b><span class="muted" id="winsTxt"></span></div>
  <div id="tournamentTxt" class="muted">لا توجد أرباح هذا الأسبوع بعد</div>
  <button class="btn sec" style="margin-top:8px" onclick="post('/api/trade-mission/claim')">🎯 مهمة: اربح 3 صفقات اليوم = +50</button>
@@ -182,7 +182,7 @@
  <button class="btn sec" onclick="shareCard()">🖼️ بطاقة مشاركة</button>
  </div>
 
- <div class="card">
+ <div class="card compact">
  <h3>⭐ متجر النجوم</h3>
  <div class="grid3">
  <button class="btn sec" onclick="buyStars(50)">50⭐<br/><small>5,000</small></button>
@@ -388,9 +388,11 @@
  <button type="button" class="dur-btn sec" data-dur="60" onclick="setDur(60,this)">60ث<small>+90%</small></button>
  </div>
 
- <div class="trade-cta">
+ <div class="trade-cta-dock">
+ <div class="trade-cta" style="margin-top:0">
  <button id="buyBtn" onclick="openTrade('up')">⬆ شراء<small>+40 · 80%</small></button>
  <button id="sellBtn" onclick="openTrade('down')">⬇ بيع<small>+40 · 80%</small></button>
+ </div>
  </div>
 
  <div class="row" style="margin-top:8px;min-height:20px">
@@ -523,6 +525,6 @@
   });
 })();
 </script>
-<script src="/app.js"></script>
+<script src="/app.js?v=2129"></script>
 </body>
 </html>
