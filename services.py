@@ -34,6 +34,7 @@ from config import (
     rng,
 )
 from db import (
+    load_all_users,
     load_cloud_user,
     load_withdraws,
     mark_payment_db,
@@ -752,14 +753,15 @@ def pay_referrer(u, users, amount):
         first_id, second_id = sorted([uid, ref])
         with user_lock(first_id):
             with user_lock(second_id):
-                r = get_user(users, ref, create=False, sync_cloud=False)
+                latest_users = load_all_users()
+                r = get_user(latest_users, ref, create=False, sync_cloud=True)
                 if not r:
                     return
                 cut = max(1, int(amt * (0.15 if _safe_int(r.get("refCount")) >= 10 else 0.10)))
                 r["balance"] = _safe_int(r.get("balance")) + cut
                 r["refEarn"] = _safe_int(r.get("refEarn")) + cut
                 log_move(r, cut, "عمولة إحالة")
-                save_user(r, users, sync=False)
+                save_user(r, latest_users, sync=True)
 
     threading.Thread(target=_pay, daemon=True).start()
 
