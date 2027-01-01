@@ -85,13 +85,15 @@ def supa_on():
 
 
 def get_db_health():
+    with DB_LOCK:
+        users_cached = len(_USERS_CACHE or {})
     return {
         "supabase_enabled": supa_on(),
         "last_ok_at": _LAST_SUPA_OK_AT,
         "last_error": _LAST_SUPA_ERR,
         "audit_queue_size": _AUDIT_QUEUE.qsize(),
         "supa_queue_size": _SUPA_QUEUE.qsize(),
-        "users_cached": len(_USERS_CACHE or {}),
+        "users_cached": users_cached,
     }
 
 
@@ -581,7 +583,8 @@ def save_duo_chest(key, ch, sync=True):
         DUO_CHESTS = chests
         _DUO_CACHE_AT = time.time()
         snap_all = dict(chests)
-    _DUO_PERSIST_AT[key] = time.time()
+    with DUO_LOCK:
+        _DUO_PERSIST_AT[key] = time.time()
     try:
         write_json(DUO_FILE, snap_all)
         ok_local = True
@@ -620,7 +623,8 @@ def get_or_clean_duo(uid):
             pool.sort(key=lambda c: _safe_int(c.get("created_at")), reverse=True)
             result = copy.deepcopy(pool[0])
     for key, ch in to_save:
-        save_duo_chest(key, ch, sync=False)
+        with duo_pair_lock(key):
+            save_duo_chest(key, ch, sync=False)
     return result
 
 
@@ -653,7 +657,8 @@ def duo_track_progress(uid, taps_inc=0, trades_inc=0):
             if ready or now - _DUO_PERSIST_AT.get(key, 0) >= 15:
                 to_save.append((key, dict(ch), ready))
     for key, ch, urgent in to_save:
-        save_duo_chest(key, ch, sync=urgent)
+        with duo_pair_lock(key):
+            save_duo_chest(key, ch, sync=urgent)
 
 
 def duo_serialize(uid, ch):
