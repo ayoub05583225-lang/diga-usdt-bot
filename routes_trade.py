@@ -5,6 +5,7 @@ import uuid
 from config import (
     ASSETS,
     CHALLENGE_LOCK,
+    DAILY_EARN_CAP,
     DUO_CHEST_REWARD_PTS,
     DUO_CHEST_TARGET_TAPS,
     DUO_CHEST_TARGET_TRADES,
@@ -60,6 +61,30 @@ def _safe_float(val, default=0.0):
         return float(val)
     except Exception:
         return default
+
+
+def _can_earn_more(u) -> bool:
+    """
+    ✅ جديد: يتحقق إذا كان المستخدم لم يصل بعد للحد اليومي.
+    يُستخدم قبل أي عملية تمنح نقاطاً عبر earn() حتى لا يخسر المستخدم مكافآته.
+    """
+    t = today_str()
+    if u.get("earnedDate") != t:
+        return True
+    return _safe_int(u.get("earnedToday")) < DAILY_EARN_CAP
+
+
+def _add_balance_direct(u, amount, reason):
+    """
+    ✅ جديد: إضافة نقاط مباشرة بدون الخضوع لحد الربح اليومي.
+    يُستخدم لاسترداد الرهانات (challenge) ومكافآت DUO (لأن المستخدم عمل بجد لها).
+    """
+    amt = max(0, _safe_int(amount))
+    if amt <= 0:
+        return 0
+    u["balance"] = _safe_int(u.get("balance")) + amt
+    log_move(u, amt, reason)
+    return amt
 
 
 def _is_maintenance_for(uid: str) -> bool:
@@ -149,6 +174,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/challenge/settle":
+        # ✅ إصلاح حرج: استرداد الرهان مباشرة (بدون earn) حتى لا يُفقد عند الحد اليومي
         with CHALLENGE_LOCK:
             _prune_challenges_locked(now_ts)
             ch_key = None
@@ -169,7 +195,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             if len(settled) >= 2:
                 CHALLENGES.pop(ch_key, None)
         with user_lock(uid):
-            got = earn(u, amt, "تسوية تحدي")
+            got = _add_balance_direct(u, amt, "تسوية تحدي")
         h.reply(u, users, {"reward": got, "message": f"⚔️ +{got} نتيجة التحدي"}, save=True, idem_key=idem_key)
         return True
 
@@ -241,6 +267,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
 
     if path == "/api/duo/claim":
         chest_id = str(body.get("chest_id") or "").strip()
+        # ✅ إصلاح حرج: صندوق DUO يُمنح مباشرة (المستخدم عمل 100 نقرة + صفقة)
         with DUO_LOCK:
             chests = load_duo_chests()
             target_key, target = None, None
@@ -269,7 +296,7 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             claimed.append(uid)
             reward = _safe_int(target.get("reward_pts"), DUO_CHEST_REWARD_PTS)
             with user_lock(uid):
-                got = earn(u, reward, f"صندوق الثنائي ({target['id']})")
+                got = _add_balance_direct(u, reward, f"صندوق الثنائي ({target['id']})")
             target["claimed_by"] = claimed
             if len(claimed) >= 2:
                 target["status"] = "claimed"
@@ -382,79 +409,87 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
     if path == "/api/trade/settle":
         asset = str(body.get("asset") or "EURUSD")
         tf = _safe_int(body.get("tf"), 15)
+        # ✅ جمع النتائج أولاً، ثم إرسال الرد خارج القفل
+        response_payload = None
+        should_save = False
         with user_lock(uid):
             open_trades = list(u.get("pendingTrades") or [])
             now = time.time()
             expired = [t for t in open_trades if now >= _safe_float(t.get("expiresAt"))]
             still = [t for t in open_trades if now < _safe_float(t.get("expiresAt"))]
             if not expired:
-                h.send_json(200, {
+                response_payload = {
                     "ok": False,
                     "error": "not_expired",
                     "pendingTrades": still,
                     "assets": trade_state_payload(asset, tf),
                     "user": u,
                     "balance": _safe_int(u.get("balance")),
-                })
-                return True
-            results = []
-            for tr in expired:
-                exit_price = _safe_float(market_tick(tr["asset"]).get("price"))
-                entry = _safe_float(tr.get("entryPrice"))
-                rate = _safe_float(tr.get("payoutRate"), 0.8)
-                amt = max(0, _safe_int(tr.get("amount")))
-                if exit_price == entry:
-                    result, payout, reason = "draw", amt, "تعادل سعري"
-                elif (exit_price > entry) == (tr.get("direction") == "up"):
-                    result = "win"
-                    payout = int(amt * (1 + rate))
-                    reason = "إغلاق في الاتجاه الصحيح"
-                    u["tradesWon"] = _safe_int(u.get("tradesWon")) + 1
-                else:
-                    result, payout, reason = "lose", 0, "إغلاق عكس الاتجاه"
-                    u["tradesLost"] = _safe_int(u.get("tradesLost")) + 1
-                    if _safe_int(u.get("tradesWon")) + _safe_int(u.get("tradesLost")) <= 3:
-                        payout, result, reason = amt, "protected", "حماية أول 3 صفقات"
-                u["balance"] = _safe_int(u.get("balance")) + payout
-                if payout > 0:
-                    log_move(u, payout, "تسوية صفقة")
-                closed_item = {
-                    **tr,
-                    "exitPrice": exit_price,
-                    "result": result,
-                    "reason": reason,
-                    "payout": payout,
-                    "closedAt": now_ts,
                 }
-                results.append(closed_item)
-                if result == "win":
-                    pay_referrer(u, users, max(0, payout - amt))
-                    u["lastWinProfit"] = max(0, payout - amt)
-                    u["lastWinAt"] = now_ts
-                    record_win_feed(uid, u.get("name"), closed_item)
-            u["pendingTrades"] = still
-            u["tradeHistory"] = (results + list(u.get("tradeHistory") or []))[:20]
-            net = sum(_safe_int(r.get("payout")) - _safe_int(r.get("amount")) for r in results)
-            t_str = today_str()
-            if u.get("winsDate") != t_str:
-                u["winsDate"] = t_str
-                u["winsToday"] = 0
-            u["winsToday"] = _safe_int(u.get("winsToday")) + len([r for r in results if r["result"] == "win"])
-            u["weekTradeProfit"] = _safe_int(u.get("weekTradeProfit")) + net
-            h.reply(
-                u,
-                users,
-                {
+            else:
+                results = []
+                for tr in expired:
+                    exit_price = _safe_float(market_tick(tr["asset"]).get("price"))
+                    entry = _safe_float(tr.get("entryPrice"))
+                    rate = _safe_float(tr.get("payoutRate"), 0.8)
+                    amt = max(0, _safe_int(tr.get("amount")))
+                    if exit_price == entry:
+                        result, payout, reason = "draw", amt, "تعادل سعري"
+                    elif (exit_price > entry) == (tr.get("direction") == "up"):
+                        result = "win"
+                        payout = int(amt * (1 + rate))
+                        reason = "إغلاق في الاتجاه الصحيح"
+                        u["tradesWon"] = _safe_int(u.get("tradesWon")) + 1
+                    else:
+                        result, payout, reason = "lose", 0, "إغلاق عكس الاتجاه"
+                        u["tradesLost"] = _safe_int(u.get("tradesLost")) + 1
+                        if _safe_int(u.get("tradesWon")) + _safe_int(u.get("tradesLost")) <= 3:
+                            payout, result, reason = amt, "protected", "حماية أول 3 صفقات"
+                    u["balance"] = _safe_int(u.get("balance")) + payout
+                    if payout > 0:
+                        log_move(u, payout, "تسوية صفقة")
+                    closed_item = {
+                        **tr,
+                        "exitPrice": exit_price,
+                        "result": result,
+                        "reason": reason,
+                        "payout": payout,
+                        "closedAt": now_ts,
+                    }
+                    results.append(closed_item)
+                    if result == "win":
+                        pay_referrer(u, users, max(0, payout - amt))
+                        u["lastWinProfit"] = max(0, payout - amt)
+                        u["lastWinAt"] = now_ts
+                        record_win_feed(uid, u.get("name"), closed_item)
+                u["pendingTrades"] = still
+                u["tradeHistory"] = (results + list(u.get("tradeHistory") or []))[:20]
+                net = sum(_safe_int(r.get("payout")) - _safe_int(r.get("amount")) for r in results)
+                t_str = today_str()
+                if u.get("winsDate") != t_str:
+                    u["winsDate"] = t_str
+                    u["winsToday"] = 0
+                u["winsToday"] = _safe_int(u.get("winsToday")) + len([r for r in results if r["result"] == "win"])
+                u["weekTradeProfit"] = _safe_int(u.get("weekTradeProfit")) + net
+                response_payload = {
                     "message": ("ربحت +" if net > 0 else "النتيجة ") + str(net) + " نقطة",
                     "tradeResults": results,
                     "pendingTrades": still,
                     "assets": trade_state_payload(asset, tf),
-                },
-                idem_key=idem_key,
-            )
+                }
+                should_save = True
+        # ✅ الرد خارج القفل (تحسين أداء)
+        if response_payload.get("ok") is False:
+            h.send_json(200, response_payload)
+        else:
+            if should_save:
+                h.reply(u, users, response_payload, idem_key=idem_key)
+            else:
+                h.send_json(200, {"ok": True, **response_payload})
         return True
 
     if path == "/api/trade/close-early":
+        # ✅ إضافة pay_referrer + record_win_feed + winsToday
         with user_lock(uid):
             pend = list(u.get("pendingTrades") or [])
             if not pend:
@@ -483,10 +518,27 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
             u["weekTradeProfit"] = _safe_int(u.get("weekTradeProfit")) + (payout - amt)
             closed_item = {**tr, "exitPrice": price, "result": result, "payout": payout, "closedAt": now_ts}
             u["tradeHistory"] = ([closed_item] + list(u.get("tradeHistory") or []))[:20]
+            if winning:
+                # ✅ إضافات جديدة
+                profit = max(0, payout - amt)
+                if profit > 0:
+                    pay_referrer(u, users, profit)
+                    u["lastWinProfit"] = profit
+                    u["lastWinAt"] = now_ts
+                record_win_feed(uid, u.get("name"), closed_item)
+                t_str = today_str()
+                if u.get("winsDate") != t_str:
+                    u["winsDate"] = t_str
+                    u["winsToday"] = 0
+                u["winsToday"] = _safe_int(u.get("winsToday")) + 1
             h.reply(u, users, {"message": f"إغلاق مبكر: +{payout}", "payout": payout, "pendingTrades": pend}, idem_key=idem_key)
         return True
 
     if path == "/api/trade-mission/claim":
+        # ✅ إصلاح: تحقق من الحد اليومي قبل وضع علامة "تم"
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         with user_lock(uid):
             if u.get("winsDate") != today_str() or _safe_int(u.get("winsToday")) < 3 or u.get("tradeMissionDate") == today_str():
                 h.fail(u, "not_ready")
@@ -578,6 +630,10 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/tournament/claim":
+        # ✅ إصلاح: تحقق من الحد اليومي قبل وضع علامة "تم"
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         wk = week_key()
         with user_lock(uid):
             if u.get("tournamentWeek") == wk:
@@ -610,6 +666,10 @@ def handle_trade_post(h, path, body, tg, users, u, idem_key=""):
         return True
 
     if path == "/api/trade/double-win":
+        # ✅ إصلاح: تحقق من الحد اليومي في البداية (قبل الإعلان)
+        if not _can_earn_more(u):
+            h.fail(u, "daily_cap_reached")
+            return True
         with user_lock(uid):
             if u.get("doubleDate") == today_str():
                 h.fail(u, "already")
