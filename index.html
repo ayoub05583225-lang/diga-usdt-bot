@@ -503,6 +503,26 @@
  <button data-p="leader" onclick="page('leader',this)"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/></svg>الترتيب</button>
 </nav>
 
+<script>
+(() => {
+  const splash = document.getElementById('splash');
+  const hideSplashSafety = () => {
+    if (!splash || splash.dataset.done) return;
+    splash.dataset.done = '1';
+    splash.style.opacity = '0';
+    setTimeout(() => { try { splash.remove(); } catch {} }, 360);
+  };
+  const fallbackTimer = setTimeout(hideSplashSafety, 4500);
+  window.addEventListener('diga:session-ready', () => {
+    clearTimeout(fallbackTimer);
+    hideSplashSafety();
+  });
+  window.addEventListener('error', () => {
+    clearTimeout(fallbackTimer);
+    hideSplashSafety();
+  });
+})();
+</script>
 <script src="/app.js"></script>
 </body>
 </html>
