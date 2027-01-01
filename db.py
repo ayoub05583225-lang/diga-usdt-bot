@@ -43,13 +43,11 @@ _AUDIT_QUEUE = queue.Queue(maxsize=5000)
 _AUDIT_WORKER_STARTED = False
 _AUDIT_WORKER_LOCK = threading.Lock()
 
-# ✅ تحسين: سجل تدقيق في الذاكرة (لا نكتب الملف في كل مرة)
 _AUDIT_BUFFER = []
 _AUDIT_BUFFER_LOCK = threading.Lock()
 _AUDIT_FLUSH_INTERVAL = 10.0
 _AUDIT_LAST_FLUSH = 0.0
 
-# ✅ قائمة انتظار الكتابة إلى Supabase (كتابة غير متزامنة)
 _SUPA_QUEUE = queue.Queue(maxsize=10000)
 _SUPA_WORKER_STARTED = False
 _SUPA_WORKER_LOCK = threading.Lock()
@@ -162,7 +160,6 @@ def supa_rpc(fn_name, payload):
     return True, {"ok": True}
 
 
-# ==================== worker للكتابة غير المتزامنة إلى Supabase ====================
 def _supa_worker_loop():
     while True:
         item = _SUPA_QUEUE.get()
@@ -229,9 +226,7 @@ def _get_lock_from_map(lock_map, key, max_size=50000):
     with DB_LOCK:
         lk = lock_map.get(k)
         if lk is None:
-            # ✅ لا نحذف أقفالاً مستخدمة. نرفع الحد إلى 50,000 ونحذف فقط إذا تجاوز بكثير
             if len(lock_map) >= max_size:
-                # حذف 10% فقط من الأقدم (وليس النصف)
                 for old_k in list(lock_map.keys())[: max_size // 10]:
                     lock_map.pop(old_k, None)
             lk = lock_map[k] = threading.RLock()
@@ -333,19 +328,15 @@ def save_user(u, users=None):
         snap = copy.deepcopy(u)
 
     if supa_on():
-        # ✅ كتابة متزامنة إلى Supabase (لضمان الحفظ)
         ok, _ = supa("POST", USERS_TABLE, payload=[{"user_id": uid, "data": snap}])
         if not ok:
             print(f"[Supabase] failed to persist user {uid}, keeping local backup")
-            # احتياطي محلي فقط عند الفشل
             try:
                 with DB_LOCK:
                     write_json(DB_FILE, _USERS_CACHE)
             except Exception as e:
                 print(f"[DB] failed to write users file: {e}")
                 return False
-        # ✅ كتابة محلية نادرة (كل 30 ثانية) لتقليل I/O
-        global _USERS_CACHE_AT
         if time.time() - _USERS_CACHE_AT > 30:
             try:
                 with DB_LOCK:
@@ -354,7 +345,6 @@ def save_user(u, users=None):
             except Exception:
                 pass
     else:
-        # لا Supabase → كتابة محلية ضرورية
         try:
             with DB_LOCK:
                 write_json(DB_FILE, base)
@@ -394,7 +384,6 @@ def _ensure_audit_worker():
 
 
 def _flush_audit_buffer():
-    """✅ كتابة سجل التدقيق من الذاكرة إلى الملف كل 10 ثوانٍ."""
     global _AUDIT_LAST_FLUSH
     with _AUDIT_BUFFER_LOCK:
         if not _AUDIT_BUFFER:
@@ -415,15 +404,12 @@ def _flush_audit_buffer():
 def audit(uid, action, meta=None):
     global _AUDIT_LAST_FLUSH
     entry = {"at": int(time.time()), "uid": str(uid), "action": str(action), "meta": meta or {}}
-    # ✅ نضيف إلى الذاكرة فقط (سريع جداً)
     with _AUDIT_BUFFER_LOCK:
         _AUDIT_BUFFER.insert(0, entry)
         if len(_AUDIT_BUFFER) > 1000:
             _AUDIT_BUFFER = _AUDIT_BUFFER[:1000]
-    # ✅ كتابة الملف كل 10 ثوانٍ فقط
     if time.time() - _AUDIT_LAST_FLUSH > _AUDIT_FLUSH_INTERVAL:
         _flush_audit_buffer()
-    # ✅ إرسال إلى Supabase عبر queue
     if supa_on():
         _ensure_audit_worker()
         try:
@@ -449,7 +435,6 @@ def load_withdraws(force=False):
             _WITHDRAWS_CACHE = local
             _WITHDRAWS_CACHE_AT = now
             return copy.deepcopy(local)
-        # ✅ رفع الحد إلى 2000 سجل بدلاً من 500
         ok, rows = supa(
             "GET", WITHDRAWS_TABLE,
             params={"select": "id,data", "order": "created_at.desc", "limit": "2000"},
@@ -554,7 +539,6 @@ def load_duo_chests(force=False):
 
 
 def save_duo_chest(key, ch):
-    """✅ إصلاح: payload= تمرير كـ keyword argument"""
     global _DUO_CACHE_AT
     if not isinstance(ch, dict):
         return False
@@ -573,7 +557,6 @@ def save_duo_chest(key, ch):
                 ok_local = False
             snap = copy.deepcopy(ch_copy)
     if supa_on() and snap is not None:
-        # ✅ الإصلاح الحرِج: payload= بشكل صريح
         ok_supa, _ = supa(
             "POST", DUO_TABLE,
             payload=[{"duo_key": key, "data": snap}],
